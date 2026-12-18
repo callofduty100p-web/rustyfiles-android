@@ -7,6 +7,14 @@ name = "rfa-api"
 version = "0.1.0"
 
 [[package]]
+name = "rfa-core"
+version = "0.1.0"
+dependencies = [
+ "rfa-api",
+ "rfa-mock",
+]
+
+[[package]]
 name = "rfa-mock"
 version = "0.1.0"
 dependencies = [

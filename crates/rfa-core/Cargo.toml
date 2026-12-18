@@ -1,0 +1,17 @@
+[package]
+name = "rfa-core"
+description = "Struct-of-arrays entry store, sorting, listing pipeline, tabs and snapshots for RustyFiles for Android"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# Only dependency: the frozen shared contracts (FsBackend, ListingSink, RawEntry,
+# Meta, protocol events/channels, CancelToken). No external crates, no unsafe.
+rfa-api = { path = "../rfa-api", default-features = false }
+
+[dev-dependencies]
+# Test-only: synthetic 1k/10k/100k backend and Platform fake for the host tests,
+# benchmarks and allocation-budget proofs. Not linked into the library.
+rfa-mock = { path = "../rfa-mock", default-features = false }
