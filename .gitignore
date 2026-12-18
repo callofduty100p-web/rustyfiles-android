@@ -1,0 +1,25 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Android
+android/.gradle/
+android/build/
+android/.idea/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Local / temp
+.DS_Store
+Thumbs.db
+*.log
+/tmp/
+/bench/raw/
+
+# Secrets
+.env
+*.keystore
+*.jks
+local.properties
