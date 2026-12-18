@@ -1,6 +1,10 @@
 //! Low-memory hook: caches register here and are released when Android signals
 //! a low-memory condition (`Platform::on_low_memory`) or the engine processes
 //! `Command::LowMemory`.
+//!
+//! Also provides a simple `AllocationTracker` for tests to prove zero
+//! allocation on hot paths without using a custom `GlobalAlloc` (which would
+//! require `unsafe`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
