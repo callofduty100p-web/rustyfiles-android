@@ -1,0 +1,8 @@
+# Build outputs and native libs copied by cargo-ndk
+.gradle/
+build/
+app/build/
+app/src/main/jniLibs/
+local.properties
+*.apk
+*.aab
