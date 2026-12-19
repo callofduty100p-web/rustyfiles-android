@@ -152,10 +152,9 @@ impl IndexManager {
         Ok(())
     }
 
-    /// Loads the index from disk using mmap (requires `mmap` feature).
-    #[cfg(feature = "mmap")]
-    pub fn load_mmap(&self, path: &std::path::Path) -> Result<crate::index::MmapNameIndex, PersistError> {
-        crate::index::MmapNameIndex::load(path)
+    /// Loads the index from disk into owned memory.
+    pub fn load_owned(&self, path: &std::path::Path) -> Result<crate::index::OwnedNameIndex, PersistError> {
+        crate::index::OwnedNameIndex::load(path)
     }
 }
 

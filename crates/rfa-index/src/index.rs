@@ -282,81 +282,73 @@ impl NameIndex {
     pub fn load(path: &std::path::Path) -> Result<Self, PersistError> {
         IndexPersistence::load(path)
     }
-
-    /// Loads an index from disk using mmap (requires `mmap` feature).
-    #[cfg(feature = "mmap")]
-    pub fn load_mmap(path: &std::path::Path) -> Result<MmapNameIndex, PersistError> {
-        MmapNameIndex::load(path)
-    }
 }
 
-/// A read-only, mmap-backed name index for zero-copy search.
-#[cfg(feature = "mmap")]
-#[derive(Debug)]
-pub struct MmapNameIndex {
-    _mmap: memmap2::Mmap,
+/// A read-only, owned name index loaded from disk (safe, no mmap).
+#[derive(Debug, Clone)]
+pub struct OwnedNameIndex {
     header: IndexHeader,
-    // Pointers into the mmap (offsets from header)
-    parents: *const NodeId,
-    name_ids: *const NameId,
-    flags: *const IndexFlags,
-    names_offset: usize,
-    names_len: usize,
-    // Name table: offsets + strings (we keep a small index for name lookups)
+    parents: Vec<NodeId>,
+    name_ids: Vec<NameId>,
+    flags: Vec<IndexFlags>,
     name_offsets: Vec<u32>,
     name_strings: Arc<str>,
 }
 
-#[cfg(feature = "mmap")]
-impl MmapNameIndex {
-    fn load(path: &std::path::Path) -> Result<Self, PersistError> {
+impl OwnedNameIndex {
+    /// Loads an index from disk into owned memory.
+    pub fn load(path: &std::path::Path) -> Result<Self, PersistError> {
         use std::fs::File;
-        use std::os::fd::AsRawFd;
+        use std::io::Read;
 
-        let file = File::open(path)?;
-        // SAFETY: memmap2::Mmap::map requires a valid file descriptor. The file is opened
-        // read-only and we only read from the mapping. The mapping lives as long as `Self`.
-        let mmap = unsafe { memmap2::Mmap::map(&file)? };
+        let mut file = File::open(path)?;
+        let mut data = Vec::new();
+        file.read_to_end(&mut data)?;
 
-        let header = IndexHeader::from_bytes(&mmap)?;
-        header.validate(&mmap)?;
+        let header = IndexHeader::from_bytes(&data)?;
+        header.validate(&data)?;
 
-        // Parse sections
         let sections = header.sections();
-        let nodes_section = &sections[0];
-        let names_section = &sections[1];
+        let nodes_section = sections[0];
+        let names_section = sections[1];
 
-        // SAFETY: The mmap is valid and the sections are within bounds (validated by header).
-        let parents = nodes_section.offset as *const NodeId;
-        let name_ids = (nodes_section.offset + nodes_section.count * 4) as *const NameId;
-        let flags = (nodes_section.offset + nodes_section.count * 8) as *const IndexFlags;
+        // Parse nodes - owned copies
+        let entry_count = header.entry_count as usize;
+        let mut parents = Vec::with_capacity(entry_count);
+        let mut name_ids = Vec::with_capacity(entry_count);
+        let mut flags = Vec::with_capacity(entry_count);
 
-        // Parse name table: first 4 bytes = count, then count * 4 bytes offsets, then string data
-        let names_ptr = names_section.offset as *const u8;
-        let name_count = unsafe { *(names_ptr as *const u32) };
-        let offsets_ptr = unsafe { names_ptr.add(4) as *const u32 };
-        let mut name_offsets = Vec::with_capacity(name_count as usize);
-        for i in 0..name_count as usize {
-            name_offsets.push(unsafe { *offsets_ptr.add(i) });
+        for i in 0..entry_count {
+            let base = nodes_section.offset + i * 9;
+            let parent = u32::from_le_bytes(data[base..base + 4].try_into().unwrap());
+            let name_id = u32::from_le_bytes(data[base + 4..base + 8].try_into().unwrap());
+            let flag = data[base + 8];
+            parents.push(NodeId(parent));
+            name_ids.push(NameId(name_id));
+            flags.push(IndexFlags(flag));
         }
-        let strings_start = names_section.offset + 4 + name_count as usize * 4;
-        let strings_len = names_section.count - 4 - name_count as usize * 4;
-        let strings_ptr = unsafe { mmap.as_ptr().add(strings_start) };
-        // SAFETY: The string data is valid UTF-8 (validated on save).
-        let name_strings = unsafe {
-            std::str::from_utf8_unchecked(std::slice::from_raw_parts(strings_ptr, strings_len))
-        };
+
+        // Parse names - owned copies
+        let names_ptr = names_section.offset;
+        let name_count = u32::from_le_bytes(data[names_ptr..names_ptr + 4].try_into().unwrap()) as usize;
+        let offsets_ptr = names_ptr + 4;
+        let mut name_offsets = Vec::with_capacity(name_count);
+        for i in 0..name_count {
+            let off = u32::from_le_bytes(data[offsets_ptr + i * 4..offsets_ptr + i * 4 + 4].try_into().unwrap());
+            name_offsets.push(off);
+        }
+        let strings_start = offsets_ptr + name_count * 4;
+        let strings_end = strings_start + header.names_bytes as usize;
+        let strings = &data[strings_start..strings_end];
+        let name_strings: Arc<str> = Arc::from(std::str::from_utf8(strings)?);
 
         Ok(Self {
-            _mmap: mmap,
             header,
             parents,
             name_ids,
             flags,
-            names_offset: names_section.offset,
-            names_len: names_section.count,
             name_offsets,
-            name_strings: Arc::from(name_strings),
+            name_strings,
         })
     }
 
@@ -372,24 +364,21 @@ impl MmapNameIndex {
         if node.0 >= self.header.entry_count {
             return None;
         }
-        // SAFETY: `node.0` is bounds-checked, `parents` points to valid mmap memory.
-        Some(unsafe { *self.parents.add(node.0 as usize) })
+        Some(self.parents[node.0 as usize])
     }
 
     pub fn name_id(&self, node: NodeId) -> Option<NameId> {
         if node.0 >= self.header.entry_count {
             return None;
         }
-        // SAFETY: bounds checked.
-        Some(unsafe { *self.name_ids.add(node.0 as usize) })
+        Some(self.name_ids[node.0 as usize])
     }
 
     pub fn flags(&self, node: NodeId) -> Option<IndexFlags> {
         if node.0 >= self.header.entry_count {
             return None;
         }
-        // SAFETY: bounds checked.
-        Some(unsafe { *self.flags.add(node.0 as usize) })
+        Some(self.flags[node.0 as usize])
     }
 
     pub fn name(&self, name_id: NameId) -> Option<&str> {
@@ -434,8 +423,12 @@ impl MmapNameIndex {
     }
 
     pub fn approx_heap_bytes(&self) -> usize {
-        // Only the name_offsets vector and name_strings Arc are on heap
-        self.name_offsets.capacity() * 4 + self.name_strings.len() + 24
+        self.parents.capacity() * 4
+            + self.name_ids.capacity() * 4
+            + self.flags.capacity()
+            + self.name_offsets.capacity() * 4
+            + self.name_strings.len()
+            + 24
     }
 }
 

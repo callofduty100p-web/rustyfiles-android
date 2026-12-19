@@ -1,6 +1,6 @@
 [package]
 name = "rfa-index"
-description = "On-disk mmap-able name index and search for RustyFiles for Android"
+description = "On-disk name index and search for RustyFiles for Android"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -26,11 +26,6 @@ xxhash-rust = { version = "0.8", default-features = false, features = ["xxh64"] 
 # thiserror for error types
 thiserror = "1"
 
-[dependencies.memmap2]
-version = "0.9"
-default-features = false
-optional = true
-
 [dev-dependencies]
 rfa-mock = { path = "../rfa-mock", default-features = false }
 tempfile = "3"
@@ -38,12 +33,5 @@ tempfile = "3"
 proptest = { version = "1", default-features = false, features = ["std"] }
 
 [features]
-# Enable mmap (default: on; requires unsafe in this crate)
-mmap = ["memmap2"]
 # Enable persistent index save/load (default: on)
 persist = []
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1

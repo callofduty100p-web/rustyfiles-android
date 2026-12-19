@@ -268,6 +268,8 @@ pub enum PersistError {
     InvalidNameData(String),
     #[error("Invalid root data: {0}")]
     InvalidRootData(String),
+    #[error("Invalid UTF-8: {0}")]
+    Utf8(#[from] std::str::Utf8Error),
 }
 
 /// Handles saving and loading the index to/from disk.

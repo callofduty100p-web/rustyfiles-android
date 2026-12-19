@@ -1,11 +1,11 @@
 #![forbid(unsafe_code)]
-//! `rfa-index` — on-disk mmap-able name index and search for RustyFiles for Android.
+//! `rfa-index` — on-disk name index and search for RustyFiles for Android.
 //!
 //! Design highlights:
 //! - **Struct-of-arrays index**: one node per file/folder (~9 bytes/entry: parent u32,
 //!   name_id u32, flags u8), deduplicated UTF-8 name table (each distinct name stored once).
-//! - **Mmap-able persistence**: compact binary format (`RFAIDX01`) with checksummed sections,
-//!   loaded via `memmap2` for zero-copy reads.
+//! - **Persistence**: compact binary format (`RFAIDX01`) with checksummed sections,
+//!   loaded safely into owned memory (no `unsafe`, no mmap).
 //! - **Incremental background crawl**: low-priority worker walks granted roots, respects
 //!   exclusions (caches, app data, `node_modules`, `.git`), invalidates by directory mtime
 //!   and watcher events, resumes after kill without full re-walk.
@@ -14,8 +14,7 @@
 //!   blocking.
 //! - **Watcher integration**: consumes `rfa-fs::watch` events for incremental updates.
 //!
-//! `unsafe` is confined to `memmap2` map construction (feature `mmap`); every block has a
-//! `// SAFETY:` comment. The library never runs filesystem work on the UI thread.
+//! No `unsafe` code. The library never runs filesystem work on the UI thread.
 
 mod build;
 mod crawl;
@@ -28,7 +27,7 @@ mod watcher;
 
 pub use build::{IndexManager, BuildProgress};
 pub use crawl::{Crawler, CrawlConfig, CrawlStats, ExclusionSet, IndexBuilder, IndexBuildConfig, BuilderSink};
-pub use index::{NameIndex};
+pub use index::{NameIndex, OwnedNameIndex};
 pub use matchers::{MatchKind, Pattern, Query};
 pub use persist::{IndexHeader, IndexPersistence, PersistError, MAGIC, VERSION, current_time_ms};
 pub use search::{Searcher, SearchConfig, SearchResult, SearchStats};
