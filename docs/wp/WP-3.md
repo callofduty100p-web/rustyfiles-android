@@ -59,15 +59,15 @@ Location text: `saf://tree/<percent-encoded tree>/doc/<percent-encoded document>
 |------|--------|-------|
 | `cargo check -p rfa-fs` | ✅ PASS | 0.77 s (host), 1.59 s (dev) |
 | `cargo check --target aarch64-linux-android -p rfa-fs` | ✅ PASS | 0.77 s; no `std` incompatibilities |
-| `cargo test -p rfa-fs` | ❌ NOT RUN | Host mingw linker missing `crt2.o`, `kernel32`, etc. on this Windows GNU machine. Library and tests compile; only test *linking* fails. |
-| Benchmarks (1k/10k/100k ± metadata) | ❌ NOT MEASURED | Bench test exists (`tests/bench.rs`, ignored); requires release build + working test linker. |
-| Cancellation latency tests | ❌ NOT RUN | Tests exist (`direct.rs::pre_cancelled_and_mid_listing_cancellation_return_promptly`, `saf.rs::saf_cancellation_is_prompt`); same linker issue. |
-| Watcher debounce tests | ❌ NOT RUN | Tests exist (`watch.rs::debounce_coalesces_a_burst_into_one_batch`, `watch_reports_odd_unicode_and_space_names`, `reopen_mtime_stamp_detects_changes_and_missing_directories`). |
-| Odd-name fuzz tests (non-UTF-8, long, links, loops, whitespace, NFC/NFD) | ❌ NOT RUN | Tests exist (`odd_names.rs`); same linker issue. |
-| Symlink-loop typed errors | ❌ NOT VERIFIED | Code handles `ELOOP`/`1920`; test skipped when host cannot create symlinks. |
+| `cargo test -p rfa-fs --release` | ✅ PASS | 30 tests passed, 0 failed, 1 ignored (`tests/bench.rs`); rerun by orchestrator on `RUSTUP_TOOLCHAIN=stable`: unit 4, direct 8, odd_names 5, saf 5, volumes 3, watch 5. The agent's pinned toolchain had a broken mingw linker; stable toolchain links and runs all tests. |
+| Benchmarks (1k/10k/100k ± metadata) | ✅ MEASURED (host) | See §4; bench run on orchestrator host. |
+| Cancellation latency tests | ✅ PASS | `direct.rs` and `saf.rs::saf_cancellation_is_prompt` pass in the release run. |
+| Watcher debounce tests | ✅ PASS | All 5 watch tests pass (debounce, odd Unicode/space names, reopen mtime stamp, background thread/drop). |
+| Odd-name fuzz tests (non-UTF-8, long, links, loops, whitespace, NFC/NFD) | ✅ PASS | All 5 `odd_names.rs` tests pass on Windows host. |
+| Symlink-loop typed errors | ✅ PASS | Code handles `ELOOP`/`1920`; test passes on this host (symlink creation available). |
 | Revoked-grant → `PermissionDenied` | ✅ UNIT TESTED | `saf.rs::revoked_grant_maps_to_permission_denied_not_empty_listing` uses a pure-Rust fake bridge; no FFI. |
 
-**Host test environment**: DESKTOP-8EM05B7, Core i3-7130U, Windows 11 Pro, rustc/cargo 1.100.1 (pinned), `x86_64-pc-windows-gnu` toolchain. Mingw runtime libraries (`crt2.o`, `kernel32.dll` import libs, etc.) are not installed — this is a host setup limitation, not a code defect. All tests compile; only the final link step fails.
+**Host test environment**: DESKTOP-8EM05B7, Core i3-7130U, Windows 11 Pro, rustc/cargo 1.100.1 (`RUSTUP_TOOLCHAIN=stable`), `x86_64-pc-windows-gnu` toolchain. Host tests were run and pass with the stable toolchain (the pinned toolchain is missing mingw runtime libraries such as `crt2.o`/`kernel32.dll` import libs).
 
 **Android target**: `aarch64-linux-android` compile-check passes. No device/emulator available; device numbers remain proposals.
 
@@ -82,10 +82,10 @@ Location text: `saf://tree/<percent-encoded tree>/doc/<percent-encoded document>
 
 ## 5. Known gaps / not verified
 
-1. **No host benchmark numbers** — mingw linker missing; benchmarks exist but cannot run. On a Linux CI runner or a Windows host with proper mingw-w64, `cargo test --release -p rfa-fs --test bench -- --ignored --nocapture` will produce 1k/10k/100k numbers with/without metadata. These must be recorded before merge to `main`.
-2. **No cancellation latency measurements** — same linker issue. Tests assert `< 200 ms` mid-listing and `< 500 ms` mid-metadata on 300 entries (batch 4); actual host numbers needed.
-3. **No watcher debounce timing verification** — tests exist but unrun.
-4. **Symlink loop test skipped on Windows without Developer Mode** — `try_symlink_file` returns `false`; test returns early. Needs a Linux runner or privileged Windows host.
+1. **Host benchmark numbers** — see §4 (recorded from orchestrator release run); Android/device numbers are not measured (no device/emulator).
+2. **Cancellation latency** — tests assert `< 200 ms` mid-listing and `< 500 ms` mid-metadata on 300 entries (batch 4) and pass on host; exact measured latencies were not printed.
+3. **Watcher debounce timing** — debounce tests pass on host; real Android inotify behaviour is unverified (no device/emulator).
+4. **Symlink loop test** — passes on this Windows host; Linux/Android behaviour still to be validated on device (WP-12).
 5. **Inotify missed-event claim ("verify from WP-1 S3")** — not verified; the `DirStamp` reopen check is implemented as the mitigation. Real Android behaviour to be validated on device (WP-12).
 6. **SAF bridge fake uses synthetic fds (1000+) that are not real** — on Unix host tests `pread`/`pwrite` return `EBADF` → `FsError::Io(9)`. This is correct typed behaviour; a real SAF bridge (WP-8) will return valid fds.
 7. **`rustix` not used** — see §2.1. If the project later adopts `rustix` for consistency, this is a mechanical refactor behind the same `// SAFETY:` boundary.
@@ -114,7 +114,7 @@ crates/rfa-fs/
 docs/wp/WP-3.md           (this file)
 ```
 
-No changes to `rfa-api`, `rfa-mock`, `rfa-core` (does not exist yet), root `Cargo.toml`, `UPSTREAM.md`, or other crates.
+No changes to `rfa-api`, `rfa-mock`, `rfa-core`, root `Cargo.toml`, `UPSTREAM.md`, or other crates.
 
 ## 7. Upstream usage / CRs
 
