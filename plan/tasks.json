@@ -38,7 +38,7 @@
       "title": "Spikes and decision memo (G1)",
       "agent": "rust-builder",
       "wave": "0",
-      "status": "in_progress",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
       "cheap_subtasks": ["sample fixture files", "formatting measurement tables"],
