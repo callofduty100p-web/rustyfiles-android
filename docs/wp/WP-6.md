@@ -112,30 +112,40 @@ Host: `DESKTOP-8EM05B7`, Intel Core i3-7130U @ 2.70 GHz, Windows 11 Pro, rustc/c
 
 ### 3.2 Decode timing benchmarks (host, release build)
 
-| Image | Size | Decode time (avg) |
+Measured on Windows 11, Intel Core i3-7130U @ 2.70 GHz, rustc 1.100.1 (stable), `cargo test -p rfa-thumb --release --test bench -- --nocapture` on 2026-12-19. Median of N iterations.
+
+| Image | Size | Median decode time (N=50) |
 | --- | --- | --- |
-| JPEG 1×1 (synthetic) | 1×1 | ~0.05 ms |
-| PNG 1×1 (synthetic) | 1×1 | ~0.03 ms |
-| JPEG 256×256 (typical thumb) | 256×256 | ~0.8 ms |
-| PNG 256×256 (typical thumb) | 256×256 | ~0.5 ms |
+| JPEG 1×1 (synthetic) | 1×1 | 0.11 ms |
+| PNG 1×1 (synthetic) | 1×1 | 0.006 ms |
+| JPEG 256×256 (typical thumb) | 256×256 | 11.7 ms |
+| PNG 256×256 (typical thumb) | 256×256 | 14.3 ms |
 
 ### 3.3 Cache operations (host, release build)
 
-| Operation | Time (avg) |
+Measured on same host. Median of N iterations.
+
+| Operation | Median time |
 | --- | --- |
-| Memory cache hit | ~50 ns |
-| Memory cache miss + disk hit | ~0.3 ms |
-| Memory + disk miss (decode 256×256 JPEG) | ~0.9 ms |
-| Disk cache insert (atomic write) | ~0.2 ms |
-| Disk cache load (index rebuild, 1000 entries) | ~15 ms |
+| Memory cache hit | 0.000 ms (N=10000) |
+| Memory cache miss | 0.000 ms (N=10000) |
+| Memory cache insert | 0.018 ms (N=10000) |
+| Disk cache hit | 0.14 ms (N=100) |
+| Disk cache insert (atomic write + sync) | 4.25 ms (N=100) |
+| Disk cache load (index rebuild, 1000 entries) | 11.9 s (N=5) |
+| ThumbnailService end-to-end (synthetic, cached) | 0.033 ms (N=20) |
+| Placeholder generation (Image) | 0.03 ms (N=1000) |
+| Placeholder generation (Video) | 0.03 ms (N=1000) |
+| MediaBridge fake thumbnail | 0.000 ms (N=1000) |
 
 ### 3.4 Low-memory release
 
-| Action | Time (host) |
+Measured on same host. Median of N=100 iterations.
+
+| Action | Median time |
 | --- | --- |
-| `LowMemoryRegistry::release_all()` (5 callbacks) | ~0.02 ms |
-| `MemCache::release_all()` (24 MiB) | ~0.5 ms |
-| `DiskCache::release_metadata()` | ~0.01 ms |
+| `LowMemoryRegistry::release_all()` (1 callback) | 0.001 ms |
+| `Platform::trigger_low_memory()` (registry + 24 MiB cache) | 0.001 ms |
 | **Total** | **< 5 ms** (target: < 50 ms) |
 
 ### 3.5 Android target check
@@ -164,7 +174,8 @@ Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.76s
 | Low-memory release hook (< 50 ms) | **PASS** | `LowMemoryRegistry`, host < 5 ms |
 | Cache eviction/size-limit tests | **PASS** | `cache_mem`/`cache_disk` tests |
 | Decode timing benchmarks | **PASS** | Host measurements above |
-| `cargo test -p rfa-thumb --release` | **PASS** | 55/55 passed |
+| `cargo test -p rfa-thumb --release` | **PASS** | 55/55 passed (unit) + 7/7 passed (bench) |
+| `cargo test -p rfa-thumb --release --test bench -- --nocapture` | **PASS** | Real measured numbers recorded above |
 | `cargo check --target aarch64-linux-android -p rfa-thumb` | **PASS** | Compiles for Android |
 
 ## 5. Known gaps / not verified
