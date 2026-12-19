@@ -15,13 +15,22 @@ repository, commit, upstream file, local file and the changes made.
 
 ### Copied or adapted files
 
-_None yet._ WP-0 created `rfa-api` and `rfa-mock` from scratch against
-`docs/CONTRACTS.md`; no upstream file was copied or adapted. Future WPs that fork
-or adapt upstream code must add a row here before merging:
+WP-0 created `rfa-api` and `rfa-mock` from scratch against `docs/CONTRACTS.md`.
+WPs that fork or adapt upstream code add rows here before merging.
+
+#### WP-10 (`rfa-nearby`, port of upstream `rf-nearby`)
 
 | Local file | Upstream file | Upstream commit | Changes |
 | --- | --- | --- | --- |
-| _(none yet)_ | | `2fab328136c265ca2cedc6781af96cbe281e33af` | |
+| `crates/rfa-nearby/Cargo.toml` | `crates/rf-nearby/Cargo.toml` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Renamed crate; `rfa-api` + `rfa-mock` deps instead of upstream core crates. |
+| `crates/rfa-nearby/src/lib.rs` | `crates/rf-nearby/src/lib.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Added `Platform`/`JobHost` hooks (`multicast_lock`, job progress); `Nearby::start` signature adapted to `rfa-api`. |
+| `crates/rfa-nearby/src/discovery.rs` | `crates/rf-nearby/src/discovery.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Adapted mDNS service to `rfa-api` platform hooks. |
+| `crates/rfa-nearby/src/identity.rs` | `crates/rf-nearby/src/identity.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Adapted to `rfa-api` types. |
+| `crates/rfa-nearby/src/proto.rs` | `crates/rf-nearby/src/proto.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Adapted to `rfa-api` types; protocol v1 preserved. |
+| `crates/rfa-nearby/src/tls.rs` | `crates/rf-nearby/src/tls.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Adapted to `rfa-api` types; mutual TLS 1.3 preserved. |
+| `crates/rfa-nearby/src/trust.rs` | `crates/rf-nearby/src/trust.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Adapted to `rfa-api` types. |
+| `crates/rfa-nearby/src/transfer.rs` | `crates/rf-nearby/src/transfer.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Added `JobHost` progress reporting; transfer state machine preserved. |
+| `crates/rfa-nearby/tests/loopback.rs` | `crates/rf-nearby/tests/loopback.rs` | `2fab328136c265ca2cedc6781af96cbe281e33af` | Updated for `Nearby::start` signature and `rfa-mock` fakes. |
 
 ### WP-0 Android (`aarch64-linux-android`) feasibility results
 
