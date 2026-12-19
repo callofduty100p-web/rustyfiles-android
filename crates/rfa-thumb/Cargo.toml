@@ -19,28 +19,7 @@ thiserror = "1.0"
 # default-features = false avoids pulling in all codecs, dynamich_image, etc.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 # rayon is NOT used: WP-6 requires std threads + crossbeam-channel only (no multi-thread async runtime outside rfa-nearby/rfa-net)
-libc = { version = "0.2", optional = true }
-
-[target.'cfg(all(target_os = "linux", not(target_os = "android")))'.dependencies]
-libc = "0.2"
-
-[target.'cfg(target_os = "android")'.dependencies]
-libc = "0.2"
 
 [dev-dependencies]
 rfa-mock = { path = "../rfa-mock", default-features = false }
 tempfile = "3.10"
-
-[profile.dev]
-opt-level = 2
-debug = "line-tables-only"
-
-[profile.release]
-opt-level = 3
-debug = false
-lto = "thin"
-codegen-units = 1
-
-[profile.test]
-opt-level = 3
-debug = false

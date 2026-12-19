@@ -683,7 +683,6 @@ dependencies = [
  "bincode",
  "crossbeam-channel",
  "image",
- "libc",
  "lru",
  "nom-exif",
  "rfa-api",

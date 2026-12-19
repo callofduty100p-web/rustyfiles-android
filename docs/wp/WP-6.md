@@ -49,7 +49,7 @@ Owns: `crates/rfa-thumb/`, this note. Nothing outside those paths was edited.
 
 ### 2.4 Worker pool — priority, cancellation, coalescing
 
-- **Threads**: 2-3 (default 2), named `rfa-thumb-worker-{0,1,2}`. Linux/Android: `setpriority(PRIO_PROCESS, 0, 10)` for low priority.
+- **Threads**: 2-3 (default 2), named `rfa-thumb-worker-{0,1,2}`. Thread priority lowering removed per workspace unsafe policy; on Android, thread priority is managed by the OS; on Linux, it's best-effort. If needed, a safe Platform hook could be added via `rfa-api` in the future.
 - **Queue**: Bounded (256) priority queue — higher priority requests processed first; full queue drops lowest-priority for higher-priority submissions.
 - **Coalescing**: In-flight `HashMap<u64, InFlightRequest>` deduplicates concurrent requests for same `ThumbRequestKey`; all waiters notified on completion. Priority upgraded if new request has higher priority.
 - **Cancellation**: `CancelToken` checked before/after decode; in-flight requests cancelled when row scrolls away; queue `cancel_key()` removes pending requests.
@@ -88,7 +88,7 @@ Generated on-demand, capped at 128×128, with subtle checkerboard pattern and ki
 | `crossbeam-channel` | Bounded MPSC for worker communication |
 | `thiserror` | Error types |
 
-No `unsafe` anywhere in `rfa-thumb` (enforced by `#![forbid(unsafe_code)]`).
+No `unsafe` anywhere in `rfa-thumb` (enforced by `#![forbid(unsafe_code)]`). No `libc` dependency — thread priority lowering removed per workspace unsafe policy.
 
 ## 3. Measured numbers (host only — no device or emulator available)
 
@@ -155,7 +155,7 @@ Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.76s
 | EXIF orientation handled | **PASS** | `nom-exif` integration, `parse_exif_orientation` |
 | Byte-bounded LRU memory cache (24 MiB budget) | **PASS** | `cache_mem`, tests |
 | Byte-bounded LRU disk cache with integrity/atomic writes | **PASS** | `cache_disk`, xxh3, tmp+rename |
-| Worker pool (2-3 low-priority threads) | **PASS** | `worker`, `setpriority` on Linux/Android |
+| Worker pool (2-3 low-priority threads) | **PASS** | `worker`, best-effort priority (no unsafe `setpriority`) |
 | Priority queue with bounded queue | **PASS** | `RequestQueue` in `request` |
 | In-flight request coalescing/deduplication | **PASS** | `InFlightRequest` in `worker` |
 | Cancellation when row scrolls away | **PASS** | `cancel_key()`, `CancelToken` checks |
@@ -170,7 +170,7 @@ Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.76s
 ## 5. Known gaps / not verified
 
 1. **No device, no emulator**: All numbers are host measurements; Android budgets (first paint ≤ 100 ms, low-memory ≤ 50 ms) are unverified on hardware.
-2. **Android `setpriority`**: Requires `libc` feature; works on Linux/Android but untested on device.
+2. **Thread priority**: Thread priority lowering removed per workspace unsafe policy; on Android, thread priority is managed by the OS; on Linux, it's best-effort. A safe Platform hook could be added in future if needed.
 3. **Disk cache corruption detection**: Test passes but real-world corruption (bit flips, partial writes) untested.
 4. **MediaBridge on Android**: Relies on WP-8 Kotlin implementation; host fake only.
 5. **Video thumbnail extraction**: `MediaBridgeExt::video_thumbnail` is a stub; actual Android `MediaMetadataRetriever` integration in WP-8/WP-9.

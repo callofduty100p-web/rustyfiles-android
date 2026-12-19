@@ -142,12 +142,9 @@ impl WorkerPool {
             let handle = thread::Builder::new()
                 .name(format!("rfa-thumb-worker-{}", i))
                 .spawn(move || {
-                    // Set thread priority to low (best effort) on Linux/Android
-                    #[cfg(any(target_os = "linux", target_os = "android"))]
-                    {
-                        #[cfg(feature = "libc")]
-                        let _ = unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) };
-                    }
+                    // Thread priority lowering removed per workspace unsafe policy.
+                    // On Android, thread priority is managed by the OS; on Linux, it's best-effort.
+                    // If needed, a safe Platform hook could be added via rfa-api in the future.
 
                     worker_loop(
                         request_rx,
