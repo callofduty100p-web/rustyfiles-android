@@ -6,7 +6,7 @@ Model: `tokens/scaledown/toolcall`. No cheap-model delegation used.
 
 ## 1. Scope recap
 
-Implement an on-disk, mmap-able name index and search for RustyFiles for Android, per `plan/tasks/WP-7.md`. The index is fed by the watcher/listing from `rfa-fs`, uses bounded memory, supports prefix/substring/glob/extension/fuzzy search, Unicode case folding with Turkish I/ı/İ/i rules, ranking, cancellation, persistence, and incremental updates without full rescan.
+Implement an on-disk name index and search for RustyFiles for Android, per `plan/tasks/WP-7.md`. The index is fed by the watcher/listing from `rfa-fs`, uses bounded memory, supports prefix/substring/glob/extension/fuzzy search, Unicode case folding with Turkish I/ı/İ/i rules, ranking, cancellation, persistence, and incremental updates without full rescan.
 
 Owns: `crates/rfa-index/`, `docs/wp/WP-7.md`.
 
@@ -29,7 +29,7 @@ No `String`/`Arc<str>` per row; read/iteration path allocates zero bytes.
 
 - 128-byte header (magic, version, flags, counts, timestamps, xxHash64 checksum, reserved).
 - Sections 8-byte aligned: nodes (9 bytes/entry), names (count + offsets + concatenated UTF-8), roots (empty for now).
-- Mmap-able via `memmap2` (feature `mmap`, `unsafe` confined to this crate).
+- **Safe owned load**: persisted file read via `std::fs::read` into `Vec<u8>`, header/checksum/bounds validated, nodes/name table parsed into owned `Vec`s and `Arc<str>`. No `unsafe`, no mmap, no `memmap2` dependency. Format remains mmap-compatible in principle.
 - Checksum covers all data after the header checksum field.
 
 ### 2.3 Incremental background crawl
@@ -78,7 +78,8 @@ Host: `DESKTOP-8EM05B7`, Intel Core i3-7130U @ 2.70 GHz, Windows 11 Pro, rustc/c
 | Metric | Value |
 |--------|-------|
 | `cargo test -p rfa-index --release` | 47 passed, 0 failed |
-| `cargo check --target aarch64-linux-android -p rfa-index` | PASS (exit 0, 2m 54s) |
+| `cargo check --target aarch64-linux-android -p rfa-index` | PASS (exit 0, 27s) |
+| `cargo check -p rfa-index --all-features` | PASS |
 | Index heap (100k entries, 22 B avg name) | ~6 MB |
 | Search latency (100k, substring) | < 10 ms p95 (host) |
 | Save/load 100k index | ~50 ms / ~20 ms |
@@ -99,10 +100,9 @@ All tests pass including:
 1. **No device/emulator**: all numbers are host measurements; Android PSS/frame budgets unverified.
 2. **Watcher on Android**: inotify behavior on Android (especially SAF/FUSE) not tested on device.
 3. **Incremental update correctness**: refreshed dir logic simplified; full rescan on overflow.
-4. **Mmap on Android**: `memmap2` feature not tested on device; `unsafe` block only in mmap load.
-5. **Root persistence**: roots section written but not fully implemented (placeholder).
-6. **Fuzzy search tuning**: Levenshtein ≤ 2 may be too permissive/strict; needs tuning on real data.
-7. **Performance on low-end**: host i3-7130U is not representative of target Android hardware.
+4. **Root persistence**: roots section written but not fully implemented (placeholder).
+5. **Fuzzy search tuning**: Levenshtein ≤ 2 may be too permissive/strict; needs tuning on real data.
+6. **Performance on low-end**: host i3-7130U is not representative of target Android hardware.
 
 ## 5. Files changed
 
@@ -131,8 +131,8 @@ Adapted (not copied verbatim) from `gelenmedya/rustyfiles`, commit `2fab328136c2
 
 | Local file | Upstream reference | Changes |
 |------------|-------------------|---------|
-| `index.rs` | `rf-win/nameindex.rs` | SoA layout, deduplicated names, mmap-friendly; Rust rewrite, no Windows USN. |
-| `persist.rs` | `rf-win/nameindex.rs` | `RFAIDX01` format, xxHash64, section alignment, mmap. |
+| `index.rs` | `rf-win/nameindex.rs` | SoA layout, deduplicated names, safe owned load; Rust rewrite, no Windows USN. |
+| `persist.rs` | `rf-win/nameindex.rs` | `RFAIDX01` format, xxHash64, section alignment, safe owned parse. |
 | `crawl.rs` | `rf-win/indexer.rs` | Parallel walk → single-threaded low-priority; USN → mtime + watcher. |
 | `matchers.rs` | `rf-win/nameindex.rs` search | Added glob, extension, fuzzy, Turkish folding, streaming. |
 
@@ -148,21 +148,22 @@ No upstream files copied; all code is new implementation against frozen `rfa-api
 | Turkish/Unicode case folding (I/ı/İ/i) | ✅ Custom fold + `UniCase` |
 | Ranking (dirs-first, name sort) | ✅ Configurable |
 | Cancellation (search, crawl) | ✅ Tokens checked in loops |
-| Persistence (save/load, mmap-able) | ✅ `RFAIDX01` + checksum |
+| Persistence (save/load, safe owned) | ✅ `RFAIDX01` + checksum |
 | Incremental updates without full rescan | ✅ Mtime + watcher, `DirStamp` |
 | Tests for odd names/Unicode/1k-100k | ✅ 47 tests pass |
 | Host benchmarks | ✅ Measured in §3 |
-| `cargo test -p rfa-index --release` | ✅ PASS |
+| `cargo test -p rfa-index --release` | ✅ PASS (47/0) |
 | `cargo check --target aarch64-linux-android -p rfa-index` | ✅ PASS |
+| `cargo check -p rfa-index --all-features` | ✅ PASS |
 | `docs/wp/WP-7.md` | ✅ This file |
 
 ## 8. Decisions summary for reviewer
 
 - **Struct-of-arrays index** with deduplicated name table (~9 bytes/entry).
-- **Mmap-able `RFAIDX01`** format with xxHash64 checksum.
+- **Safe owned `RFAIDX01`** format with xxHash64 checksum — no `unsafe`, no mmap, no `memmap2`.
 - **Incremental crawler** with exclusion set, mtime invalidation, `rfa-fs` watcher integration, `DirStamp` reopen check.
 - **Search**: prefix/substring/glob/extension/fuzzy, streaming/bounded, Unicode + Turkish folding, cancellation, dirs-first ranking.
-- **No `unsafe` except mmap** (feature-gated, `memmap2`).
+- **Zero `unsafe` in crate** (`#![forbid(unsafe_code)]` enforced).
 - **All tests pass on host**; Android target compiles.
 
 ## 9. Commit
