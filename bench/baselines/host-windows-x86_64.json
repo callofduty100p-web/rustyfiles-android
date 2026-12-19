@@ -1,0 +1,38 @@
+{
+  "schema": "rfa-bench/1",
+  "kind": "host",
+  "timestamp_unix": 1797676170,
+  "device": {
+    "label": "host-windows-x86_64-opt-3",
+    "os": "windows",
+    "arch": "x86_64"
+  },
+  "backend": "rfa-mock",
+  "metrics": {
+    "list_1k_ms": 229.788,
+    "list_10k_ms": 164.119,
+    "list_100k_ms": 625.067,
+    "arena_heap_100k_bytes": 5907226,
+    "arena_read_100k_ms": 5.614,
+    "sort_100k_name_asc_ms": 114.074,
+    "sort_100k_name_desc_ms": 188.96,
+    "sort_100k_size_desc_ms": 22.288,
+    "sort_100k_type_asc_ms": 136.664,
+    "snapshot_encode_100k_ms": 17.485,
+    "snapshot_encode_100k_bytes": 6006760,
+    "snapshot_save_100k_ms": 54.835,
+    "snapshot_load_100k_ms": 390.775,
+    "binary_size_bytes": 464896,
+    "binary_size_opt_s_bytes": 417280,
+    "binary_size_opt_3_bytes": 464896
+  },
+  "build": {
+    "toolchain": "stable",
+    "opt_level": "3",
+    "lto": "fat",
+    "strip": true,
+    "panic": "abort",
+    "profile": "release",
+    "codegen_units": 1
+  }
+}
