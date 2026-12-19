@@ -134,7 +134,7 @@
       "title": "rfa-thumb: thumbnails and caches",
       "agent": "rust-builder",
       "wave": "1",
-      "status": "todo",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
       "cheap_subtasks": ["sample image fixtures", "repetitive cache-eviction tests"],
