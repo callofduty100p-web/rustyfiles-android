@@ -1,0 +1,3 @@
+# Keep build artifacts inside the repo-root `target/` directory, which is gitignored.
+[build]
+target-dir = "../../target/bench-harness"

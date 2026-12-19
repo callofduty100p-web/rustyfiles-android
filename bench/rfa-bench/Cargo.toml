@@ -1,0 +1,35 @@
+# Standalone bench/fixture crate (NOT a workspace member; `[workspace]` below keeps it
+# independent of the root workspace, whose `members = ["crates/*"]` does not include bench/).
+# No external dependencies: std only, plus path dependencies on the workspace crates.
+[workspace]
+
+[package]
+name = "rfa-bench"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Host benchmark harness and deterministic fixture generator for RustyFiles for Android"
+
+[dependencies]
+rfa-api = { path = "../../crates/rfa-api" }
+rfa-core = { path = "../../crates/rfa-core" }
+rfa-mock = { path = "../../crates/rfa-mock" }
+
+[[bin]]
+name = "rfa-bench"
+path = "src/bin/rfa-bench.rs"
+
+[[bin]]
+name = "rfa-fixture-gen"
+path = "src/bin/rfa-fixture-gen.rs"
+
+# Same release profile proposed for the root workspace Cargo.toml
+# (bench/release-profile.toml -> CR to WP-0). opt-level is overridden on the command
+# line (`--config 'profile.release.opt-level="3"'`) when comparing "s" vs "3".
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
