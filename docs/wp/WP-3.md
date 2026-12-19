@@ -71,12 +71,16 @@ Location text: `saf://tree/<percent-encoded tree>/doc/<percent-encoded document>
 
 **Android target**: `aarch64-linux-android` compile-check passes. No device/emulator available; device numbers remain proposals.
 
-## 4. Measured numbers (host, compile-only)
+## 4. Measured numbers (host)
 
 | Metric | Value |
 |--------|-------|
 | `cargo check -p rfa-fs` (host) | 1.59 s |
 | `cargo check --target aarch64-linux-android -p rfa-fs` | 0.77 s |
+| `cargo test -p rfa-fs --release` | 30 passed, 0 failed, 1 ignored (0.02-0.64 s per suite) |
+| `DirectFs` list bench, 1,000 files (host, release, temp dir on local disk) | metadata off 2.37 ms; metadata on 138.74 ms |
+| `DirectFs` list bench, 10,000 files (host) | metadata off 20.82 ms; metadata on 959.08 ms |
+| `DirectFs` list bench, 100,000 files (host) | metadata off 302.53 ms; metadata on 21,777.16 ms |
 | Lines of `unsafe` in `rfa-fs` | 14 blocks (4 in `saf.rs`: `pread`/`pwrite`/`fsync`/`close`; 10 in `watch.rs`: `eventfd`/`inotify_init1`/`inotify_add_watch`/`poll`/`read`/`write`/`close`) |
 | `FsError` variants covered by mapping | All 11 variants (`NotFound`, `PermissionDenied`, `AlreadyExists`, `NotADirectory`, `IsADirectory`, `OutOfSpace`, `ReadOnly`, `Unsupported`, `Cancelled`, `Io(i32)`, `Other(Box<str>)`) |
 
