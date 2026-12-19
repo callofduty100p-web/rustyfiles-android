@@ -4,6 +4,10 @@
 **/*.profraw
 **/*.profdata
 
+# Python
+**/__pycache__/
+*.pyc
+
 # Android
 android/.gradle/
 android/build/
