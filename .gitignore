@@ -1,35 +1,8 @@
-# Rust
-/target/
-**/*.rs.bk
-**/*.profraw
-**/*.profdata
-
-# Python
-**/__pycache__/
-*.pyc
-
-# Android
-android/.gradle/
-android/build/
-android/.idea/
-*.apk
-*.aab
-*.ap_
-*.dex
-
-# Local / temp
+node_modules/
+build/
+dist/
+coverage/
 .DS_Store
-Thumbs.db
 *.log
-/tmp/
-/bench/raw/
-# Local device dumps and raw benchmark output (summarised baselines live in bench/baselines/)
-/bench/device-dumps/
-/bench/**/raw/
-*.hprof
-
-# Secrets
-.env
-*.keystore
-*.jks
-local.properties
+.env*
+!.env.example

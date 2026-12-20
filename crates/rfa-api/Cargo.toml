@@ -1,9 +1,0 @@
-[package]
-name = "rfa-api"
-description = "Frozen shared types, traits and engine protocol for RustyFiles for Android"
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-publish.workspace = true
-
-[dependencies]

@@ -1,0 +1,6 @@
+{
+  "name": "RustyFiles Android",
+  "description": "Fast, privacy-first mobile and desktop file manager with dual-pane browsing, natural sorting, archive inspection, storage breakdown, and a 30-day trash bin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

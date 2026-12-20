@@ -1,0 +1,137 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens synced directly from rustyfiles-android/design/previews/assets/tokens.css */
+:root {
+  color-scheme: light;
+  --rf-bg: #F5F1EA;
+  --rf-surface: #FCFAF6;
+  --rf-surface-raised: #FFFFFF;
+  --rf-surface-sunken: #ECE6DB;
+  --rf-surface-inverse: #2B2622;
+  --rf-ink: #1E1A17;
+  --rf-ink-muted: #57504A;
+  --rf-ink-subtle: #6B6259;
+  --rf-ink-inverse: #F6F1EA;
+  --rf-ink-inverse-muted: #C9C0B6;
+  --rf-action-inverse: #FFB38A;
+  --rf-outline: #DDD5C9;
+  --rf-outline-strong: #7E7367;
+  --rf-outline-disabled: #CFC6B9;
+  --rf-accent: #C24C18;
+  --rf-on-accent: #FFFBF7;
+  --rf-accent-pressed: #A63D12;
+  --rf-accent-text: #A63D12;
+  --rf-accent-subtle: #FBE7DB;
+  --rf-on-accent-subtle: #6E2A0C;
+  --rf-selection-fill: #FBE7DB;
+  --rf-selection-bar: #C24C18;
+  --rf-danger: #B42318;
+  --rf-on-danger: #FFF8F6;
+  --rf-danger-text: #A32016;
+  --rf-danger-subtle: #FBE3DF;
+  --rf-on-danger-subtle: #6B130C;
+  --rf-warning: #7A5200;
+  --rf-warning-subtle: #FBEBC8;
+  --rf-on-warning-subtle: #4A3300;
+  --rf-success: #1E6B3E;
+  --rf-success-text: #1B6B3D;
+  --rf-success-subtle: #DCEFE1;
+  --rf-on-success-subtle: #0F3D22;
+  --rf-disabled-container: #E8E1D6;
+  --rf-disabled-content: #7E756B;
+  --rf-scrim: rgba(24, 17, 12, 0.48);
+  --rf-hover: rgba(30, 26, 23, 0.055);
+  --rf-pressed: rgba(30, 26, 23, 0.11);
+  --rf-preview-canvas: #12100E;
+  --rf-on-preview: #F5F0E8;
+  --rf-on-preview-muted: #BEB5AA;
+  --rf-elev-1: 0 1px 2px rgba(43, 29, 18, 0.08);
+  --rf-elev-3: 0 6px 16px -2px rgba(32, 21, 12, 0.16);
+  --rf-elev-4: 0 10px 24px -4px rgba(32, 21, 12, 0.22);
+}
+
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --rf-bg: #171513;
+  --rf-surface: #1F1C19;
+  --rf-surface-raised: #282420;
+  --rf-surface-sunken: #12100E;
+  --rf-surface-inverse: #F3EEE6;
+  --rf-ink: #F5F0E8;
+  --rf-ink-muted: #BEB5AA;
+  --rf-ink-subtle: #A99F93;
+  --rf-ink-inverse: #1D1A17;
+  --rf-ink-inverse-muted: #4F463E;
+  --rf-action-inverse: #A63D12;
+  --rf-outline: #3A342E;
+  --rf-outline-strong: #83786C;
+  --rf-outline-disabled: #4A433C;
+  --rf-accent: #E8622C;
+  --rf-on-accent: #1B0C05;
+  --rf-accent-pressed: #F27A45;
+  --rf-accent-text: #FF9A68;
+  --rf-accent-subtle: #3A2015;
+  --rf-on-accent-subtle: #FFD9C4;
+  --rf-selection-fill: #3A2015;
+  --rf-selection-bar: #E8622C;
+  --rf-danger: #FF8A80;
+  --rf-on-danger: #2B0705;
+  --rf-danger-text: #FF9E96;
+  --rf-danger-subtle: #4A1512;
+  --rf-on-danger-subtle: #FFDAD6;
+  --rf-warning: #F5C451;
+  --rf-warning-subtle: #3E2E0B;
+  --rf-on-warning-subtle: #FFE2A8;
+  --rf-success: #4CC27F;
+  --rf-success-text: #7ED8A0;
+  --rf-success-subtle: #16301F;
+  --rf-on-success-subtle: #C9F2D5;
+  --rf-disabled-container: #2C2722;
+  --rf-disabled-content: #7C7369;
+  --rf-scrim: rgba(0, 0, 0, 0.64);
+  --rf-hover: rgba(245, 240, 232, 0.08);
+  --rf-pressed: rgba(245, 240, 232, 0.16);
+  --rf-preview-canvas: #12100E;
+  --rf-on-preview: #F5F0E8;
+  --rf-on-preview-muted: #BEB5AA;
+  --rf-elev-1: 0 1px 2px rgba(0, 0, 0, 0.34);
+  --rf-elev-3: 0 6px 16px -2px rgba(0, 0, 0, 0.50);
+  --rf-elev-4: 0 10px 24px -4px rgba(0, 0, 0, 0.58);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--rf-bg);
+    color: var(--rf-ink);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--rf-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
