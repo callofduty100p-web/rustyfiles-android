@@ -1,9 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  ArrowUpDown,
+  Check,
   ChevronRight,
-  Clock,
-  HardDrive,
+  Database,
+  FileText,
+  Folder,
+  Image as ImageIcon,
+  LayoutGrid,
+  Music,
   Pause,
   Play,
   Plus,
@@ -14,11 +20,17 @@ import {
   Send,
   Server,
   ShieldCheck,
+  Smartphone,
+  Star,
   Trash2,
   Undo2,
+  Video,
   X,
 } from 'lucide-react';
-import { BENCH_100K_ID, ROOT_INTERNAL_ID, getDisplayPath } from '../lib/fsOps';
+import { BIG_FILE_THRESHOLDS, getBigFiles, summarizeBigFiles, type SizeThresholdId } from '../lib/bigFiles';
+import { getFavoriteNodes, type IncomingTransfer } from '../lib/favorites';
+import { formatShortDateDayMonth } from '../lib/fileChips';
+import { ROOT_INTERNAL_ID, getDisplayPath } from '../lib/fsOps';
 import type {
   AppRoute,
   AppSettings,
@@ -29,31 +41,126 @@ import type {
   JournalEntry,
   RemoteConnection,
   SortField,
-  ThemeMode,
 } from '../lib/fsTypes';
 import { formatBytes, formatDateTime, formatShortDate } from '../lib/preview';
 import { buildNameIndex, queryNameIndex, type SearchFilter } from '../lib/search';
 import { FileIcon } from './FileIcon';
+import { StorageBreakdownChart } from './StorageBreakdownChart';
+
+const HOME_CATEGORIES: {
+  id: string;
+  label: string;
+  tileClass: string;
+  iconClass: string;
+  dot?: boolean;
+  target: { route: AppRoute; locationId?: string };
+}[] = [
+  {
+    id: 'images',
+    label: 'Images',
+    tileClass: 'bg-[#00C853]/14 border-[#00C853]/28 group-hover:bg-[#00C853]/22',
+    iconClass: 'text-[#69F0AE]',
+    dot: true,
+    target: { route: 'browser', locationId: 'dir:camera' },
+  },
+  {
+    id: 'videos',
+    label: 'Videos',
+    tileClass: 'bg-[#9C27B0]/18 border-[#CE93D8]/28 group-hover:bg-[#9C27B0]/26',
+    iconClass: 'text-[#CE93D8]',
+    target: { route: 'browser', locationId: 'dir:pictures' },
+  },
+  {
+    id: 'docs',
+    label: 'Docs',
+    tileClass: 'bg-[#FF9800]/15 border-[#FF9800]/30 group-hover:bg-[#FF9800]/22',
+    iconClass: 'text-[#FFB74D]',
+    dot: true,
+    target: { route: 'browser', locationId: 'dir:documents' },
+  },
+  {
+    id: 'music',
+    label: 'Music',
+    tileClass: 'bg-[#00C853]/14 border-[#00C853]/28 group-hover:bg-[#00C853]/22',
+    iconClass: 'text-[#69F0AE]',
+    target: { route: 'browser', locationId: 'dir:music' },
+  },
+  {
+    id: 'apks',
+    label: 'APKs',
+    tileClass: 'bg-[var(--rf-surface)] border-[var(--rf-outline)] group-hover:bg-[var(--rf-surface-raised)]',
+    iconClass: 'text-[var(--rf-ink)]',
+    target: { route: 'search' },
+  },
+  {
+    id: 'downloads',
+    label: 'Bluetooth & downloads',
+    tileClass: 'bg-[#9C27B0]/18 border-[#CE93D8]/28 group-hover:bg-[#9C27B0]/26',
+    iconClass: 'text-[#CE93D8]',
+    target: { route: 'browser', locationId: 'dir:download' },
+  },
+  {
+    id: 'archives',
+    label: 'Archives',
+    tileClass: 'bg-[#FF9800]/15 border-[#FF9800]/30 group-hover:bg-[#FF9800]/22',
+    iconClass: 'text-[#FFB74D]',
+    target: { route: 'archives' },
+  },
+  {
+    id: 'more',
+    label: 'More',
+    tileClass: 'bg-[var(--rf-surface)] border-[var(--rf-outline)] group-hover:bg-[var(--rf-surface-raised)]',
+    iconClass: 'text-[var(--rf-ink-muted)]',
+    target: { route: 'browser', locationId: ROOT_INTERNAL_ID },
+  },
+];
+
+function CategoryGlyph({ id, className }: { id: string; className: string }) {
+  const cls = `w-5 h-5 ${className}`;
+  switch (id) {
+    case 'images':
+      return <ImageIcon className={cls} strokeWidth={1.8} />;
+    case 'videos':
+      return <Video className={cls} strokeWidth={1.8} />;
+    case 'docs':
+      return <FileText className={cls} strokeWidth={1.8} />;
+    case 'music':
+      return <Music className={cls} strokeWidth={1.8} />;
+    case 'apks':
+      return <Smartphone className={cls} strokeWidth={1.8} />;
+    case 'downloads':
+      return <ArrowUpDown className={cls} strokeWidth={1.8} />;
+    case 'archives':
+      return <Archive className={cls} strokeWidth={1.8} />;
+    default:
+      return <LayoutGrid className={cls} strokeWidth={1.8} />;
+  }
+}
 
 export function HomeView({
   nodes,
   trashCount,
+  activeJobsCount,
   settings,
   onNavigate,
   onOpenPreview,
 }: {
   nodes: FsNode[];
+  pinnedIds?: string[];
   trashCount: number;
+  activeJobsCount: number;
   settings: AppSettings;
   onNavigate: (route: AppRoute, locationId?: string) => void;
+  onOpenFolder?: (nodeId: string) => void;
   onOpenPreview: (node: FsNode) => void;
+  onToggleFavorite?: (id: string) => void;
 }) {
   const recentFiles = useMemo(
     () =>
       nodes
         .filter((n) => n.backend === 'local' && n.kind === 'file' && !n.hidden)
         .sort((a, b) => b.modifiedAt - a.modifiedAt)
-        .slice(0, 6),
+        .slice(0, 4),
     [nodes]
   );
 
@@ -62,107 +169,218 @@ export function HomeView({
     [nodes]
   );
 
-  const rowCls =
-    'w-full px-4 min-h-[60px] flex items-center gap-4 hover:bg-[var(--rf-hover)] transition-colors text-left cursor-pointer';
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    setIsDesktop(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const bigFilesSummary = useMemo(
+    () => summarizeBigFiles(getBigFiles(nodes, { minBytes: 1024 * 1024, showHidden: settings.showHidden })),
+    [nodes, settings.showHidden]
+  );
+
+  const toolRowCls =
+    'w-full px-3.5 min-h-[60px] flex items-center gap-3 hover:bg-[var(--rf-hover)] transition-colors text-left cursor-pointer';
+
+  const formatRecentDate = (ts: number) => {
+    const now = Date.UTC(2026, 11, 20);
+    return ts >= now ? 'Today' : formatShortDateDayMonth(ts);
+  };
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-3xl mx-auto px-4 sm:px-8 py-8 space-y-8">
-        <div>
-          <h1 className="text-[24px] font-semibold tracking-tight text-[var(--rf-ink)]">
-            RustyFiles
-          </h1>
-          <p className="text-[14px] text-[var(--rf-ink-muted)] mt-1">
-            Storage, places, archives, and transfers designed to stay responsive.
-          </p>
-        </div>
+    <div className="flex-1 overflow-y-auto pb-20 md:pb-8 bg-[var(--rf-bg)]">
+      <div className="max-w-xl md:max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-6 space-y-6">
+        {/* Title "Files" (permanent dark mode, no theme toggle) */}
+        <h1 className="text-[24px] leading-[30px] font-semibold tracking-tight text-[var(--rf-ink)]">
+          Files
+        </h1>
 
-        {/* Storage */}
+        {/* Search field */}
+        <button
+          type="button"
+          onClick={() => onNavigate('search')}
+          className="w-full h-11 px-3.5 rounded-[10px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] hover:border-[var(--rf-outline-strong)] flex items-center gap-2.5 text-[14px] text-[var(--rf-ink-muted)] cursor-pointer transition-colors"
+        >
+          <Search className="w-[18px] h-[18px] shrink-0" strokeWidth={1.8} />
+          <span className="truncate">Search files and folders</span>
+        </button>
+
+        {/* Storage card with segmented bar (68% filled) */}
         <section aria-labelledby="home-storage">
-          <h2 id="home-storage" className="text-[13px] font-medium text-[var(--rf-ink-subtle)] px-1 pb-2">
-            Storage
-          </h2>
-          <div className="rounded-xl bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)] overflow-hidden">
-            <button type="button" onClick={() => onNavigate('browser', ROOT_INTERNAL_ID)} className={rowCls}>
-              <HardDrive className="w-5 h-5 text-[var(--rf-accent-text)] shrink-0" strokeWidth={1.75} />
-              <div className="flex-1 min-w-0">
-                <div className="text-[15px] font-medium">Internal storage</div>
-                <div className="text-[13px] text-[var(--rf-ink-muted)]">Phone storage · 41.2 GB free of 128 GB</div>
+          <div className="rf-card p-4 space-y-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('browser', ROOT_INTERNAL_ID)}
+              className="w-full text-left space-y-2.5 cursor-pointer"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <h2 id="home-storage" className="text-[15px] font-semibold text-[var(--rf-ink)]">
+                  Internal storage
+                </h2>
+                <span className="text-[13px] text-[var(--rf-ink-muted)] tabular-nums">
+                  41.2 GB free
+                </span>
               </div>
-              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+
+              {/* Segmented usage bar */}
+              <div className="h-2.5 w-full rounded-full bg-[var(--rf-surface-sunken)] overflow-hidden flex gap-[2px]">
+                <div className="h-full bg-[#12996A]" style={{ width: '28%' }} />
+                <div className="h-full bg-[#D9603F]" style={{ width: '18%' }} />
+                <div className="h-full bg-[#8A55D0]" style={{ width: '13%' }} />
+                <div className="h-full bg-[#5B6472]" style={{ width: '9%' }} />
+              </div>
+
+              <div className="text-[12px] text-[var(--rf-ink-muted)] tabular-nums">
+                86.8 GB used of 128 GB
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[var(--rf-ink-muted)] pt-0.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#12996A]" />
+                  Images
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#D9603F]" />
+                  Videos
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#8A55D0]" />
+                  Docs
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#5B6472]" />
+                  Other
+                </span>
+              </div>
             </button>
-            <button type="button" onClick={() => onNavigate('browser', BENCH_100K_ID)} className={rowCls}>
-              <Clock className="w-5 h-5 text-[var(--rf-ink-muted)] shrink-0" strokeWidth={1.75} />
-              <div className="flex-1 min-w-0">
-                <div className="text-[15px] font-medium">100k synthetic benchmark</div>
-                <div className="text-[13px] text-[var(--rf-ink-muted)]">Virtualized listing with zero heap object per row</div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
-            </button>
-            <div className="w-full px-4 min-h-[56px] flex items-center gap-4 text-[var(--rf-disabled-content)]">
-              <HardDrive className="w-5 h-5 shrink-0" strokeWidth={1.75} />
-              <div className="flex-1 min-w-0">
-                <div className="text-[15px] font-medium">SD card</div>
-                <div className="text-[13px]">Not inserted</div>
-              </div>
-            </div>
           </div>
         </section>
 
-        {/* Places */}
-        <section aria-labelledby="home-places">
-          <h2 id="home-places" className="text-[13px] font-medium text-[var(--rf-ink-subtle)] px-1 pb-2">
-            Places
-          </h2>
-          <div className="rounded-xl bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)] overflow-hidden">
-            <button type="button" onClick={() => onNavigate('archives')} className={rowCls}>
-              <Archive className="w-5 h-5 text-[var(--rf-accent-text)] shrink-0" strokeWidth={1.75} />
-              <div className="flex-1 min-w-0">
-                <div className="text-[15px] font-medium">Archives</div>
-                <div className="text-[13px] text-[var(--rf-ink-muted)]">
-                  {archiveCount} archives · Open ZIP, TAR.GZ and 7z as folders
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+        {/* Pinned 4 x 2 category shortcuts */}
+        <section aria-labelledby="home-pinned" className="space-y-3">
+          <div className="flex items-center justify-between px-0.5">
+            <h2
+              id="home-pinned"
+              className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[var(--rf-ink-muted)]"
+            >
+              Pinned
+            </h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('favorites')}
+              className="text-[13px] font-medium text-[var(--rf-accent-text)] hover:underline cursor-pointer"
+            >
+              Manage
             </button>
-            <button type="button" onClick={() => onNavigate('trash')} className={rowCls}>
-              <Trash2 className="w-5 h-5 text-[var(--rf-ink-muted)] shrink-0" strokeWidth={1.75} />
-              <div className="flex-1 min-w-0">
-                <div className="text-[15px] font-medium">Trash</div>
-                <div className="text-[13px] text-[var(--rf-ink-muted)] tabular-nums">
-                  {trashCount} item{trashCount === 1 ? '' : 's'} · Kept for {settings.trashRetentionDays} days
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
-            </button>
-            <button type="button" onClick={() => onNavigate('ferry')} className={rowCls}>
-              <Radio className="w-5 h-5 text-[var(--rf-accent-text)] shrink-0" strokeWidth={1.75} />
-              <div className="flex-1 min-w-0">
-                <div className="text-[15px] font-medium">Ferry</div>
-                <div className="text-[13px] text-[var(--rf-ink-muted)]">
-                  {settings.ferryVisibility === 'off' ? 'Off' : 'Ready'} · Send files nearby
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
-            </button>
-            {settings.remoteEnabled && (
-              <button type="button" onClick={() => onNavigate('remote')} className={rowCls}>
-                <Server className="w-5 h-5 text-[var(--rf-accent-text)] shrink-0" strokeWidth={1.75} />
-                <div className="flex-1 min-w-0">
-                  <div className="text-[15px] font-medium">Remote locations</div>
-                  <div className="text-[13px] text-[var(--rf-ink-muted)]">SFTP and FTP hosts (Keystore-backed)</div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+          </div>
+
+          <div className="grid grid-cols-4 gap-y-4 gap-x-2">
+            {HOME_CATEGORIES.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => onNavigate(cat.target.route, cat.target.locationId)}
+                className="flex flex-col items-center gap-1.5 text-center cursor-pointer group"
+              >
+                <span
+                  className={`relative w-12 h-12 rounded-[12px] border flex items-center justify-center transition-all group-active:scale-95 ${cat.tileClass}`}
+                >
+                  <CategoryGlyph id={cat.id} className={cat.iconClass} />
+                  {cat.dot && (
+                    <span
+                      aria-label="New items"
+                      className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[var(--rf-accent)] ring-2 ring-[var(--rf-bg)]"
+                    />
+                  )}
+                </span>
+                <span className="text-[12px] leading-tight text-[var(--rf-ink-muted)] group-hover:text-[var(--rf-ink)] max-w-[76px] transition-colors">
+                  {cat.label}
+                </span>
               </button>
-            )}
+            ))}
           </div>
         </section>
 
-        {/* Recent thumbnails */}
-        <section aria-labelledby="home-recent">
-          <div className="flex items-center justify-between px-1 pb-2">
-            <h2 id="home-recent" className="text-[13px] font-medium text-[var(--rf-ink-subtle)]">
-              Recent files
+        {/* Tools 4-row card */}
+        <section aria-labelledby="home-tools" className="space-y-2.5">
+          <h2
+            id="home-tools"
+            className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[var(--rf-ink-muted)] px-0.5"
+          >
+            Tools
+          </h2>
+          <div className="rf-card divide-y divide-[var(--rf-divider)] overflow-hidden">
+            <button type="button" onClick={() => onNavigate('large')} className={toolRowCls}>
+              <span className="w-8 h-8 rounded-[8px] bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-center shrink-0">
+                <Database className="w-[18px] h-[18px]" strokeWidth={1.8} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-medium text-[var(--rf-ink)]">Large files</div>
+                <div className="text-[12px] text-[var(--rf-ink-muted)] truncate tabular-nums">
+                  {bigFilesSummary.count > 0
+                    ? `Over 1 MB, largest first · ${bigFilesSummary.count} items`
+                    : 'Over 1 MB, largest first'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+            </button>
+
+            <button type="button" onClick={() => onNavigate('archives')} className={toolRowCls}>
+              <span className="w-8 h-8 rounded-[8px] bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-center shrink-0">
+                <Archive className="w-[18px] h-[18px]" strokeWidth={1.8} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-medium text-[var(--rf-ink)]">Archives</div>
+                <div className="text-[12px] text-[var(--rf-ink-muted)] truncate">
+                  ZIP, TAR.GZ, 7z ({archiveCount})
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+            </button>
+
+            <button type="button" onClick={() => onNavigate('operations')} className={toolRowCls}>
+              <span className="w-8 h-8 rounded-[8px] bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-center shrink-0">
+                <Undo2 className="w-[18px] h-[18px]" strokeWidth={1.8} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-medium text-[var(--rf-ink)]">Operations and undo</div>
+                <div className="text-[12px] text-[var(--rf-ink-muted)] truncate tabular-nums">
+                  {activeJobsCount > 0 ? `${activeJobsCount} active job${activeJobsCount === 1 ? '' : 's'}` : 'Job queue and journal'}
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+            </button>
+
+            <button type="button" onClick={() => onNavigate('trash')} className={toolRowCls}>
+              <span className="w-8 h-8 rounded-[8px] bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-center shrink-0">
+                <Trash2 className="w-[18px] h-[18px]" strokeWidth={1.8} />
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-medium text-[var(--rf-ink)]">Trash</div>
+                <div className="text-[12px] text-[var(--rf-ink-muted)] truncate tabular-nums">
+                  Restore or empty ({trashCount})
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-[var(--rf-ink-subtle)]" />
+            </button>
+          </div>
+        </section>
+
+        {/* Recent files */}
+        <section aria-labelledby="home-recent" className="space-y-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2
+              id="home-recent"
+              className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[var(--rf-ink-muted)]"
+            >
+              Recent
             </h2>
             <button
               type="button"
@@ -172,36 +390,255 @@ export function HomeView({
               View all
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="rf-card divide-y divide-[var(--rf-divider)] overflow-hidden">
             {recentFiles.map((file) => (
               <button
                 key={file.id}
                 type="button"
                 onClick={() => onOpenPreview(file)}
-                className="rounded-lg overflow-hidden border border-[var(--rf-outline)] bg-[var(--rf-surface)] hover:border-[var(--rf-outline-strong)] text-left cursor-pointer"
+                className="w-full px-3.5 min-h-[60px] flex items-center gap-3 hover:bg-[var(--rf-hover)] text-left cursor-pointer transition-colors"
               >
-                <div className="aspect-[4/3] bg-[var(--rf-surface-sunken)] flex items-center justify-center overflow-hidden">
-                  {settings.thumbnailsEnabled && file.imageUrl ? (
-                    <img
-                      src={file.imageUrl}
-                      alt={file.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <FileIcon node={file} className="w-7 h-7" />
-                  )}
-                </div>
-                <div className="p-2.5">
-                  <div className="text-[13px] font-medium truncate">{file.name}</div>
-                  <div className="text-[12px] text-[var(--rf-ink-muted)] tabular-nums">
-                    {formatBytes(file.size)} · {formatShortDate(file.modifiedAt)}
+                <FileIcon node={file} size="md" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-medium text-[var(--rf-ink)] truncate">
+                    {file.name}
+                  </div>
+                  <div className="text-[12px] text-[var(--rf-ink-muted)] tabular-nums mt-0.5">
+                    {formatRecentDate(file.modifiedAt)} · {formatBytes(file.size)}
                   </div>
                 </div>
               </button>
             ))}
           </div>
         </section>
+
+        {/* Full storage breakdown bar chart (Recharts) on desktop/tablet */}
+        {isDesktop && (
+          <section>
+            <StorageBreakdownChart nodes={nodes} />
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function FavoritesView({
+  nodes,
+  pinnedIds,
+  showHidden,
+  onOpenFolder,
+  onOpenPreview,
+  onToggleFavorite,
+}: {
+  nodes: FsNode[];
+  pinnedIds: string[];
+  showHidden: boolean;
+  onOpenFolder: (nodeId: string) => void;
+  onOpenPreview: (node: FsNode) => void;
+  onToggleFavorite: (id: string) => void;
+}) {
+  const favorites = useMemo(() => getFavoriteNodes(nodes, pinnedIds), [nodes, pinnedIds]);
+  const allFolders = useMemo(
+    () =>
+      nodes
+        .filter((n) => n.kind === 'dir' && n.backend === 'local' && !n.id.startsWith('root:') && (showHidden || !n.hidden))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+    [nodes, showHidden]
+  );
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div>
+          <h1 className="text-[24px] font-bold tracking-tight">Pinned</h1>
+          <p className="text-[14px] text-[var(--rf-ink-muted)] mt-0.5">
+            Pin folders and files for one-tap access from Files and the sidebar.
+          </p>
+        </div>
+
+        <section className="space-y-2">
+          <h2 className="text-[13px] font-bold text-[var(--rf-ink-muted)] px-1">
+            Pinned ({favorites.length})
+          </h2>
+          <div className="rounded-[12px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/70 overflow-hidden">
+            {favorites.length === 0 ? (
+              <div className="p-8 text-center text-[14px] text-[var(--rf-ink-muted)]">
+                Nothing pinned yet. Tap the star beside any folder below.
+              </div>
+            ) : (
+              favorites.map((item) => (
+                <div key={item.id} className="px-4 min-h-[56px] py-2 flex items-center gap-3 hover:bg-[var(--rf-hover)]">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      item.kind === 'dir' || item.kind === 'archive'
+                        ? onOpenFolder(item.id)
+                        : onOpenPreview(item)
+                    }
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    <FileIcon node={item} className="w-5 h-5 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[15px] font-medium truncate">{item.name}</div>
+                      <div className="text-[12px] text-[var(--rf-ink-muted)] truncate">
+                        {item.parentId ? getDisplayPath(nodes, item.parentId) : 'Internal storage'}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(item.id)}
+                    aria-label={`Remove ${item.name} from favorites`}
+                    className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--rf-pressed)] text-[var(--rf-accent-text)] cursor-pointer shrink-0"
+                  >
+                    <Star className="w-5 h-5 fill-current" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="text-[13px] font-bold text-[var(--rf-ink-muted)] px-1">All folders</h2>
+          <div className="rounded-[12px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/70 overflow-hidden">
+            {allFolders.map((folder) => {
+              const pinned = pinnedIds.includes(folder.id);
+              return (
+                <div key={folder.id} className="px-4 min-h-[52px] py-1.5 flex items-center gap-3 hover:bg-[var(--rf-hover)]">
+                  <button
+                    type="button"
+                    onClick={() => onOpenFolder(folder.id)}
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    <FileIcon node={folder} className="w-5 h-5 shrink-0" />
+                    <span className="text-[14px] font-medium truncate">{getDisplayPath(nodes, folder.id)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(folder.id)}
+                    aria-label={pinned ? `Unpin ${folder.name}` : `Pin ${folder.name}`}
+                    className={`w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--rf-pressed)] cursor-pointer shrink-0 ${
+                      pinned ? 'text-[var(--rf-accent-text)]' : 'text-[var(--rf-ink-subtle)]'
+                    }`}
+                  >
+                    <Star className={`w-4 h-4 ${pinned ? 'fill-current' : ''}`} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function BigFilesView({
+  nodes,
+  showHidden,
+  onPreview,
+  onTrash,
+}: {
+  nodes: FsNode[];
+  showHidden: boolean;
+  onPreview: (node: FsNode) => void;
+  onTrash: (node: FsNode) => void;
+}) {
+  const [thresholdId, setThresholdId] = useState<SizeThresholdId>('1mb');
+  const activeThreshold = BIG_FILE_THRESHOLDS.find((t) => t.id === thresholdId) ?? BIG_FILE_THRESHOLDS[1];
+
+  const files = useMemo(
+    () => getBigFiles(nodes, { minBytes: activeThreshold.minBytes, showHidden }),
+    [nodes, activeThreshold.minBytes, showHidden]
+  );
+  const summary = useMemo(() => summarizeBigFiles(files), [files]);
+  const maxBytes = summary.largest?.size ?? 1;
+
+  return (
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+        <div>
+          <h1 className="text-[24px] font-semibold tracking-tight">Large files</h1>
+          <p className="text-[14px] text-[var(--rf-ink-muted)] mt-0.5 tabular-nums">
+            {summary.count === 0
+              ? `No local files match ${activeThreshold.label}.`
+              : `${summary.count} file${summary.count === 1 ? '' : 's'} · ${formatBytes(summary.totalBytes)} total · sorted largest first`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Minimum file size filter">
+          {BIG_FILE_THRESHOLDS.map((opt) => {
+            const active = opt.id === thresholdId;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setThresholdId(opt.id)}
+                className={`h-9 px-3.5 rounded-[8px] text-[13px] font-medium whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
+                  active
+                    ? 'bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] font-semibold'
+                    : 'bg-[var(--rf-surface)] border border-[var(--rf-outline)] text-[var(--rf-ink-muted)] hover:bg-[var(--rf-hover)] hover:text-[var(--rf-ink)]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="rf-card divide-y divide-[var(--rf-divider)] overflow-hidden">
+          {files.length === 0 ? (
+            <div className="p-10 text-center">
+              <Database className="w-7 h-7 text-[var(--rf-ink-subtle)] mx-auto mb-2.5" />
+              <p className="text-[14px] font-medium">No files over this threshold</p>
+              <p className="text-[13px] text-[var(--rf-ink-muted)] mt-1">
+                Try choosing a smaller size filter above to see more files.
+              </p>
+            </div>
+          ) : (
+            files.map((file) => {
+              const pct = Math.max(4, Math.round((file.size / maxBytes) * 100));
+              return (
+                <div key={file.id} className="px-4 py-3 flex items-center gap-3 hover:bg-[var(--rf-hover)]">
+                  <button
+                    type="button"
+                    onClick={() => onPreview(file)}
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                  >
+                    <FileIcon node={file} className="w-5 h-5 shrink-0" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[14px] font-medium truncate">{file.name}</span>
+                        <span className="text-[13px] font-mono font-semibold tabular-nums text-[var(--rf-ink)] shrink-0">
+                          {formatBytes(file.size)}
+                        </span>
+                      </div>
+                      <div className="text-[12px] text-[var(--rf-ink-muted)] truncate">
+                        {file.parentId ? getDisplayPath(nodes, file.parentId) : 'Internal storage'}
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-[var(--rf-surface-sunken)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[var(--rf-accent)]"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onTrash(file)}
+                    aria-label={`Move ${file.name} to Trash`}
+                    className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[var(--rf-danger-subtle)] text-[var(--rf-ink-muted)] hover:text-[var(--rf-danger-text)] cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
       </div>
     </div>
   );
@@ -233,7 +670,7 @@ export function SearchView({
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 space-y-5">
         <div>
           <h1 className="text-[20px] font-semibold">Search name index</h1>
@@ -264,7 +701,7 @@ export function SearchView({
           )}
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[var(--rf-surface-sunken)] rounded-lg overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[var(--rf-surface-sunken)] rounded-lg">
           {filters.map((f) => (
             <button
               key={f.id}
@@ -343,7 +780,7 @@ export function TrashView({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -453,7 +890,7 @@ export function OperationsView({
   onRedo: () => void;
 }) {
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -569,16 +1006,20 @@ export function OperationsView({
 export function FerryView({
   visibility,
   peers,
+  incomingTransfers,
   queuedFiles,
   onVisibilityChange,
   onSendToPeer,
+  onRespondTransfer,
   onClearQueue,
 }: {
   visibility: FerryVisibility;
   peers: FerryPeer[];
+  incomingTransfers: IncomingTransfer[];
   queuedFiles: FsNode[];
   onVisibilityChange: (v: FerryVisibility) => void;
   onSendToPeer: (peer: FerryPeer) => void;
+  onRespondTransfer: (id: string, action: 'accept' | 'decline') => void;
   onClearQueue: () => void;
 }) {
   const [selectedPeer, setSelectedPeer] = useState<FerryPeer | null>(null);
@@ -590,101 +1031,177 @@ export function FerryView({
       : peers;
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 space-y-6">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <div>
-          <h1 className="text-[20px] font-semibold">Ferry</h1>
-          <p className="text-[13px] text-[var(--rf-ink-muted)] mt-0.5">
-            Send files directly to nearby devices over your local network.
+          <h1 className="text-[24px] font-bold tracking-tight">Transfers</h1>
+          <p className="text-[14px] text-[var(--rf-ink-muted)] mt-0.5">
+            Direct nearby file sharing (Ferry) with peer verification.
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[var(--rf-surface-sunken)] rounded-lg w-fit">
-          {(
-            [
-              { id: 'off', label: 'Off' },
-              { id: 'trusted', label: 'Trusted only' },
-              { id: 'everyone', label: 'Everyone nearby' },
-            ] as { id: FerryVisibility; label: string }[]
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onVisibilityChange(opt.id)}
-              className={`px-3 h-8 rounded-md text-[13px] font-medium cursor-pointer whitespace-nowrap ${
-                visibility === opt.id
-                  ? 'bg-[var(--rf-surface-raised)] text-[var(--rf-ink)] shadow-sm'
-                  : 'text-[var(--rf-ink-muted)] hover:text-[var(--rf-ink)]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-
-        {queuedFiles.length > 0 && (
-          <div className="p-4 rounded-xl bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-between gap-3">
-            <div className="text-[13px] font-medium">
-              {queuedFiles.length} item{queuedFiles.length === 1 ? '' : 's'} ready to send. Pick a nearby device below.
-            </div>
-            <button
-              type="button"
-              onClick={onClearQueue}
-              className="text-[12px] font-semibold hover:underline cursor-pointer shrink-0"
-            >
-              Clear
-            </button>
-          </div>
-        )}
-
-        <div className="rounded-xl bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/60 overflow-hidden">
-          {visiblePeers.length === 0 ? (
-            <div className="p-10 text-center">
-              <Radio className="w-7 h-7 text-[var(--rf-ink-subtle)] mx-auto mb-2.5" />
-              <p className="text-[14px] font-medium">
-                {visibility === 'off' ? 'Ferry is turned off' : 'Listening for nearby devices'}
-              </p>
-              <p className="text-[13px] text-[var(--rf-ink-muted)] mt-1">
-                {visibility === 'off'
-                  ? 'Switch visibility to Trusted only or Everyone nearby to discover peers.'
-                  : 'Keep both devices on the same Wi-Fi network.'}
-              </p>
-            </div>
-          ) : (
-            visiblePeers.map((peer) => (
-              <div key={peer.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[14px] font-medium">{peer.name}</div>
-                  <div className="text-[12px] text-[var(--rf-ink-muted)]">
-                    {peer.device} · {peer.distanceLabel} · {peer.trusted ? 'Trusted' : 'Unpaired'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedPeer(peer)}
-                  className="h-9 px-3.5 rounded-lg bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[13px] font-semibold hover:bg-[var(--rf-accent-pressed)] flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{queuedFiles.length > 0 ? 'Send' : 'Pair'}</span>
-                </button>
+        {/* Incoming transfer requests with green M3 progress bars */}
+        <section className="space-y-2.5" aria-labelledby="transfers-incoming">
+          <h2 id="transfers-incoming" className="text-[13px] font-bold text-[var(--rf-ink-muted)] px-1">
+            Incoming & active
+          </h2>
+          <div className="rounded-[12px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/70 overflow-hidden">
+            {incomingTransfers.length === 0 ? (
+              <div className="p-6 text-center text-[13px] text-[var(--rf-ink-muted)]">
+                No incoming transfers right now.
               </div>
-            ))
+            ) : (
+              incomingTransfers.map((tr) => (
+                <div key={tr.id} className="p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[15px] font-medium truncate">{tr.fileName}</div>
+                      <div className="text-[12px] text-[var(--rf-ink-muted)] mt-0.5 tabular-nums">
+                        From {tr.senderName} · {tr.senderDevice} · {formatBytes(tr.sizeBytes)}
+                      </div>
+                    </div>
+                    {tr.status === 'pending' ? (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => onRespondTransfer(tr.id, 'decline')}
+                          className="h-9 px-3.5 rounded-[10px] border border-[var(--rf-outline-strong)] text-[13px] font-medium hover:bg-[var(--rf-hover)] cursor-pointer"
+                        >
+                          Decline
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRespondTransfer(tr.id, 'accept')}
+                          className="h-9 px-3.5 rounded-[10px] bg-[var(--m3-tertiary)] text-[var(--m3-on-tertiary)] text-[13px] font-bold hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>Accept</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <span
+                        className={`text-[12px] font-bold capitalize ${
+                          tr.status === 'declined'
+                            ? 'text-[var(--rf-danger-text)]'
+                            : 'text-[var(--rf-success-text)]'
+                        }`}
+                      >
+                        {tr.status === 'done'
+                          ? 'Completed'
+                          : tr.status === 'accepted'
+                          ? `Receiving ${tr.progress}%`
+                          : 'Declined'}
+                      </span>
+                    )}
+                  </div>
+                  {(tr.status === 'accepted' || tr.status === 'done') && (
+                    <div className="h-2 w-full rounded-full bg-[var(--m3-tertiary-container)] overflow-hidden">
+                      <div
+                        className="h-full bg-[var(--m3-tertiary)] rounded-full transition-all duration-300"
+                        style={{ width: `${tr.progress}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="space-y-2.5" aria-labelledby="transfers-peers">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <h2 id="transfers-peers" className="text-[13px] font-bold text-[var(--rf-ink-muted)]">
+              Nearby devices
+            </h2>
+            <div className="flex items-center gap-1 p-1 bg-[var(--rf-surface-sunken)] rounded-[10px]">
+              {(
+                [
+                  { id: 'off', label: 'Off' },
+                  { id: 'trusted', label: 'Trusted' },
+                  { id: 'everyone', label: 'Everyone' },
+                ] as { id: FerryVisibility; label: string }[]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onVisibilityChange(opt.id)}
+                  className={`px-3 h-8 rounded-[8px] text-[12px] font-medium cursor-pointer whitespace-nowrap ${
+                    visibility === opt.id
+                      ? 'bg-[var(--rf-surface-raised)] text-[var(--rf-ink)] shadow-sm'
+                      : 'text-[var(--rf-ink-muted)] hover:text-[var(--rf-ink)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {queuedFiles.length > 0 && (
+            <div className="p-4 rounded-[12px] bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-between gap-3">
+              <div className="text-[13px] font-medium">
+                {queuedFiles.length} item{queuedFiles.length === 1 ? '' : 's'} ready to send. Pick a nearby device below.
+              </div>
+              <button
+                type="button"
+                onClick={onClearQueue}
+                className="text-[12px] font-bold hover:underline cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            </div>
           )}
-        </div>
+
+          <div className="rounded-[12px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/60 overflow-hidden">
+            {visiblePeers.length === 0 ? (
+              <div className="p-10 text-center">
+                <Radio className="w-7 h-7 text-[var(--rf-ink-subtle)] mx-auto mb-2.5" />
+                <p className="text-[14px] font-medium">
+                  {visibility === 'off' ? 'Ferry discovery is off' : 'Listening for nearby devices'}
+                </p>
+                <p className="text-[13px] text-[var(--rf-ink-muted)] mt-1">
+                  {visibility === 'off'
+                    ? 'Switch visibility to Trusted or Everyone to discover peers.'
+                    : 'Keep both devices on the same Wi-Fi network.'}
+                </p>
+              </div>
+            ) : (
+              visiblePeers.map((peer) => (
+                <div key={peer.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-medium">{peer.name}</div>
+                    <div className="text-[12px] text-[var(--rf-ink-muted)]">
+                      {peer.device} · {peer.distanceLabel} · {peer.trusted ? 'Trusted' : 'Unpaired'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedPeer(peer)}
+                    className="h-10 px-4 rounded-[12px] bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[13px] font-bold hover:bg-[var(--rf-accent-pressed)] flex items-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{queuedFiles.length > 0 ? 'Send' : 'Pair'}</span>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
 
         {selectedPeer && (
-          <div className="p-5 rounded-xl bg-[var(--rf-surface-raised)] border border-[var(--rf-outline)] space-y-3">
+          <div className="p-5 rounded-[16px] bg-[var(--rf-surface-raised)] border border-[var(--rf-outline)] space-y-3 shadow-md">
             <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-semibold">Confirm PIN for {selectedPeer.name}</h2>
+              <h2 className="text-[15px] font-bold">Confirm PIN for {selectedPeer.name}</h2>
               <button
                 type="button"
                 onClick={() => setSelectedPeer(null)}
-                className="w-8 h-8 flex items-center justify-center rounded-md hover:bg-[var(--rf-hover)] cursor-pointer"
+                aria-label="Close PIN dialog"
+                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-[var(--rf-hover)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-[28px] font-mono font-semibold tracking-widest tabular-nums text-[var(--rf-accent-text)]">
+            <p className="text-[28px] font-mono font-bold tracking-widest tabular-nums text-[var(--rf-accent-text)]">
               {selectedPeer.pairingPin}
             </p>
             <p className="text-[13px] text-[var(--rf-ink-muted)]">
@@ -696,7 +1213,7 @@ export function FerryView({
                 onSendToPeer(selectedPeer);
                 setSelectedPeer(null);
               }}
-              className="h-9 px-4 rounded-lg bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[13px] font-semibold hover:bg-[var(--rf-accent-pressed)] cursor-pointer"
+              className="h-10 px-4 rounded-[12px] bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[13px] font-bold hover:bg-[var(--rf-accent-pressed)] cursor-pointer"
             >
               {queuedFiles.length > 0
                 ? `Send ${queuedFiles.length} item${queuedFiles.length === 1 ? '' : 's'}`
@@ -754,7 +1271,7 @@ export function RemoteView({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 space-y-5">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -894,15 +1411,19 @@ export function RemoteView({
 }
 
 export function SettingsView({
+  nodes,
   settings,
   indexedCount,
   onUpdate,
   onTrimCache,
+  onFindBigFiles,
 }: {
+  nodes: FsNode[];
   settings: AppSettings;
   indexedCount: number;
   onUpdate: (patch: Partial<AppSettings>) => void;
   onTrimCache: () => void;
+  onFindBigFiles: () => void;
 }) {
   const Toggle = ({
     checked,
@@ -932,28 +1453,25 @@ export function SettingsView({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
       <div className="max-w-2xl mx-auto px-4 sm:px-8 py-6 space-y-6">
-        <h1 className="text-[20px] font-semibold">Settings</h1>
+        <h1 className="text-[24px] font-semibold tracking-tight">Settings</h1>
 
         <section className="space-y-1.5">
-          <h2 className="text-[13px] font-medium text-[var(--rf-ink-subtle)] px-1">Appearance</h2>
-          <div className="rounded-xl bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/60">
+          <h2 className="text-[12px] font-semibold uppercase tracking-[0.05em] text-[var(--rf-ink-muted)] px-1">
+            Appearance
+          </h2>
+          <div className="rf-card divide-y divide-[var(--rf-divider)] overflow-hidden">
             <div className="px-4 py-3.5 flex items-center justify-between gap-4">
               <div>
-                <div className="text-[14px] font-medium">Theme</div>
-                <div className="text-[12px] text-[var(--rf-ink-muted)]">Warm parchment light or obsidian dark</div>
+                <div className="text-[14px] font-medium">Dynamic color</div>
+                <div className="text-[12px] text-[var(--rf-ink-muted)]">Subtle warm tonal shift across dark surfaces</div>
               </div>
-              <select
-                aria-label="Theme"
-                value={settings.theme}
-                onChange={(e) => onUpdate({ theme: e.target.value as ThemeMode })}
-                className="h-9 px-3 rounded-lg bg-[var(--rf-surface-raised)] border border-[var(--rf-outline)] text-[13px]"
-              >
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-                <option value="system">System</option>
-              </select>
+              <Toggle
+                checked={Boolean(settings.dynamicColor)}
+                label="Dynamic color"
+                onChange={(dynamicColor) => onUpdate({ dynamicColor })}
+              />
             </div>
             <div className="px-4 py-3.5 flex items-center justify-between gap-4">
               <div>
@@ -964,7 +1482,7 @@ export function SettingsView({
                 aria-label="List density"
                 value={settings.density}
                 onChange={(e) => onUpdate({ density: e.target.value as 'standard' | 'compact' })}
-                className="h-9 px-3 rounded-lg bg-[var(--rf-surface-raised)] border border-[var(--rf-outline)] text-[13px]"
+                className="h-9 px-3 rounded-[8px] bg-[var(--rf-surface-raised)] border border-[var(--rf-outline)] text-[13px]"
               >
                 <option value="standard">Standard</option>
                 <option value="compact">Compact</option>
@@ -1015,6 +1533,22 @@ export function SettingsView({
           </div>
         </section>
 
+        <section className="space-y-1.5" aria-labelledby="settings-storage-breakdown">
+          <div className="flex items-center justify-between px-1">
+            <h2 id="settings-storage-breakdown" className="text-[13px] font-bold text-[var(--rf-ink-muted)]">
+              Storage breakdown
+            </h2>
+            <button
+              type="button"
+              onClick={onFindBigFiles}
+              className="text-[13px] font-medium text-[var(--rf-accent-text)] hover:underline cursor-pointer"
+            >
+              Find large files
+            </button>
+          </div>
+          <StorageBreakdownChart nodes={nodes} />
+        </section>
+
         <section className="space-y-1.5">
           <h2 className="text-[13px] font-medium text-[var(--rf-ink-subtle)] px-1">Memory & features</h2>
           <div className="rounded-xl bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/60">
@@ -1050,7 +1584,7 @@ export function SettingsView({
         </section>
 
         <section className="px-1 text-[12px] text-[var(--rf-ink-subtle)]">
-          RustyFiles · Warm parchment & obsidian design tokens ported from design/tokens.json · MIT License
+          RustyFiles · Material 3 design tokens (Orange #FF9800, Purple #9C27B0, Green #00C853) · MIT License
         </section>
       </div>
     </div>
@@ -1075,7 +1609,7 @@ export function SimpleCollectionView({
   onPreview: (node: FsNode) => void;
 }) {
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
       <div className="max-w-3xl mx-auto px-4 sm:px-8 py-6 space-y-5">
         <div>
           <h1 className="text-[20px] font-semibold">{title}</h1>

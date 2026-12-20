@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Menu, Moon, Search, Sun } from 'lucide-react';
+import { ArrowLeft, Search } from 'lucide-react';
 import { BrowserPane } from './components/BrowserPane';
+import { InspectorPanel } from './components/InspectorPanel';
+import { PhoneBottomBar, ProSidebar } from './components/ProNavigation';
 import {
   BulkRenameModal,
   CompressModal,
@@ -11,6 +13,8 @@ import {
 } from './components/Modals';
 import { QuickPreviewModal } from './components/QuickPreviewModal';
 import {
+  BigFilesView,
+  FavoritesView,
   FerryView,
   HomeView,
   OperationsView,
@@ -20,7 +24,14 @@ import {
   SimpleCollectionView,
   TrashView,
 } from './components/SecondaryViews';
-import { Sidebar } from './components/Sidebar';
+import {
+  INITIAL_INCOMING_TRANSFERS,
+  INITIAL_PINNED_IDS,
+  getFavoriteNodes,
+  toggleFavoriteId,
+  updateIncomingTransferStatus,
+  type IncomingTransfer,
+} from './lib/favorites';
 import {
   BENCH_100K_ID,
   ROOT_INTERNAL_ID,
@@ -70,6 +81,7 @@ interface PersistedState {
   undoStack: JournalEntry[];
   redoStack: JournalEntry[];
   remotes: RemoteConnection[];
+  pinnedIds: string[];
 }
 
 function loadState(): PersistedState {
@@ -82,6 +94,7 @@ function loadState(): PersistedState {
         undoStack: [],
         redoStack: [],
         remotes: INITIAL_REMOTES,
+        pinnedIds: INITIAL_PINNED_IDS,
       };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
@@ -91,6 +104,7 @@ function loadState(): PersistedState {
       undoStack: Array.isArray(parsed.undoStack) ? parsed.undoStack : [],
       redoStack: Array.isArray(parsed.redoStack) ? parsed.redoStack : [],
       remotes: Array.isArray(parsed.remotes) && parsed.remotes.length > 0 ? parsed.remotes : INITIAL_REMOTES,
+      pinnedIds: Array.isArray(parsed.pinnedIds) ? parsed.pinnedIds : INITIAL_PINNED_IDS,
     };
   } catch {
     return {
@@ -99,6 +113,7 @@ function loadState(): PersistedState {
       undoStack: [],
       redoStack: [],
       remotes: INITIAL_REMOTES,
+      pinnedIds: INITIAL_PINNED_IDS,
     };
   }
 }
@@ -120,20 +135,22 @@ export default function App() {
   const [undoStack, setUndoStack] = useState<JournalEntry[]>(initial.undoStack);
   const [redoStack, setRedoStack] = useState<JournalEntry[]>(initial.redoStack);
   const [remotes, setRemotes] = useState<RemoteConnection[]>(initial.remotes);
+  const [pinnedIds, setPinnedIds] = useState<string[]>(initial.pinnedIds);
+  const [incomingTransfers, setIncomingTransfers] = useState<IncomingTransfer[]>(INITIAL_INCOMING_TRANSFERS);
 
-  const [route, setRoute] = useState<AppRoute>('browser');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [route, setRoute] = useState<AppRoute>('home');
 
   // Adaptive dual-pane + tabs
   const [dualPane, setDualPane] = useState(false);
   const [activePane, setActivePane] = useState<'primary' | 'secondary'>('primary');
-  const [primaryPane, setPrimaryPane] = useState<PaneState>(() => makePane('dir:invoices'));
-  const [secondaryPane, setSecondaryPane] = useState<PaneState>(() => makePane('dir:documents'));
+  const [primaryPane, setPrimaryPane] = useState<PaneState>(() => makePane('dir:reports'));
+  const [secondaryPane, setSecondaryPane] = useState<PaneState>(() => makePane('dir:download'));
   const [tabs, setTabs] = useState<TabState[]>([
-    { id: 'tab:1', label: 'invoices', locationId: 'dir:invoices', archiveSubPath: '' },
-    { id: 'tab:2', label: 'Camera', locationId: 'dir:camera', archiveSubPath: '' },
+    { id: 'tab:1', label: 'Reports', locationId: 'dir:reports', archiveSubPath: '' },
+    { id: 'tab:2', label: 'Downloads', locationId: 'dir:download', archiveSubPath: '' },
   ]);
   const [activeTabId, setActiveTabId] = useState('tab:1');
+  const [inspectedNodeId, setInspectedNodeId] = useState<string | null>('f:rep_q3');
 
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [sortField, setSortField] = useState<SortField>(settings.defaultSort);
@@ -169,27 +186,19 @@ export default function App() {
   // Persist workspace state to localStorage
   useEffect(() => {
     try {
-      const payload: PersistedState = { nodes, settings, undoStack, redoStack, remotes };
+      const payload: PersistedState = { nodes, settings, undoStack, redoStack, remotes, pinnedIds };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore quota errors gracefully
     }
-  }, [nodes, settings, undoStack, redoStack, remotes]);
+  }, [nodes, settings, undoStack, redoStack, remotes, pinnedIds]);
 
-  // Apply light/dark/system theme consistently to <html>
+  // Enforce permanent dark mode and optional Material You dynamic color
   useEffect(() => {
-    const apply = () => {
-      const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-      const isDark = settings.theme === 'dark' || (settings.theme === 'system' && prefersDark);
-      document.documentElement.classList.toggle('dark', isDark);
-      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-    };
-    apply();
-    if (settings.theme !== 'system') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener?.('change', apply);
-    return () => mq.removeEventListener?.('change', apply);
-  }, [settings.theme]);
+    document.documentElement.classList.add('dark');
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.documentElement.setAttribute('data-dynamic-color', settings.dynamicColor ? 'true' : 'false');
+  }, [settings.dynamicColor]);
 
   // Tick active simulated jobs smoothly
   useEffect(() => {
@@ -212,6 +221,26 @@ export default function App() {
     }, 320);
     return () => window.clearInterval(timer);
   }, [jobs]);
+
+  // Tick accepted incoming Ferry transfers smoothly
+  useEffect(() => {
+    const hasActiveIncoming = incomingTransfers.some((t) => t.status === 'accepted' && t.progress < 100);
+    if (!hasActiveIncoming) return;
+    const timer = window.setInterval(() => {
+      setIncomingTransfers((prev) =>
+        prev.map((t) => {
+          if (t.status !== 'accepted' || t.progress >= 100) return t;
+          const nextProg = Math.min(100, t.progress + 12);
+          return {
+            ...t,
+            progress: nextProg,
+            status: nextProg >= 100 ? 'done' : 'accepted',
+          };
+        })
+      );
+    }, 550);
+    return () => window.clearInterval(timer);
+  }, [incomingTransfers]);
 
   const notify = (message: string, undoable = false) => {
     setSnackbar({ message, undoable });
@@ -265,6 +294,11 @@ export default function App() {
     } else {
       setSecondaryPane(updater);
     }
+    setInspectedNodeId((prevId) => {
+      if (!prevId) return null;
+      const node = nodes.find((n) => n.id === prevId);
+      return node && node.parentId === locationId ? prevId : null;
+    });
     setRoute('browser');
   };
 
@@ -313,7 +347,8 @@ export default function App() {
   };
 
   const handleMkdir = (name: string) => {
-    const res = createFolderNode(nodes, activePaneState.locationId, name);
+    const targetParent = route === 'home' ? ROOT_INTERNAL_ID : activePaneState.locationId;
+    const res = createFolderNode(nodes, targetParent, name);
     if (res.error) {
       setMkdirError(res.error);
       return;
@@ -322,6 +357,9 @@ export default function App() {
     if (res.journal) pushJournal(res.journal);
     setMkdirError(undefined);
     setMkdirOpen(false);
+    if (route === 'home') {
+      navigatePane('primary', ROOT_INTERNAL_ID, '');
+    }
     notify(`Created folder "${name.trim()}"`, true);
   };
 
@@ -516,11 +554,22 @@ export default function App() {
     [nodes]
   );
 
-  const isDarkNow =
-    settings.theme === 'dark' ||
-    (settings.theme === 'system' &&
-      (typeof window !== 'undefined' &&
-        window.matchMedia?.('(prefers-color-scheme: dark)').matches));
+  const handleCopyPath = (path: string) => {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(path).catch(() => {});
+    }
+    notify(`Copied path: ${path}`);
+  };
+
+  const pinnedFolders = useMemo(
+    () => getFavoriteNodes(nodes, pinnedIds).filter((n) => n.kind === 'dir'),
+    [nodes, pinnedIds]
+  );
+
+  const inspectedNode = useMemo(
+    () => (inspectedNodeId ? nodes.find((n) => n.id === inspectedNodeId) ?? null : null),
+    [nodes, inspectedNodeId]
+  );
 
   const siblingNamesForBulk = useMemo(() => {
     if (bulkTargets.length === 0) return new Set<string>();
@@ -532,209 +581,298 @@ export default function App() {
     );
   }, [nodes, bulkTargets]);
 
+  const pendingTransfersCount = useMemo(
+    () => incomingTransfers.filter((t) => t.status === 'pending').length,
+    [incomingTransfers]
+  );
+
+  const handleToggleFavorite = (id: string) => {
+    const isRemoving = pinnedIds.includes(id);
+    setPinnedIds((prev) => toggleFavoriteId(prev, id));
+    const target = nodes.find((n) => n.id === id);
+    if (target) {
+      notify(isRemoving ? `Removed "${target.name}" from Favorites` : `Pinned "${target.name}" to Favorites`);
+    }
+  };
+
+  const handleRespondTransfer = (id: string, action: 'accept' | 'decline') => {
+    const transfer = incomingTransfers.find((t) => t.id === id);
+    setIncomingTransfers((prev) => updateIncomingTransferStatus(prev, id, action));
+    if (transfer) {
+      notify(
+        action === 'accept'
+          ? `Receiving "${transfer.fileName}"`
+          : `Declined "${transfer.fileName}"`
+      );
+    }
+  };
+
+  const isSubRoute =
+    route === 'recent' ||
+    route === 'archives' ||
+    route === 'large' ||
+    route === 'search' ||
+    route === 'operations' ||
+    route === 'remote';
+
+  const topBarTitle =
+    route === 'home'
+      ? 'Files'
+      : route === 'browser'
+      ? 'Files'
+      : route === 'favorites'
+      ? 'Pinned'
+      : route === 'large'
+      ? 'Large files'
+      : route === 'ferry'
+      ? 'Transfers'
+      : route === 'trash'
+      ? 'Trash'
+      : route === 'settings'
+      ? 'Settings'
+      : route === 'operations'
+      ? 'Operations'
+      : route === 'remote'
+      ? 'Cloud and network'
+      : route.charAt(0).toUpperCase() + route.slice(1);
+
+  const showOuterTopBar =
+    route !== 'home' && route !== 'browser' && route !== 'ferry' && route !== 'settings';
+  const hidePhoneNav = route === 'browser' && primaryPane.selectedIds.length > 0;
+
   return (
     <div className="h-screen w-full flex overflow-hidden bg-[var(--rf-bg)] text-[var(--rf-ink)]">
-      <Sidebar
+      <ProSidebar
         route={route}
         currentLocationId={activePaneState.locationId}
-        trashCount={trashCount}
-        activeJobsCount={activeJobsCount}
+        pinnedFolders={pinnedFolders}
+        pendingTransfersCount={pendingTransfersCount}
         remoteEnabled={settings.remoteEnabled}
-        ferryOn={settings.ferryVisibility !== 'off'}
-        openMobile={mobileNavOpen}
-        onCloseMobile={() => setMobileNavOpen(false)}
-        onNavigate={handleGlobalNavigate}
+        onNavigate={(nextRoute, locationId) => handleGlobalNavigate(nextRoute, locationId)}
       />
 
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        {/* Clean 3-zone top app bar */}
-        <header className="h-[56px] px-4 flex items-center justify-between gap-4 bg-[var(--rf-surface)] border-b border-[var(--rf-outline)] shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
-              className="lg:hidden w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[var(--rf-hover)] cursor-pointer shrink-0"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <span className="text-[15px] font-semibold tracking-tight whitespace-nowrap capitalize">
-              {route === 'browser' ? 'Files' : route}
-            </span>
-          </div>
+        {/* Compact TopAppBar for library/secondary routes */}
+        {showOuterTopBar && (
+          <header className="h-[56px] px-3 sm:px-5 flex items-center justify-between gap-3 bg-[var(--rf-surface)] border-b border-[var(--rf-outline)] shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              {isSubRoute && (
+                <button
+                  type="button"
+                  onClick={() => setRoute('home')}
+                  aria-label="Back to Files"
+                  className="w-10 h-10 flex items-center justify-center rounded-full hover:bg-[var(--rf-hover)] cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+              )}
+              <span className="text-[18px] font-semibold tracking-tight whitespace-nowrap text-[var(--rf-ink)] truncate">
+                {topBarTitle}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setRoute('search')}
-              aria-label="Search files"
-              className="h-9 px-3 rounded-lg hover:bg-[var(--rf-hover)] text-[13px] font-medium text-[var(--rf-ink-muted)] hover:text-[var(--rf-ink)] flex items-center gap-2 cursor-pointer whitespace-nowrap"
-            >
-              <Search className="w-4 h-4" />
-              <span className="hidden sm:inline">Search</span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setSettings((s) => ({
-                  ...s,
-                  theme: isDarkNow ? 'light' : 'dark',
-                }))
-              }
-              aria-label={isDarkNow ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="w-9 h-9 flex items-center justify-center rounded-lg hover:bg-[var(--rf-hover)] text-[var(--rf-ink-muted)] hover:text-[var(--rf-ink)] cursor-pointer"
-            >
-              {isDarkNow ? <Sun className="w-[18px] h-[18px]" /> : <Moon className="w-[18px] h-[18px]" />}
-            </button>
-          </div>
-        </header>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setRoute('search')}
+                aria-label="Search files"
+                className="h-9 min-w-[36px] px-3 rounded-full hover:bg-[var(--rf-hover)] text-[14px] font-medium text-[var(--rf-ink-muted)] hover:text-[var(--rf-ink)] flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Search className="w-[18px] h-[18px]" />
+                <span className="hidden sm:inline">Search</span>
+              </button>
+            </div>
+          </header>
+        )}
 
         {/* Active route content */}
         <main className="flex-1 flex min-h-0 overflow-hidden">
           {route === 'home' && (
             <HomeView
               nodes={nodes}
+              pinnedIds={pinnedIds}
               trashCount={trashCount}
+              activeJobsCount={activeJobsCount}
               settings={settings}
               onNavigate={handleGlobalNavigate}
+              onOpenFolder={(id) => navigatePane('primary', id, '')}
               onOpenPreview={setPreviewNode}
+              onToggleFavorite={handleToggleFavorite}
+            />
+          )}
+
+          {route === 'favorites' && (
+            <FavoritesView
+              nodes={nodes}
+              pinnedIds={pinnedIds}
+              showHidden={settings.showHidden}
+              onOpenFolder={(id) => navigatePane('primary', id, '')}
+              onOpenPreview={setPreviewNode}
+              onToggleFavorite={handleToggleFavorite}
             />
           )}
 
           {route === 'browser' && (
-            <div className="flex-1 flex min-w-0 min-h-0 divide-x divide-[var(--rf-outline)]">
-              <BrowserPane
-                paneId="primary"
-                pane={primaryPane}
-                isActivePane={activePane === 'primary'}
-                showDualToggle
-                dualPaneEnabled={dualPane}
-                tabs={tabs}
-                activeTabId={activeTabId}
-                nodes={nodes}
-                viewMode={viewMode}
-                density={settings.density}
-                sortField={sortField}
-                sortDir={sortDir}
-                showHidden={settings.showHidden}
-                thumbnailsEnabled={settings.thumbnailsEnabled}
-                onFocusPane={() => setActivePane('primary')}
-                onToggleDualPane={() => setDualPane((d) => !d)}
-                onSelectTab={(tabId) => {
-                  setActiveTabId(tabId);
-                  const tab = tabs.find((t) => t.id === tabId);
-                  if (tab) {
-                    setPrimaryPane((p) => ({
-                      ...p,
-                      locationId: tab.locationId,
-                      archiveSubPath: tab.archiveSubPath,
-                      selectedIds: [],
-                    }));
-                  }
-                }}
-                onCloseTab={(tabId) => {
-                  if (tabs.length <= 1) return;
-                  const remaining = tabs.filter((t) => t.id !== tabId);
-                  setTabs(remaining);
-                  if (activeTabId === tabId) {
-                    setActiveTabId(remaining[0].id);
-                    setPrimaryPane(makePane(remaining[0].locationId));
-                  }
-                }}
-                onAddTab={() => {
-                  const id = `tab:${Date.now()}`;
-                  setTabs((prev) => [
-                    ...prev,
-                    { id, label: 'Internal storage', locationId: ROOT_INTERNAL_ID, archiveSubPath: '' },
-                  ]);
-                  setActiveTabId(id);
-                  setPrimaryPane(makePane(ROOT_INTERNAL_ID));
-                }}
-                onNavigate={(loc, sub) => navigatePane('primary', loc, sub)}
-                onBack={() => stepHistory('primary', -1)}
-                onForward={() => stepHistory('primary', 1)}
-                onToggleView={setViewMode}
-                onSortChange={(field) => {
-                  if (sortField === field) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-                  else {
-                    setSortField(field);
-                    setSortDir('asc');
-                  }
-                }}
-                onSelectionChange={(ids) => setPrimaryPane((p) => ({ ...p, selectedIds: ids }))}
-                onOpenPreview={setPreviewNode}
-                onNewFolder={() => {
-                  setActivePane('primary');
-                  setMkdirError(undefined);
-                  setMkdirOpen(true);
-                }}
-                onRename={(n) => {
-                  setRenameError(undefined);
-                  setRenameTarget(n);
-                }}
-                onBulkRename={setBulkTargets}
-                onCopySelected={(sel) => setTransferRequest({ mode: 'copy', sourceNodes: sel })}
-                onMoveSelected={(sel) => setTransferRequest({ mode: 'move', sourceNodes: sel })}
-                onTrashSelected={handleTrash}
-                onCompressSelected={setCompressTargets}
-                onSendFerry={(sel) => {
-                  setFerryQueue(sel);
-                  setRoute('ferry');
-                }}
-                onExtractArchive={handleExtractArchive}
-                onOpenProperties={setPropertiesNode}
-              />
+            <div className="flex-1 flex min-w-0 min-h-0">
+              <div className="flex-1 flex min-w-0 min-h-0 divide-x divide-[var(--rf-outline)]">
+                <BrowserPane
+                  paneId="primary"
+                  pane={primaryPane}
+                  isActivePane={activePane === 'primary'}
+                  showDualToggle
+                  dualPaneEnabled={dualPane}
+                  tabs={tabs}
+                  activeTabId={activeTabId}
+                  nodes={nodes}
+                  viewMode={viewMode}
+                  density={settings.density}
+                  sortField={sortField}
+                  sortDir={sortDir}
+                  showHidden={settings.showHidden}
+                  thumbnailsEnabled={settings.thumbnailsEnabled}
+                  inspectedNodeId={inspectedNodeId}
+                  onFocusPane={() => setActivePane('primary')}
+                  onToggleDualPane={() => setDualPane((d) => !d)}
+                  onSelectTab={(tabId) => {
+                    setActiveTabId(tabId);
+                    const tab = tabs.find((t) => t.id === tabId);
+                    if (tab) {
+                      setPrimaryPane((p) => ({
+                        ...p,
+                        locationId: tab.locationId,
+                        archiveSubPath: tab.archiveSubPath,
+                        selectedIds: [],
+                      }));
+                    }
+                  }}
+                  onCloseTab={(tabId) => {
+                    if (tabs.length <= 1) return;
+                    const remaining = tabs.filter((t) => t.id !== tabId);
+                    setTabs(remaining);
+                    if (activeTabId === tabId) {
+                      setActiveTabId(remaining[0].id);
+                      setPrimaryPane(makePane(remaining[0].locationId));
+                    }
+                  }}
+                  onAddTab={() => {
+                    const id = `tab:${Date.now()}`;
+                    setTabs((prev) => [
+                      ...prev,
+                      { id, label: 'Internal storage', locationId: ROOT_INTERNAL_ID, archiveSubPath: '' },
+                    ]);
+                    setActiveTabId(id);
+                    setPrimaryPane(makePane(ROOT_INTERNAL_ID));
+                  }}
+                  onNavigate={(loc, sub) => navigatePane('primary', loc, sub)}
+                  onInspectNode={(n) => setInspectedNodeId(n?.id ?? null)}
+                  onBack={() => stepHistory('primary', -1)}
+                  onForward={() => stepHistory('primary', 1)}
+                  onToggleView={setViewMode}
+                  onSortChange={(field) => {
+                    if (sortField === field) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+                    else {
+                      setSortField(field);
+                      setSortDir('asc');
+                    }
+                  }}
+                  onSelectionChange={(ids) => setPrimaryPane((p) => ({ ...p, selectedIds: ids }))}
+                  onOpenPreview={setPreviewNode}
+                  onNewFolder={() => {
+                    setActivePane('primary');
+                    setMkdirError(undefined);
+                    setMkdirOpen(true);
+                  }}
+                  onRename={(n) => {
+                    setRenameError(undefined);
+                    setRenameTarget(n);
+                  }}
+                  onBulkRename={setBulkTargets}
+                  onCopySelected={(sel) => setTransferRequest({ mode: 'copy', sourceNodes: sel })}
+                  onMoveSelected={(sel) => setTransferRequest({ mode: 'move', sourceNodes: sel })}
+                  onTrashSelected={handleTrash}
+                  onCompressSelected={setCompressTargets}
+                  onSendFerry={(sel) => {
+                    setFerryQueue(sel);
+                    setRoute('ferry');
+                  }}
+                  onExtractArchive={handleExtractArchive}
+                  onOpenProperties={setPropertiesNode}
+                  onCopyPath={handleCopyPath}
+                />
 
-              {dualPane && (
-                <div className="hidden md:flex flex-1 min-w-0 min-h-0">
-                  <BrowserPane
-                    paneId="secondary"
-                    pane={secondaryPane}
-                    isActivePane={activePane === 'secondary'}
-                    nodes={nodes}
-                    viewMode={viewMode}
-                    density={settings.density}
-                    sortField={sortField}
-                    sortDir={sortDir}
-                    showHidden={settings.showHidden}
-                    thumbnailsEnabled={settings.thumbnailsEnabled}
-                    onFocusPane={() => setActivePane('secondary')}
-                    onToggleDualPane={() => setDualPane(false)}
-                    onNavigate={(loc, sub) => navigatePane('secondary', loc, sub)}
-                    onBack={() => stepHistory('secondary', -1)}
-                    onForward={() => stepHistory('secondary', 1)}
-                    onToggleView={setViewMode}
-                    onSortChange={(field) => {
-                      if (sortField === field) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-                      else {
-                        setSortField(field);
-                        setSortDir('asc');
-                      }
-                    }}
-                    onSelectionChange={(ids) => setSecondaryPane((p) => ({ ...p, selectedIds: ids }))}
-                    onOpenPreview={setPreviewNode}
-                    onNewFolder={() => {
-                      setActivePane('secondary');
-                      setMkdirError(undefined);
-                      setMkdirOpen(true);
-                    }}
-                    onRename={(n) => {
-                      setRenameError(undefined);
-                      setRenameTarget(n);
-                    }}
-                    onBulkRename={setBulkTargets}
-                    onCopySelected={(sel) => setTransferRequest({ mode: 'copy', sourceNodes: sel })}
-                    onMoveSelected={(sel) => setTransferRequest({ mode: 'move', sourceNodes: sel })}
-                    onTrashSelected={handleTrash}
-                    onCompressSelected={setCompressTargets}
-                    onSendFerry={(sel) => {
-                      setFerryQueue(sel);
-                      setRoute('ferry');
-                    }}
-                    onExtractArchive={handleExtractArchive}
-                    onOpenProperties={setPropertiesNode}
-                  />
-                </div>
+                {dualPane && (
+                  <div className="hidden md:flex flex-1 min-w-0 min-h-0">
+                    <BrowserPane
+                      paneId="secondary"
+                      pane={secondaryPane}
+                      isActivePane={activePane === 'secondary'}
+                      nodes={nodes}
+                      viewMode={viewMode}
+                      density={settings.density}
+                      sortField={sortField}
+                      sortDir={sortDir}
+                      showHidden={settings.showHidden}
+                      thumbnailsEnabled={settings.thumbnailsEnabled}
+                      inspectedNodeId={inspectedNodeId}
+                      onFocusPane={() => setActivePane('secondary')}
+                      onToggleDualPane={() => setDualPane(false)}
+                      onNavigate={(loc, sub) => navigatePane('secondary', loc, sub)}
+                      onInspectNode={(n) => setInspectedNodeId(n?.id ?? null)}
+                      onBack={() => stepHistory('secondary', -1)}
+                      onForward={() => stepHistory('secondary', 1)}
+                      onToggleView={setViewMode}
+                      onSortChange={(field) => {
+                        if (sortField === field) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+                        else {
+                          setSortField(field);
+                          setSortDir('asc');
+                        }
+                      }}
+                      onSelectionChange={(ids) => setSecondaryPane((p) => ({ ...p, selectedIds: ids }))}
+                      onOpenPreview={setPreviewNode}
+                      onNewFolder={() => {
+                        setActivePane('secondary');
+                        setMkdirError(undefined);
+                        setMkdirOpen(true);
+                      }}
+                      onRename={(n) => {
+                        setRenameError(undefined);
+                        setRenameTarget(n);
+                      }}
+                      onBulkRename={setBulkTargets}
+                      onCopySelected={(sel) => setTransferRequest({ mode: 'copy', sourceNodes: sel })}
+                      onMoveSelected={(sel) => setTransferRequest({ mode: 'move', sourceNodes: sel })}
+                      onTrashSelected={handleTrash}
+                      onCompressSelected={setCompressTargets}
+                      onSendFerry={(sel) => {
+                        setFerryQueue(sel);
+                        setRoute('ferry');
+                      }}
+                      onExtractArchive={handleExtractArchive}
+                      onOpenProperties={setPropertiesNode}
+                      onCopyPath={handleCopyPath}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {!dualPane && (
+                <InspectorPanel
+                  node={inspectedNode}
+                  allNodes={nodes}
+                  showHidden={settings.showHidden}
+                  onOpen={(n) => {
+                    if (n.kind === 'dir' || n.kind === 'archive') {
+                      navigatePane(activePane, n.id, '');
+                    } else {
+                      setPreviewNode(n);
+                    }
+                  }}
+                  onSend={(n) => {
+                    setFerryQueue([n]);
+                    setRoute('ferry');
+                  }}
+                />
               )}
             </div>
           )}
@@ -762,6 +900,15 @@ export default function App() {
               emptyTitle="No archives found."
               onOpen={(n) => navigatePane('primary', n.id, '')}
               onPreview={setPreviewNode}
+            />
+          )}
+
+          {route === 'large' && (
+            <BigFilesView
+              nodes={nodes}
+              showHidden={settings.showHidden}
+              onPreview={setPreviewNode}
+              onTrash={(node) => handleTrash([node])}
             />
           )}
 
@@ -823,9 +970,11 @@ export default function App() {
             <FerryView
               visibility={settings.ferryVisibility}
               peers={INITIAL_FERRY_PEERS}
+              incomingTransfers={incomingTransfers}
               queuedFiles={ferryQueue}
               onVisibilityChange={(ferryVisibility) => setSettings((s) => ({ ...s, ferryVisibility }))}
               onSendToPeer={handleSendFerryToPeer}
+              onRespondTransfer={handleRespondTransfer}
               onClearQueue={() => setFerryQueue([])}
             />
           )}
@@ -871,6 +1020,7 @@ export default function App() {
 
           {route === 'settings' && (
             <SettingsView
+              nodes={nodes}
               settings={settings}
               indexedCount={indexedCount}
               onUpdate={(patch) => setSettings((s) => ({ ...s, ...patch }))}
@@ -878,16 +1028,26 @@ export default function App() {
                 setSettings((s) => ({ ...s, cacheUsedMb: 0 }));
                 notify('Thumbnail cache trimmed');
               }}
+              onFindBigFiles={() => setRoute('large')}
             />
           )}
         </main>
+
+        {/* Mobile 4-tab bottom bar (hidden when BrowserPane shows selection action bar) */}
+        {!hidePhoneNav && (
+          <PhoneBottomBar
+            route={route}
+            pendingTransfersCount={pendingTransfersCount}
+            onNavigate={(nextRoute) => handleGlobalNavigate(nextRoute)}
+          />
+        )}
       </div>
 
       {/* Snackbar toast with UNDO */}
       {snackbar && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-lg bg-[var(--rf-surface-inverse)] text-[var(--rf-ink-inverse)] shadow-xl flex items-center gap-5 text-[14px] max-w-[92vw]"
+          className="fixed left-1/2 -translate-x-1/2 bottom-[76px] md:bottom-5 z-40 px-4 py-3 rounded-[12px] bg-[var(--rf-surface-inverse)] text-[var(--rf-ink-inverse)] shadow-xl flex items-center gap-5 text-[14px] max-w-[92vw]"
         >
           <span className="truncate">{snackbar.message}</span>
           {snackbar.undoable && undoStack.length > 0 && (
@@ -897,7 +1057,7 @@ export default function App() {
                 handleUndo();
                 setSnackbar(null);
               }}
-              className="font-semibold text-[var(--rf-action-inverse)] hover:underline cursor-pointer whitespace-nowrap"
+              className="font-bold text-[var(--rf-action-inverse)] hover:underline cursor-pointer whitespace-nowrap"
             >
               UNDO
             </button>

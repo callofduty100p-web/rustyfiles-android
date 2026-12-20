@@ -170,14 +170,17 @@ export interface AppSettings {
   ferryVisibility: FerryVisibility;
   trashRetentionDays: number;
   remoteEnabled: boolean;
+  dynamicColor?: boolean;
 }
 
 export type AppRoute =
   | 'home'
+  | 'favorites'
   | 'browser'
   | 'trash'
   | 'recent'
   | 'archives'
+  | 'large'
   | 'search'
   | 'operations'
   | 'ferry'
