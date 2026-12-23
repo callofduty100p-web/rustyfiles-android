@@ -5,7 +5,7 @@ export global Theme {
     in-out property <bool> dynamic: false;
 
     // Surfaces & ink
-    public function bg() -> color {
+    public pure function bg() -> color {
         return dark ? (dynamic ? #171210 : #121212) : (dynamic ? #FCF8F5 : #FFFFFF);
     }
     public function surface() -> color {
