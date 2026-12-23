@@ -135,7 +135,7 @@ pub fn get_file_category(node: &FsNode) -> FileCategory {
     }
 }
 
-fn get_extension(name: &str) -> String {
+pub fn get_extension(name: &str) -> String {
     let trimmed = name.trim();
     if let Some(dot) = trimmed.rfind('.') {
         if dot > 0 && dot < trimmed.len() - 1 {
@@ -145,7 +145,7 @@ fn get_extension(name: &str) -> String {
     String::new()
 }
 
-fn split_name_and_ext(name: &str) -> (String, String) {
+pub fn split_name_and_ext(name: &str) -> (String, String) {
     if let Some(dot) = name.rfind('.') {
         if dot > 0 && dot < name.len() - 1 {
             return (name[..dot].to_string(), name[dot..].to_string());
@@ -186,14 +186,14 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
         },
         "xls" | "xlsx" | "csv" => ChipMeta { label: "XLS".to_string(), type_label: "Spreadsheet".to_string(), bg_token: "--chip-xls-bg", fg_token: "--chip-xls-fg" },
         "jpg" | "jpeg" | "png" | "webp" => ChipMeta {
-            label: if ext == "jpeg" { "JPG" } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext == "jpeg" { "JPG".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
             type_label: "Image".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
         },
         "txt" | "md" | "log" => ChipMeta {
-            label: if ext == "md" { "MD" } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
-            type_label: if ext == "md" { "Markdown" } else { "Text document".to_string() },
+            label: if ext == "md" { "MD".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            type_label: if ext == "md" { "Markdown".to_string() } else { "Text document".to_string() },
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
         },
@@ -204,7 +204,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             fg_token: "--chip-neutral-fg",
         },
         "flac" | "mp3" | "wav" => ChipMeta {
-            label: if ext == "flac" { "FLC" } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext == "flac" { "FLC".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
             type_label: "Audio".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
@@ -221,7 +221,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             fg_token: "--chip-xls-fg",
         },
         _ => ChipMeta {
-            label: if ext.is_empty() { "DOC" } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext.is_empty() { "DOC".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
             type_label: "File".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
@@ -491,7 +491,7 @@ pub fn indexed_count(nodes: &[FsNode], show_hidden: bool) -> usize {
 }
 
 /// Natural string comparison (numeric-aware).
-fn natural_compare(a: &str, b: &str) -> std::cmp::Ordering {
+pub fn natural_compare(a: &str, b: &str) -> std::cmp::Ordering {
     let a_bytes = a.as_bytes();
     let b_bytes = b.as_bytes();
     let mut i = 0;
@@ -522,7 +522,7 @@ fn natural_compare(a: &str, b: &str) -> std::cmp::Ordering {
 // ============================================================================
 
 /// Apply case transform (ports applyCase).
-fn apply_case(value: &str, mode: CaseTransform) -> String {
+pub fn apply_case(value: &str, mode: CaseTransform) -> String {
     match mode {
         CaseTransform::Lower => value.to_lowercase(),
         CaseTransform::Upper => value.to_uppercase(),
@@ -912,13 +912,19 @@ pub fn list_archive_subdir(archive: &FsNode, sub_path: &str) -> Vec<ArchiveListi
 }
 
 /// Sanitize archive path (ports sanitizeArchivePath).
-fn sanitize_archive_path(raw_path: &str) -> Option<String> {
+pub fn sanitize_archive_path(raw_path: &str) -> Option<String> {
     let normalized = raw_path.replace('\\', "/").trim_start_matches(|c: char| c.is_ascii_alphabetic() && raw_path.chars().nth(1) == Some(':')).trim_start_matches('/').to_string();
     if normalized.is_empty() { return None; }
     let parts: Vec<&str> = normalized.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
     if parts.is_empty() { return None; }
     if parts.iter().any(|p| *p == "..") { return None; }
     Some(parts.join("/"))
+}
+
+/// Check if filename looks like archive (from fsOps.ts isArchiveName).
+pub fn is_archive_name(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.ends_with(".zip") || lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".7z") || lower.ends_with(".tar")
 }
 
 #[cfg(test)]

@@ -44,3 +44,22 @@
 - View files were written in parallel against `UI_CONTRACT.md`; **expect contract drift and Slint syntax errors** when compiling them together. When that happens: fix the view to match the contract, or (if the contract is wrong/missing a field) update `UI_CONTRACT.md`, `types.slint` and `vm.rs` together.
 - The `modals/preview` agent could not run the check script (gh CLI not on PATH) — its files are unverified until someone runs `cs-slint-check.ps1 -Entry modals.slint` / `preview.slint`.
 - Subagent reports are claims, not proof: check git status and actual compile output.
+
+## Slint syntax facts confirmed by compile run #2 (2026-12-23)
+These are the exact errors the subagent-written `.slint` files produced against Slint 1.19.1 (`slint-build`), i.e. things you MUST NOT write:
+- **No `number` type** in Slint structs/properties -> use `float` (e.g. `percent: float`, `progress: float`, `zoom: float`, `rotation: float`). `types.slint` currently has 15 `number` fields; `UI_CONTRACT.md` also says `number` (fix both). (2D size type is `length`; `int` for whole numbers.)
+- **No semicolons at end of property lines / declarations**: `width: 100%;` is a syntax error. `;` is only for separating statements inside callback bodies (`clicked => { a; b; }`) and import lines. ~3,600 lines in the agent views have trailing `;`.
+- **No CSS border shorthand**: `border: 1px solid Theme.divider();` / `border-right: 1px solid X;` is invalid. `Rectangle` supports `border-width`, `border-color` (and `border-radius`); for per-side borders use nested Rectangles (or check `border-*-width`/`border-*-color` availability in 1.19.1 docs before using). 59 occurrences of `Npx solid` across views.
+- **No hyphen in element ids**: `id: content-column` invalid -> use camelCase (`id: contentColumn`), 26 occurrences.
+- **No `===`** -> `==`. No JS string/array methods (`.starts-with`, `.toLowerCase`, `.slice`, `.map`, `.filter`) or backtick templates or `...` spread. No `math.max` -> `max(...)` (Slint math builtins) or `Math.max`? (verify; Slint has `max(a,b)` and `min` builtins in expressions).
+- `folder.backend` is NOT a field of `NodeVm` (contract has `is-dir/is-archive/is-image/...`, `is-hidden`, etc.). Don't read non-contract fields from VM structs; add a field to `UI_CONTRACT.md` + `types.slint` + `vm.rs` if truly needed (prefer using `is-*` flags or path prefix `root:`).
+- `types.slint` `Unknown type 'AppVm'` at the global line is a cascade from the struct parse failing on `number`; fix the first error and it disappears.
+- Compiled **icons.slint is now clean** (generated); AppIcon inherits Path and the built-in `stroke-width` property is set in the component body (`stroke-width: 2px;` — note: this is valid Slint property syntax in a component body, NO semicolon; the generator writes it correctly). Views pass `stroke-width:` on `AppIcon { ... }` instances (valid, it's a built-in property).
+- The compiler reports many cascading errors per file (e.g. `expected ';'` at every line after one bad line, `Parse error: expected a top-level item` at EOF). Fix the FIRST error in a file, then re-compile; do not chase the cascades.
+- Build script aborts at the first file with errors (alphabetical/import order). For joint check `_allcheck.slint`, fixing `types.slint` first then views one by one with `-Entry <file>.slint` is faster. `-Entry widgets.slint` works (it exports components).
+
+## Recommended cleanup approach for pseudo-Slint view files
+1. `types.slint` + `UI_CONTRACT.md`: `\bnumber\b` -> `float`.
+2. Mechanical pass over views/widgets (script in Node is fine): strip trailing `;` on lines that are property bindings (careful: keep `;` in `clicked => { ...; }` single-line bodies and `import ...;`); replace `(\w+)-?(top|bottom|left|right)?: (\d+px) solid (.+)` with border-width/border-color or nested rect; `===` -> `==`; `id: kebab` -> camelCase; `property <number>` -> `property <float>`.
+3. Then compile each file `-Entry <file>.slint`, fix remaining errors manually (usually 10-40 per file), in dependency order: `widgets.slint` -> `sidebar.slint`, `topbar.slint` -> `browser.slint`, `inspector.slint` -> `home.slint`, `collections.slint` -> `operations.slint`, `ferry.slint`, `remote.slint`, `settings.slint` -> `modals.slint`, `preview.slint` -> `app.slint`.
+4. If a file is too broken (e.g. browser 1600+ lines), rewrite it cleanly from the prototype component (`prototype/src/components/...tsx`) + `proto-shots` PNGs rather than patching endlessly.

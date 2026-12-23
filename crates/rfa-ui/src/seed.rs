@@ -12,7 +12,7 @@ use std::collections::HashSet;
 pub const NOW_MS: i64 = 1_776_727_600_000; // Date.UTC(2026, 11, 20, 10, 0, 0)
 
 /// Helper: Date.UTC(year, month-1, day, hour, min, 0) -> ms since epoch
-const fn d(year: i32, month: u32, day: u32, hour: u32, min: u32) -> i64 {
+fn d(year: i32, month: u32, day: u32, hour: u32, min: u32) -> i64 {
     // Days per month (non-leap)
     const DAYS: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let mut days = 0i64;
@@ -33,7 +33,7 @@ const fn d(year: i32, month: u32, day: u32, hour: u32, min: u32) -> i64 {
     days * 86_400_000 + (hour as i64) * 3_600_000 + (min as i64) * 60_000
 }
 
-const fn is_leap(year: i32) -> bool {
+fn is_leap(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
 }
 
@@ -1005,16 +1005,16 @@ Priorities, in order:
             content: Some(r#"{
   "theme": "warm-parchment-and-espresso",
   "light": {
-    "background": "#F5F1EA",
-    "surface": "#FCFAF6",
-    "ink": "#1E1A17",
-    "accent": "#C24C18"
+    "background": " #F5F1EA",
+    "surface": " #FCFAF6",
+    "ink": " #1E1A17",
+    "accent": " #C24C18"
   },
   "dark": {
-    "background": "#171513",
-    "surface": "#1F1C19",
-    "ink": "#F5F0E8",
-    "accent": "#E8622C"
+    "background": " #171513",
+    "surface": " #1F1C19",
+    "ink": " #F5F0E8",
+    "accent": " #E8622C"
   },
   "touchTargetMinDp": 48
 }"#.to_string()),

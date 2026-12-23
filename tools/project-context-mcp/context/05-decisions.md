@@ -9,3 +9,7 @@
 - 2026-12-23 — **Subagents**: only NVIDIA Nemotron models (`ultra-550b-a55b` default). Orchestrator writes the contract + coordinates; subagents implement + verify via `scripts/cs-slint-check.ps1` and Codespace builds. Only one agent holds the push lock at a time; commits stage explicit paths.
 - 2026-12-23 — **Codespace build loop**: local Windows has no Rust; each build = local commit+push → Codespace `git fetch && git reset --hard origin/rust-rewrite && cargo ...`. For Slint-only iteration use `cs-slint-check.ps1` (no push).
 - 2026-12-23 — **Project memory**: MCP server `tools/project-context-mcp` holds overview/architecture/pitfalls/tasks/decisions/progress; next agent must call `get_project_state` first and update tasks/progress when done.
+
+- 2026-12-23 - **Icons generator**: `scripts/gen-icons.mjs` regenerates `ui/icons.slint` from lucide-static SVGs (79 icons; pure `path()`; AppIcon inherits Path's built-in stroke-width). Reason: hand-written agent output had multi-line strings / impure function / stroke-width override that failed Slint compile.
+- 2026-12-23 - **View files need real Slint rewrite/cleanup**: Nemotron-written views are JSX-like pseudo-Slint and fail compile; next model should fix mechanically or rewrite per prototype component + proto-shots, compiling per file (`cs-slint-check.ps1 -Entry <file>.slint`). Do not trust subagent "verified" claims.
+- 2026-12-23 - **Handoff snapshot**: all remaining work and gotchas written into `01-progress.md` so a new model can resume without the old chat.
