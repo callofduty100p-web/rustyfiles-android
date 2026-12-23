@@ -1,0 +1,289 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, FileChip, EmptyState } from "widgets.slint";
+
+/// Right-side inspector panel (280-300px wide, shown on desktop >= 1024px)
+/// Reads from VmStore.vm.inspector
+export component InspectorView inherits Rectangle {
+    in property <bool> visible: true;
+
+    width: 300px;
+    height: 100%;
+    background: Theme.surface();
+    border-left: 1px solid Theme.outline();
+    clip: true;
+    visible: root.visible;
+
+    // Empty state when no node selected
+    if !VmStore.vm.inspector.has-node : VerticalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: center;
+        spacing: 12px;
+        padding: 24px;
+
+        EmptyState {
+            icon: "file-text";
+            title: VmStore.vm.inspector.section-title;
+            detail: "Select a file to inspect details and compute checksums."
+        }
+    } else : ScrollView {
+        width: 100%;
+        height: 100%;
+        padding: 16px;
+
+        VerticalLayout {
+            width: 100%;
+            spacing: 16px;
+
+            // Header row with close button
+            HorizontalLayout {
+                width: 100%;
+                height: 32px;
+                alignment: center;
+                spacing: 8px;
+
+                Text {
+                    text: VmStore.vm.inspector.section-title;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.inkMuted();
+                    letter-spacing: 0.5px;
+                    text-transform: uppercase;
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                IconButton {
+                    icon: "x";
+                    size: 28px;
+                    icon-size: 16px;
+                    clicked => { AppActions.action("inspector-close", "", "", false); }
+                }
+            }
+
+            // Preview tile (aspect 4/3, rounded 12px)
+            // Fixed size based on available width (300 - 32 padding = 268, but let's use 100%)
+            Rectangle {
+                width: 100%;
+                height: 200px; // ~4:3 aspect for 300px width minus padding
+                max-height: 200px;
+                background: Theme.bg();
+                border: 1px solid Theme.outline();
+                border-radius: 12px;
+                clip: true;
+
+                HorizontalLayout { width: 100%; height: 100%; alignment: center;
+                    if Assets.has-thumb(VmStore.vm.inspector.node.thumb-index) : Image {
+                        source: Assets.thumbs[VmStore.vm.inspector.node.thumb-index];
+                        width: 100%;
+                        height: 100%;
+                        image-fit: cover;
+                    } else if VmStore.vm.inspector.node.is-dir : AppIcon {
+                        name: "folder";
+                        size: 48px;
+                        color: Theme.token("--m3-secondary");
+                        stroke-width: 1.6px;
+                    } else : FileChip {
+                        node: VmStore.vm.inspector.node;
+                        size: "lg";
+                    }
+                }
+            }
+
+            // Name & summary
+            VerticalLayout {
+                width: 100%;
+                spacing: 4px;
+
+                Text {
+                    text: VmStore.vm.inspector.node.name;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.ink();
+                    overflow: elide;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: VmStore.vm.inspector.node.is-dir
+                        ? "Folder · {VmStore.vm.inspector.node.child-count-label}"
+                        : "{VmStore.vm.inspector.node.type-label} · {VmStore.vm.inspector.node.size-label}";
+                    font-size: 12px;
+                    color: Theme.inkMuted();
+                    font-family: "monospace";
+                    overflow: elide;
+                    wrap: no-wrap;
+                }
+            }
+
+            // Action buttons: Open (primary) + Send (outline)
+            HorizontalLayout {
+                width: 100%;
+                spacing: 8px;
+
+                RfButton {
+                    text: "Open";
+                    kind: "primary";
+                    width: 1fr;
+                    clicked => { AppActions.action("inspector-open", VmStore.vm.inspector.node.id, "", false); }
+                }
+
+                RfButton {
+                    text: "Send";
+                    kind: "outline";
+                    width: 1fr;
+                    clicked => { AppActions.action("inspector-send", VmStore.vm.inspector.node.id, "", false); }
+                }
+            }
+
+            // Properties card
+            Rectangle {
+                width: 100%;
+                background: Theme.surfaceRaised();
+                border: 1px solid Theme.divider();
+                border-radius: 12px;
+                padding: 16px;
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 12px;
+
+                    // Section header
+                    Text {
+                        text: "Properties";
+                        font-size: 11px;
+                        font-weight: 600;
+                        letter-spacing: 0.5px;
+                        text-transform: uppercase;
+                        color: Theme.inkMuted();
+                    }
+
+                    // Property rows from VM
+                    for prop[i] in VmStore.vm.inspector.props : PropertyRow {
+                        label: prop.label;
+                        value: prop.value;
+                        mono: prop.mono;
+                    }
+
+                    // SHA-256 row (only for files)
+                    if !VmStore.vm.inspector.node.is-dir : SHA256Row {
+                        label: VmStore.vm.inspector.checksum-label;
+                        checksum: VmStore.vm.inspector.checksum;
+                        computing: VmStore.vm.inspector.computing;
+                        on-compute => { AppActions.action("inspector-checksum", VmStore.vm.inspector.node.id, "", false); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Single property row (label + value)
+component PropertyRow {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> mono: false;
+
+    width: 100%;
+    height: 28px;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: start;
+        spacing: 12px;
+
+        Text {
+            width: 72px;
+            text: label;
+            font-size: 12px;
+            color: Theme.inkMuted();
+            vertical-align: center;
+        }
+
+        Text {
+            width: 1fr;
+            text: value;
+            font-size: 13px;
+            color: Theme.ink();
+            font-family: mono ? "monospace" : "inherit";
+            vertical-align: center;
+            overflow: elide;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// SHA-256 row with compute button or value
+component SHA256Row {
+    in property <string> label;
+    in property <string> checksum;
+    in property <bool> computing;
+    callback on-compute;
+
+    width: 100%;
+    height: 28px;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: start;
+        spacing: 12px;
+
+        Text {
+            width: 72px;
+            text: label;
+            font-size: 12px;
+            color: Theme.inkMuted();
+            vertical-align: center;
+        }
+
+        if computing : HorizontalLayout {
+            width: 1fr;
+            alignment: start;
+            spacing: 8px;
+
+            // Spinner placeholder (animated rotating border)
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                border: 2px solid Theme.accent();
+                border-right-color: "transparent";
+                border-radius: 7px;
+            }
+
+            Text {
+                text: "Computing…";
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.ink();
+                vertical-align: center;
+            }
+        } else if checksum.length > 0 : Text {
+            width: 1fr;
+            text: "{checksum.slice(0, 24)}…";
+            font-size: 11px;
+            font-family: "monospace";
+            color: Theme.ink();
+            vertical-align: center;
+            overflow: elide;
+            wrap: no-wrap;
+        } else : TouchArea {
+            width: 1fr;
+            height: 24px;
+            cursor: pointer;
+            clicked => { on-compute(); }
+            Text {
+                text: "Compute checksum";
+                font-size: 12px;
+                font-weight: 500;
+                color: Theme.ink();
+                vertical-align: center;
+                text-decoration: underline;
+                text-underline-offset: 2px;
+            }
+        }
+    }
+}

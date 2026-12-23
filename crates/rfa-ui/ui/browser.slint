@@ -1,0 +1,1624 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, IconButton, FileChip, EmptyState, Badge } from "widgets.slint";
+
+/// Single browser pane with tabs, toolbar, breadcrumbs, selection bar, list/grid view,
+/// empty state, status bar, phone layout, and all interactions.
+export component BrowserPaneView inherits Rectangle {
+    in property <BrowserPaneVm> pane;
+    in property <bool> dual: false;
+    in property <bool> is-active: true;
+
+    // Internal state for menus
+    property <bool> more-menu-open: false;
+    property <bool> context-menu-open: false;
+    property <string> context-menu-node-id: "";
+    property <point> context-menu-pos: { x: 0, y: 0 };
+
+    // Computed: phone layout when width < 768px
+    property <bool> is-phone: root.width < 768px;
+
+    // Selection bar height
+    property <length> selection-bar-height: is-phone ? 60px : 48px;
+
+    // Row height based on density
+    property <length> row-height: pane.density == "compact" ? 40px : 42px;
+
+    width: 100%;
+    height: 100%;
+    background: Theme.surface();
+    border: is-active ? 1px solid Theme.accent() : 1px solid Theme.divider();
+    border-radius: 12px;
+    clip: true;
+
+    // Close menus when clicking anywhere
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => {
+            more-menu-open = false;
+            context-menu-open = false;
+        }
+    }
+
+    // ============================================================
+    // PHONE LAYOUT (width < 768px)
+    // ============================================================
+    if is-phone : VerticalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 0;
+
+        // --- Phone header: either selection bar or normal header ---
+        if pane.selected-count > 0 : Rectangle {
+            width: 100%;
+            height: selection-bar-height;
+            background: Theme.accentSubtle();
+            border-bottom: 1px solid Theme.outline();
+            padding: 0 8px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                // Clear selection
+                IconButton {
+                    icon: "x";
+                    size: 36px;
+                    icon-size: 20px;
+                    enabled: true;
+                    clicked => { AppActions.action("clear-selection", "", "", false); }
+                }
+
+                // Selected count and size
+                VerticalLayout {
+                    spacing: 0;
+                    Text {
+                        text: "{pane.selected-count} selected";
+                        font-size: 16px;
+                        font-weight: 600;
+                        color: Theme.onAccentSubtle();
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                    Text {
+                        text: pane.selected-label;
+                        font-size: 12px;
+                        color: Theme.onAccentSubtle();
+                        opacity: 0.85;
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                // Select all / None
+                RfButton {
+                    text: pane.selected-count == pane.items.length ? "None" : "Select all";
+                    kind: "tonal";
+                    compact: true;
+                    clicked => {
+                        if (pane.selected-count == pane.items.length) {
+                            AppActions.action("clear-selection", "", "", false);
+                        } else {
+                            AppActions.action("select-all", pane.pane-id, "", false);
+                        }
+                    }
+                }
+
+                // More vertical menu
+                IconButton {
+                    icon: "more-vertical";
+                    size: 36px;
+                    icon-size: 20px;
+                    clicked => { more-menu-open = !more-menu-open; }
+                }
+
+                // Selection menu popup
+                if more-menu-open : Rectangle {
+                    width: 180px;
+                    height: pane.items.length == 1 ? 140px : 110px;
+                    x: parent.width - 180px;
+                    y: selection-bar-height + 4px;
+                    background: Theme.surfaceRaised();
+                    border: 1px solid Theme.outline();
+                    border-radius: 10px;
+                    clip: true;
+                    VerticalLayout {
+                        width: 100%;
+                        padding: 4px 0;
+                        spacing: 0;
+
+                        // Rename (only for single selection)
+                        if pane.items.length == 1 : TouchArea {
+                            width: 100%;
+                            height: 36px;
+                            cursor: pointer;
+                            clicked => { more-menu-open = false; AppActions.action("sel-rename", pane.items[0].id, "", false); }
+                            Rectangle { width: 100%; height: 100%; background: "transparent"; }
+                            Text { x: 12px; vertical-align: center; text: "Rename"; font-size: 13px; color: Theme.ink(); }
+                            Rectangle { width: 100%; height: 1px; y: 100% - 1px; background: Theme.divider(); }
+                        }
+
+                        // Bulk rename
+                        TouchArea {
+                            width: 100%;
+                            height: 36px;
+                            cursor: pointer;
+                            clicked => { more-menu-open = false; AppActions.action("sel-rename", "", "", true); }
+                            Rectangle { width: 100%; height: 100%; background: "transparent"; }
+                            Text { x: 12px; vertical-align: center; text: "Bulk rename"; font-size: 13px; color: Theme.ink(); }
+                            Rectangle { width: 100%; height: 1px; y: 100% - 1px; background: Theme.divider(); }
+                        }
+
+                        // Properties (single only)
+                        if pane.items.length == 1 : TouchArea {
+                            width: 100%;
+                            height: 36px;
+                            cursor: pointer;
+                            clicked => { more-menu-open = false; AppActions.action("sel-properties", pane.items[0].id, "", false); }
+                            Rectangle { width: 100%; height: 100%; background: "transparent"; }
+                            Text { x: 12px; vertical-align: center; text: "Properties"; font-size: 13px; color: Theme.ink(); }
+                        }
+                    }
+                }
+            }
+        } else : Rectangle {
+            // Normal phone header
+            width: 100%;
+            height: 54px;
+            background: Theme.surface();
+            border-bottom: 1px solid Theme.divider();
+            padding: 0 8px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                // Back button + title
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: center;
+
+                    IconButton {
+                        icon: "arrow-left";
+                        size: 36px;
+                        icon-size: 20px;
+                        enabled: pane.can-back;
+                        clicked => { AppActions.action("browser-back", pane.pane-id, "", false); }
+                    }
+
+                    Text {
+                        text: pane.title;
+                        font-size: 17px;
+                        font-weight: 600;
+                        color: Theme.ink();
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                // More vertical menu
+                IconButton {
+                    icon: "more-vertical";
+                    size: 36px;
+                    icon-size: 20px;
+                    clicked => { more-menu-open = !more-menu-open; }
+                }
+
+                // Header menu popup
+                if more-menu-open : Rectangle {
+                    width: 180px;
+                    height: !pane.in-archive ? 140px : 100px;
+                    x: parent.width - 180px;
+                    y: 58px;
+                    background: Theme.surfaceRaised();
+                    border: 1px solid Theme.outline();
+                    border-radius: 10px;
+                    clip: true;
+                    VerticalLayout {
+                        width: 100%;
+                        padding: 4px 0;
+                        spacing: 0;
+
+                        if !pane.in-archive : TouchArea {
+                            width: 100%;
+                            height: 36px;
+                            cursor: pointer;
+                            clicked => { more-menu-open = false; AppActions.action("browser-new-folder", pane.pane-id, "", false); }
+                            Rectangle { width: 100%; height: 100%; background: "transparent"; }
+                            HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+                                AppIcon { name: "folder-plus"; size: 16px; color: Theme.accentText(); }
+                                Text { text: "New folder"; font-size: 13px; color: Theme.ink(); }
+                            }
+                            Rectangle { width: 100%; height: 1px; y: 100% - 1px; background: Theme.divider(); }
+                        }
+
+                        TouchArea {
+                            width: 100%;
+                            height: 36px;
+                            cursor: pointer;
+                            clicked => { more-menu-open = false; AppActions.action("select-all", pane.pane-id, "", false); }
+                            Rectangle { width: 100%; height: 100%; background: "transparent"; }
+                            Text { x: 12px; vertical-align: center; text: "Select all"; font-size: 13px; color: Theme.ink(); }
+                            Rectangle { width: 100%; height: 1px; y: 100% - 1px; background: Theme.divider(); }
+                        }
+
+                        TouchArea {
+                            width: 100%;
+                            height: 36px;
+                            cursor: pointer;
+                            clicked => { more-menu-open = false; AppActions.action("browser-copy-path", pane.pane-id, "", false); }
+                            Rectangle { width: 100%; height: 100%; background: "transparent"; }
+                            HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+                                AppIcon { name: "copy"; size: 16px; color: Theme.inkMuted(); }
+                                Text { text: "Copy path"; font-size: 13px; color: Theme.ink(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Phone breadcrumb row + Copy path ---
+        Rectangle {
+            width: 100%;
+            height: 44px;
+            background: Theme.surface();
+            border-bottom: 1px solid Theme.divider();
+            padding: 0 12px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                // Breadcrumbs
+                HorizontalLayout {
+                    width: 100%;
+                    height: 100%;
+                    alignment: center;
+                    spacing: 4px;
+
+                    for crumb[i] in pane.crumbs : HorizontalLayout {
+                        spacing: 4px;
+                        alignment: center;
+
+                        if i > 0 : Text {
+                            text: "/";
+                            font-size: 13px;
+                            color: Theme.inkSubtle();
+                        }
+
+                        TouchArea {
+                            width: "auto";
+                            height: 28px;
+                            padding: 0 6px;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-crumb", crumb.id, pane.pane-id, false); }
+                            Text {
+                                text: crumb.label;
+                                font-size: 13px;
+                                font-weight: i == pane.crumbs.length - 1 && !pane.in-archive ? 600 : 400;
+                                color: (i == pane.crumbs.length - 1 && !pane.in-archive) ? Theme.ink() : Theme.inkMuted();
+                            }
+                            Rectangle { width: 100%; height: 1px; y: 100% - 1px; background: "transparent"; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Phone sort row + view toggle ---
+        if !pane.in-archive : Rectangle {
+            width: 100%;
+            height: 40px;
+            background: Theme.surface();
+            border-bottom: 1px solid Theme.divider();
+            padding: 0 12px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                // Sort button
+                TouchArea {
+                    height: 32px;
+                    padding: 0 8px;
+                    cursor: pointer;
+                    clicked => {
+                        // Cycle sort field: name -> size -> modifiedAt -> type -> name
+                        if (pane.sort-field == "name") { AppActions.action("browser-set-sort", "size", pane.pane-id, false); }
+                        else if (pane.sort-field == "size") { AppActions.action("browser-set-sort", "modifiedAt", pane.pane-id, false); }
+                        else if (pane.sort-field == "modifiedAt") { AppActions.action("browser-set-sort", "type", pane.pane-id, false); }
+                        else { AppActions.action("browser-set-sort", "name", pane.pane-id, false); }
+                    }
+                    HorizontalLayout { spacing: 4px; alignment: center;
+                        Text {
+                            text: pane.sort-field == "modifiedAt" ? "Modified" :
+                                  pane.sort-field == "name" ? "Name" :
+                                  pane.sort-field == "size" ? "Size" : "Type";
+                            font-size: 13px;
+                            font-weight: 500;
+                            color: Theme.inkMuted();
+                        }
+                        AppIcon {
+                            name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down";
+                            size: 14px;
+                            color: Theme.inkMuted();
+                        }
+                    }
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                // View toggle
+                IconButton {
+                    icon: pane.view-mode == "list" ? "layout-grid" : "list";
+                    size: 36px;
+                    icon-size: 20px;
+                    active: false;
+                    clicked => { AppActions.action("browser-set-view", pane.view-mode == "list" ? "grid" : "list", pane.pane-id, false); }
+                }
+            }
+        }
+
+        // --- Listing body ---
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.surface();
+            clip: true;
+
+            if pane.empty : VerticalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 12px;
+                padding: 24px;
+
+                EmptyState {
+                    icon: "folder-open";
+                    title: pane.empty-title;
+                    detail: pane.empty-detail;
+                }
+
+                if pane.can-new-folder : RfButton {
+                    text: "New folder";
+                    kind: "primary";
+                    clicked => { AppActions.action("browser-new-folder", pane.pane-id, "", false); }
+                }
+            } else if pane.view-mode == "list" : ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 0;
+
+                    for node[i] in pane.items : TouchArea {
+                        width: 100%;
+                        height: 56px;
+                        cursor: pointer;
+                        property <bool> is-selected: node.selected;
+                        property <bool> is-focused: node.focused;
+                        background: is-selected ? Theme.selectionFill() : (has-hover ? Theme.hover() : "transparent");
+
+                        clicked => {
+                            if (is-selected) {
+                                AppActions.action("toggle-select", node.id, "", false);
+                            } else {
+                                AppActions.action("select", node.id, "", false);
+                            }
+                        }
+                        double-clicked => {
+                            if (!node.is-dir && !node.is-archive) {
+                                AppActions.action("open", node.id, "", false);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            width: 100%;
+                            height: 100%;
+                            alignment: center;
+                            spacing: 12px;
+                            padding: 0 12px;
+
+                            // Checkbox
+                            Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                border: 1px solid (is-selected ? Theme.accent() : Theme.outlineStrong());
+                                border-radius: 4px;
+                                background: is-selected ? Theme.accent() : Theme.surface();
+                                if is-selected : AppIcon {
+                                    name: "check";
+                                    size: 14px;
+                                    color: Theme.onAccent();
+                                    stroke-width: 2.5px;
+                                    x: (parent.width - 14px) / 2;
+                                    y: (parent.height - 14px) / 2;
+                                }
+                            }
+
+                            // File chip + name + meta
+                            HorizontalLayout {
+                                width: 100%;
+                                height: 100%;
+                                alignment: center;
+                                spacing: 12px;
+
+                                FileChip { node: node; size: "md"; }
+
+                                VerticalLayout {
+                                    width: 100%;
+                                    spacing: 2px;
+                                    alignment: center;
+
+                                    Text {
+                                        text: node.name;
+                                        font-size: 14px;
+                                        font-weight: 500;
+                                        color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                                        overflow: elide;
+                                        wrap: no-wrap;
+                                    }
+
+                                    Text {
+                                        text: node.is-dir ? node.child-count-label : "{node.size-label} · {node.modified-label}";
+                                        font-size: 12px;
+                                        color: Theme.inkMuted();
+                                        font-family: "monospace";
+                                        overflow: elide;
+                                        wrap: no-wrap;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else : ScrollView {
+                // Grid view on phone - simple vertical list of tiles (2 per row)
+                width: 100%;
+                height: 100%;
+                padding: 12px;
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 12px;
+
+                    // Render items in pairs (2 columns)
+                    for node[i] in pane.items : GridItemPhone {
+                        node: node;
+                        pane-id: pane.pane-id;
+                        is-selected: node.selected;
+                        on-select(id, additive) => { AppActions.action("select", id, "", additive); }
+                        on-open(id) => { AppActions.action("open", id, "", false); }
+                        on-preview(id) => { AppActions.action("preview", id, "", false); }
+                        on-toggle-fav(id) => { AppActions.action("toggle-favorite", id, "", false); }
+                        on-properties(id) => { AppActions.action("node-properties", id, "", false); }
+                        on-compress(id) => { AppActions.action("node-compress", id, "", false); }
+                        on-send(id) => { AppActions.action("node-send", id, "", false); }
+                        on-trash(id) => { AppActions.action("node-trash", id, "", false); }
+                        on-extract(id) => { AppActions.action("node-extract", id, "", false); }
+                        on-rename(id) => { AppActions.action("sel-rename", id, "", false); }
+                    }
+                }
+            }
+        }
+
+        // --- Phone bottom selection bar ---
+        if pane.selected-count > 0 : Rectangle {
+            width: 100%;
+            height: 64px;
+            background: Theme.surface();
+            border-top: 1px solid Theme.outline();
+            clip: true;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 0;
+
+                SelectionAction { icon: "copy"; label: "Copy"; action: "sel-copy"; }
+                SelectionAction { icon: "arrow-right"; label: "Move"; action: "sel-move"; }
+                SelectionAction { icon: "package-plus"; label: "Compress"; action: "sel-compress"; }
+                SelectionAction { icon: "send"; label: "Send"; action: "sel-send"; }
+                SelectionAction { icon: "trash-2"; label: "Trash"; action: "sel-trash"; danger: true; }
+            }
+        }
+
+    } else : VerticalLayout {
+        // ============================================================
+        // DESKTOP / TABLET LAYOUT (width >= 768px)
+        // ============================================================
+        width: 100%;
+        height: 100%;
+        spacing: 0;
+
+        // --- Tab strip (when has-tabs) ---
+        if pane.has-tabs : Rectangle {
+            width: 100%;
+            height: 42px;
+            background: Theme.bg();
+            border-bottom: 1px solid Theme.outline();
+            clip: true;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: end;
+                spacing: 4px;
+                padding: 0 8px;
+
+                for tab[i] in pane.tabs : Rectangle {
+                    width: 180px;
+                    height: 34px;
+                    min-width: 116px;
+                    max-width: 180px;
+                    background: tab.active ? Theme.surface() : "transparent";
+                    border: tab.active ? "1px solid " + Theme.outline() : "1px solid transparent";
+                    border-bottom: tab.active ? "1px solid " + Theme.surface() : "1px solid transparent";
+                    border-radius: 8px 8px 0 0;
+                    margin-bottom: tab.active ? -1px : 0px;
+                    clip: true;
+
+                    HorizontalLayout {
+                        width: 100%;
+                        height: 100%;
+                        alignment: center;
+                        spacing: 8px;
+                        padding: 0 12px 0 16px;
+
+                        TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-tab", tab.id, "", false); }
+                            Text {
+                                text: tab.label;
+                                font-size: 13px;
+                                font-weight: tab.active ? 600 : 400;
+                                color: tab.active ? Theme.ink() : Theme.inkMuted();
+                                overflow: elide;
+                                wrap: no-wrap;
+                            }
+                        }
+
+                        if pane.tabs.length > 1 : TouchArea {
+                            width: 20px;
+                            height: 20px;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-close-tab", tab.id, "", false); }
+                            AppIcon {
+                                name: "x";
+                                size: 14px;
+                                color: Theme.inkSubtle();
+                                x: (parent.width - 14px) / 2;
+                                y: (parent.height - 14px) / 2;
+                            }
+                        }
+                    }
+                }
+
+                // New tab button
+                TouchArea {
+                    width: 32px;
+                    height: 34px;
+                    cursor: pointer;
+                    clicked => { AppActions.action("browser-new-tab", pane.pane-id, "", false); }
+                    AppIcon {
+                        name: "plus";
+                        size: 16px;
+                        color: Theme.inkMuted();
+                        x: (parent.width - 16px) / 2;
+                        y: (parent.height - 16px) / 2;
+                    }
+                }
+            }
+        }
+
+        // --- Toolbar / Selection bar ---
+        if pane.selected-count > 0 : Rectangle {
+            width: 100%;
+            height: selection-bar-height;
+            background: Theme.accentSubtle();
+            border-bottom: 1px solid Theme.outline();
+            padding: 0 12px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                // Clear selection
+                IconButton {
+                    icon: "x";
+                    size: 32px;
+                    icon-size: 16px;
+                    clicked => { AppActions.action("clear-selection", "", "", false); }
+                }
+
+                // Selected count and size
+                Text {
+                    text: "{pane.selected-count} selected · {pane.selected-label}";
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.onAccentSubtle();
+                    font-family: "monospace";
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                // Actions
+                RfButton { text: "Copy"; icon: "copy"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-copy", "", "", false); } }
+                RfButton { text: "Move"; icon: "arrow-right"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-move", "", "", false); } }
+                RfButton { text: pane.items.length == 1 ? "Rename" : "Bulk rename"; icon: "edit-3"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-rename", "", "", pane.items.length > 1); } }
+                RfButton { text: "Compress"; icon: "package-plus"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-compress", "", "", false); } }
+                RfButton { text: "Send"; icon: "send"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-send", "", "", false); } }
+                RfButton { text: "Trash"; icon: "trash-2"; kind: "danger-tonal"; compact: true; clicked => { AppActions.action("sel-trash", "", "", false); } }
+                if pane.can-extract-selection : RfButton { text: "Extract"; icon: "package-plus"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-extract", "", "", false); } }
+            }
+        } else : Rectangle {
+            // Standard toolbar
+            width: 100%;
+            height: 48px;
+            background: Theme.surface();
+            border-bottom: 1px solid Theme.divider();
+            padding: 0 12px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                // Navigation
+                HorizontalLayout { spacing: 0; alignment: center;
+                    IconButton {
+                        icon: "arrow-left";
+                        size: 32px;
+                        icon-size: 16px;
+                        enabled: pane.can-back;
+                        clicked => { AppActions.action("browser-back", pane.pane-id, "", false); }
+                    }
+                    IconButton {
+                        icon: "arrow-right";
+                        size: 32px;
+                        icon-size: 16px;
+                        enabled: pane.can-forward;
+                        clicked => { AppActions.action("browser-forward", pane.pane-id, "", false); }
+                    }
+                }
+
+                // Breadcrumbs
+                HorizontalLayout {
+                    width: 100%;
+                    height: 100%;
+                    alignment: center;
+                    spacing: 4px;
+
+                    for crumb[i] in pane.crumbs : HorizontalLayout {
+                        spacing: 4px;
+                        alignment: center;
+
+                        if i > 0 : AppIcon {
+                            name: "chevron-right";
+                            size: 12px;
+                            color: Theme.inkSubtle();
+                        }
+
+                        TouchArea {
+                            height: 28px;
+                            padding: 0 6px;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-crumb", crumb.id, pane.pane-id, false); }
+                            Text {
+                                text: crumb.label;
+                                font-size: 13px;
+                                font-weight: i == pane.crumbs.length - 1 && !pane.in-archive ? 600 : 400;
+                                color: (i == pane.crumbs.length - 1 && !pane.in-archive) ? Theme.ink() : Theme.inkMuted();
+                            }
+                        }
+                    }
+                }
+
+                // Right side actions
+                HorizontalLayout { spacing: 4px; alignment: center;
+
+                    // Copy path
+                    RfButton {
+                        text: "Copy path";
+                        icon: "copy";
+                        kind: "outline";
+                        compact: true;
+                        clicked => { AppActions.action("browser-copy-path", pane.pane-id, "", false); }
+                    }
+
+                    // New folder
+                    if !pane.in-archive : IconButton {
+                        icon: "folder-plus";
+                        size: 32px;
+                        icon-size: 18px;
+                        enabled: pane.can-new-folder;
+                        clicked => { AppActions.action("browser-new-folder", pane.pane-id, "", false); }
+                    }
+
+                    // Dual toggle
+                    if dual : IconButton {
+                        icon: "columns-2";
+                        size: 32px;
+                        icon-size: 18px;
+                        active: VmStore.vm.browser.dual;
+                        clicked => { AppActions.action("browser-toggle-dual", "", "", false); }
+                    }
+
+                    // View toggle
+                    if !pane.in-archive : HorizontalLayout { spacing: 0; alignment: center;
+                        // List button
+                        IconButton {
+                            icon: "list";
+                            size: 32px;
+                            icon-size: 18px;
+                            active: pane.view-mode == "list";
+                            clicked => { AppActions.action("browser-set-view", "list", pane.pane-id, false); }
+                        }
+                        // Grid button
+                        IconButton {
+                            icon: "layout-grid";
+                            size: 32px;
+                            icon-size: 18px;
+                            active: pane.view-mode == "grid";
+                            clicked => { AppActions.action("browser-set-view", "grid", pane.pane-id, false); }
+                        }
+                    }
+
+                    // More vertical (overflow menu)
+                    IconButton {
+                        icon: "more-vertical";
+                        size: 32px;
+                        icon-size: 18px;
+                        clicked => { more-menu-open = !more-menu-open; }
+                    }
+
+                    // More menu popup
+                    if more-menu-open : Rectangle {
+                        width: 160px;
+                        height: !pane.in-archive ? 180px : 140px;
+                        x: parent.width - 160px;
+                        y: 52px;
+                        background: Theme.surfaceRaised();
+                        border: 1px solid Theme.outline();
+                        border-radius: 10px;
+                        clip: true;
+                        VerticalLayout {
+                            width: 100%;
+                            padding: 4px 0;
+                            spacing: 0;
+
+                            // Sort options
+                            Text { x: 12px; y: 4px; text: "Sort by"; font-size: 11px; font-weight: 600; color: Theme.inkMuted(); text-transform: uppercase; }
+                            Rectangle { width: 100%; height: 1px; y: 24px; background: Theme.divider(); }
+
+                            SortMenuItem { label: "Name"; field: "name"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
+                            SortMenuItem { label: "Size"; field: "size"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
+                            SortMenuItem { label: "Modified"; field: "modifiedAt"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
+                            SortMenuItem { label: "Type"; field: "type"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
+
+                            Rectangle { width: 100%; height: 1px; background: Theme.divider(); }
+
+                            if !pane.in-archive : TouchArea {
+                                width: 100%;
+                                height: 36px;
+                                cursor: pointer;
+                                clicked => { more-menu-open = false; AppActions.action("browser-new-folder", pane.pane-id, "", false); }
+                                HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+                                    AppIcon { name: "folder-plus"; size: 16px; color: Theme.accentText(); }
+                                    Text { text: "New folder"; font-size: 13px; color: Theme.ink(); }
+                                }
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 36px;
+                                cursor: pointer;
+                                clicked => { more-menu-open = false; AppActions.action("browser-new-tab", pane.pane-id, "", false); }
+                                HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+                                    AppIcon { name: "plus"; size: 16px; color: Theme.ink(); }
+                                    Text { text: "New tab"; font-size: 13px; color: Theme.ink(); }
+                                }
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 36px;
+                                cursor: pointer;
+                                clicked => { more-menu-open = false; AppActions.action("browser-refresh", pane.pane-id, "", false); }
+                                HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+                                    AppIcon { name: "refresh-cw"; size: 16px; color: Theme.ink(); }
+                                    Text { text: "Refresh"; font-size: 13px; color: Theme.ink(); }
+                                }
+                            }
+
+                            TouchArea {
+                                width: 100%;
+                                height: 36px;
+                                cursor: pointer;
+                                clicked => { more-menu-open = false; AppActions.action("browser-toggle-hidden", "", "", false); }
+                                HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+                                    AppIcon { name: pane.show-hidden ? "eye" : "eye-off"; size: 16px; color: pane.show-hidden ? Theme.accentText() : Theme.ink(); }
+                                    Text { text: "Show hidden"; font-size: 13px; color: Theme.ink(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Archive info banner ---
+        if pane.in-archive : Rectangle {
+            width: 100%;
+            height: 40px;
+            background: Theme.accentSubtle();
+            opacity: 0.7;
+            border-bottom: 1px solid Theme.outline();
+            padding: 0 16px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 12px;
+
+                HorizontalLayout { spacing: 8px; alignment: center;
+                    AppIcon { name: "archive"; size: 16px; color: Theme.onAccentSubtle(); }
+                    Text { text: pane.archive-label; font-size: 13px; color: Theme.onAccentSubtle(); }
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                if pane.can-extract : RfButton {
+                    text: "Extract here";
+                    kind: "primary";
+                    compact: true;
+                    clicked => { AppActions.action("browser-extract", pane.pane-id, "", false); }
+                }
+            }
+        }
+
+        // --- Listing body ---
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.surface();
+            clip: true;
+
+            if pane.empty : VerticalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 12px;
+                padding: 24px;
+
+                EmptyState {
+                    icon: "folder-open";
+                    title: pane.empty-title;
+                    detail: pane.empty-detail;
+                }
+
+                if pane.can-new-folder : RfButton {
+                    text: "New folder";
+                    kind: "primary";
+                    clicked => { AppActions.action("browser-new-folder", pane.pane-id, "", false); }
+                }
+            } else if pane.view-mode == "list" : VerticalLayout {
+                width: 100%;
+                height: 100%;
+                spacing: 0;
+
+                // Table header
+                Rectangle {
+                    width: 100%;
+                    height: 34px;
+                    background: Theme.surface();
+                    border-bottom: 1px solid Theme.divider();
+                    padding: 0 12px;
+
+                    HorizontalLayout {
+                        width: 100%;
+                        height: 100%;
+                        alignment: center;
+                        spacing: 8px;
+
+                        // Select all checkbox column (24px)
+                        Rectangle { width: 24px; height: 24px; }
+
+                        // Name column (1fr)
+                        TouchArea {
+                            width: 1fr;
+                            height: 100%;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-set-sort", "name", pane.pane-id, false); }
+                            HorizontalLayout { spacing: 4px; alignment: center;
+                                Text { text: "Name"; font-size: 12px; font-weight: 500; color: Theme.inkMuted(); }
+                                if pane.sort-field == "name" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.inkMuted(); }
+                            }
+                        }
+
+                        // Size column (92px)
+                        TouchArea {
+                            width: 92px;
+                            height: 100%;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-set-sort", "size", pane.pane-id, false); }
+                            HorizontalLayout { spacing: 4px; alignment: center;
+                                Text { text: "Size"; font-size: 12px; font-weight: 500; color: Theme.inkMuted(); }
+                                if pane.sort-field == "size" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.inkMuted(); }
+                            }
+                        }
+
+                        // Modified column (88px)
+                        TouchArea {
+                            width: 88px;
+                            height: 100%;
+                            cursor: pointer;
+                            clicked => { AppActions.action("browser-set-sort", "modifiedAt", pane.pane-id, false); }
+                            HorizontalLayout { spacing: 4px; alignment: center;
+                                Text { text: "Modified"; font-size: 12px; font-weight: 500; color: Theme.inkMuted(); }
+                                if pane.sort-field == "modifiedAt" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.inkMuted(); }
+                            }
+                        }
+                    }
+                }
+
+                // List rows
+                ScrollView {
+                    width: 100%;
+                    height: 100%;
+                    VerticalLayout {
+                        width: 100%;
+                        spacing: 0;
+
+                        for node[i] in pane.items : ListRow {
+                            node: node;
+                            pane-id: pane.pane-id;
+                            row-height: row-height;
+                            is-selected: node.selected;
+                            is-focused: node.focused;
+                            density: pane.density;
+                            on-select(id, additive) => { AppActions.action("select", id, "", additive); }
+                            on-open(id) => { AppActions.action("open", id, "", false); }
+                            on-preview(id) => { AppActions.action("preview", id, "", false); }
+                            on-toggle-fav(id) => { AppActions.action("toggle-favorite", id, "", false); }
+                            on-properties(id) => { AppActions.action("node-properties", id, "", false); }
+                            on-compress(id) => { AppActions.action("node-compress", id, "", false); }
+                            on-send(id) => { AppActions.action("node-send", id, "", false); }
+                            on-trash(id) => { AppActions.action("node-trash", id, "", false); }
+                            on-extract(id) => { AppActions.action("node-extract", id, "", false); }
+                            on-rename(id) => { AppActions.action("sel-rename", id, "", false); }
+                        }
+                    }
+                }
+            } else : ScrollView {
+                // Grid view (desktop) - using FlexboxLayout with wrap
+                width: 100%;
+                height: 100%;
+                padding: 12px;
+
+                FlexboxLayout {
+                    width: 100%;
+                    wrap: true;
+                    spacing: 12px;
+                    run-spacing: 12px;
+                    alignment: start;
+
+                    for node[i] in pane.items : GridItem {
+                        node: node;
+                        pane-id: pane.pane-id;
+                        is-selected: node.selected;
+                        on-select(id, additive) => { AppActions.action("select", id, "", additive); }
+                        on-open(id) => { AppActions.action("open", id, "", false); }
+                        on-preview(id) => { AppActions.action("preview", id, "", false); }
+                        on-toggle-fav(id) => { AppActions.action("toggle-favorite", id, "", false); }
+                        on-properties(id) => { AppActions.action("node-properties", id, "", false); }
+                        on-compress(id) => { AppActions.action("node-compress", id, "", false); }
+                        on-send(id) => { AppActions.action("node-send", id, "", false); }
+                        on-trash(id) => { AppActions.action("node-trash", id, "", false); }
+                        on-extract(id) => { AppActions.action("node-extract", id, "", false); }
+                        on-rename(id) => { AppActions.action("sel-rename", id, "", false); }
+                    }
+                }
+            }
+        }
+
+        // --- Status bar (desktop only) ---
+        Rectangle {
+            width: 100%;
+            height: 32px;
+            background: Theme.surface();
+            border-top: 1px solid Theme.divider();
+            padding: 0 12px;
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 8px;
+
+                Text {
+                    text: pane.status-left;
+                    font-size: 12px;
+                    color: Theme.inkMuted();
+                    font-family: "monospace";
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                Text {
+                    text: pane.status-right;
+                    font-size: 12px;
+                    color: Theme.inkMuted();
+                    font-family: "monospace";
+                }
+            }
+        }
+    }
+}
+
+// ============================================================
+// Helper components
+// ============================================================
+
+// Phone selection action button
+component SelectionAction {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> action;
+    in property <bool> danger: false;
+
+    width: 1fr;
+    height: 100%;
+    min-height: 48px;
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        clicked => { AppActions.action(root.action, "", "", false); }
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: root.danger && has-hover ? Theme.dangerSubtle() : (has-hover ? Theme.hover() : "transparent");
+        }
+        VerticalLayout {
+            width: 100%;
+            height: 100%;
+            alignment: center;
+            spacing: 2px;
+
+            AppIcon {
+                name: root.icon;
+                size: 20px;
+                color: root.danger ? Theme.dangerText() : Theme.ink();
+                stroke-width: 1.8px;
+            }
+
+            Text {
+                text: root.label;
+                font-size: 11px;
+                font-weight: 500;
+                color: root.danger ? Theme.dangerText() : Theme.ink();
+            }
+        }
+    }
+}
+
+// Desktop list row
+component ListRow {
+    in property <NodeVm> node;
+    in property <string> pane-id;
+    in property <length> row-height: 42px;
+    in property <bool> is-selected: false;
+    in property <bool> is-focused: false;
+    in property <string> density: "comfortable";
+    callback on-select(string, bool);
+    callback on-open(string);
+    callback on-preview(string);
+    callback on-toggle-fav(string);
+    callback on-properties(string);
+    callback on-compress(string);
+    callback on-send(string);
+    callback on-trash(string);
+    callback on-extract(string);
+    callback on-rename(string);
+
+    property <bool> highlighted: is-selected || is-focused;
+    property <bool> show-context: false;
+
+    width: 100%;
+    height: root.row-height;
+
+    TouchArea {
+        id: ta;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        // Primary click: navigate or inspect
+        clicked => {
+            if (node.is-dir || node.is-archive) {
+                AppActions.action("browser-crumb", node.id, pane-id, false);
+            } else {
+                on-select(node.id, false); // single select on click
+            }
+        }
+        // Double click: open preview for files
+        double-clicked => {
+            if (!node.is-dir && !node.is-archive) {
+                on-preview(node.id);
+            }
+        }
+    }
+
+    // Row background
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: highlighted ? Theme.selectionFill() : (ta.has-hover ? Theme.hover() : "transparent");
+        border: is-focused ? "1px solid " + Theme.accent() : "1px solid transparent";
+        border-left-width: 0px;
+        border-right-width: 0px;
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: center;
+        spacing: 8px;
+        padding: 0 12px;
+
+        // Checkbox column (24px)
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            TouchArea {
+                width: 100%;
+                height: 100%;
+                cursor: pointer;
+                clicked => { on-select(node.id, true); } // additive
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    x: 3px;
+                    y: 3px;
+                    border: 1px solid (is-selected ? Theme.accent() : Theme.outlineStrong());
+                    border-radius: 4px;
+                    background: is-selected ? Theme.accent() : "transparent";
+                    if is-selected : AppIcon {
+                        name: "check";
+                        size: 12px;
+                        color: Theme.onAccent();
+                        stroke-width: 2.5px;
+                        x: (parent.width - 12px) / 2;
+                        y: (parent.height - 12px) / 2;
+                    }
+                }
+            }
+        }
+
+        // Name column (1fr) with chip
+        HorizontalLayout {
+            width: 1fr;
+            height: 100%;
+            alignment: center;
+            spacing: 8px;
+
+            FileChip { node: node; size: density == "compact" ? "sm" : "md"; }
+
+            Text {
+                text: node.name;
+                font-size: density == "compact" ? 13px : 14px;
+                font-weight: 500;
+                color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                overflow: elide;
+                wrap: no-wrap;
+            }
+        }
+
+        // Size column (92px)
+        Text {
+            width: 92px;
+            text: node.is-dir ? node.child-count-label : node.size-label;
+            font-size: 12px;
+            color: Theme.inkMuted();
+            font-family: "monospace";
+            horizontal-align: right;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+
+        // Modified column (88px)
+        Text {
+            width: 88px;
+            text: node.modified-label;
+            font-size: 12px;
+            color: Theme.inkMuted();
+            font-family: "monospace";
+            horizontal-align: right;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+
+        // Favorite star (clickable)
+        TouchArea {
+            width: 24px;
+            height: 24px;
+            cursor: pointer;
+            clicked => { on-toggle-fav(node.id); }
+            AppIcon {
+                name: node.favorite ? "star" : "star";
+                size: 16px;
+                color: node.favorite ? Theme.accent() : Theme.inkSubtle();
+                fill: node.favorite ? Theme.accent() : "transparent";
+                x: (parent.width - 16px) / 2;
+                y: (parent.height - 16px) / 2;
+            }
+        }
+    }
+}
+
+// Grid item (desktop grid)
+component GridItem {
+    in property <NodeVm> node;
+    in property <string> pane-id;
+    in property <bool> is-selected: false;
+    callback on-select(string, bool);
+    callback on-open(string);
+    callback on-preview(string);
+    callback on-toggle-fav(string);
+    callback on-properties(string);
+    callback on-compress(string);
+    callback on-send(string);
+    callback on-trash(string);
+    callback on-extract(string);
+    callback on-rename(string);
+
+    property <length> tile-size: 148px;
+    property <bool> show-checkbox: true;
+
+    width: root.tile-size;
+    height: 180px;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: is-selected ? Theme.selectionFill() : Theme.surface();
+        border: is-selected ? "2px solid " + Theme.accent() : "1px solid " + Theme.outline();
+        border-radius: 12px;
+        clip: true;
+
+        // Checkbox overlay
+        if show-checkbox : TouchArea {
+            width: 24px;
+            height: 24px;
+            x: parent.width - 28px;
+            y: 4px;
+            cursor: pointer;
+            clicked => { on-select(node.id, true); }
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                x: 2px;
+                y: 2px;
+                border: 1px solid (is-selected ? Theme.accent() : Theme.outlineStrong());
+                border-radius: 6px;
+                background: is-selected ? Theme.accent() : Theme.surfaceRaised();
+                opacity: is-selected ? 1.0 : 0.9;
+                if is-selected : AppIcon {
+                    name: "check";
+                    size: 12px;
+                    color: Theme.onAccent();
+                    stroke-width: 2.5px;
+                    x: (parent.width - 12px) / 2;
+                    y: (parent.height - 12px) / 2;
+                }
+            }
+        }
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+            clicked => {
+                if (node.is-dir || node.is-archive) {
+                    on-open(node.id);
+                } else {
+                    on-select(node.id, false);
+                    on-preview(node.id);
+                }
+            }
+            double-clicked => {
+                if (!node.is-dir && !node.is-archive) {
+                    on-preview(node.id);
+                }
+            }
+
+            VerticalLayout {
+                width: 100%;
+                height: 100%;
+                spacing: 0;
+
+                // Thumbnail area
+                Rectangle {
+                    width: 100%;
+                    height: 100px;
+                    background: Theme.bg();
+                    HorizontalLayout { width: 100%; height: 100%; alignment: center;
+                        if Assets.has-thumb(node.thumb-index) : Image {
+                            source: Assets.thumbs[node.thumb-index];
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        } else : FileChip {
+                            node: node;
+                            size: "lg";
+                        }
+                    }
+                }
+
+                // Name + meta
+                Rectangle {
+                    width: 100%;
+                    height: 100% - 100px;
+                    padding: 8px;
+                    VerticalLayout {
+                        width: 100%;
+                        height: 100%;
+                        alignment: center;
+                        spacing: 4px;
+
+                        Text {
+                            text: node.name;
+                            font-size: 12px;
+                            font-weight: 500;
+                            color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                            horizontal-align: center;
+                            overflow: elide;
+                            wrap: word-wrap;
+                        }
+
+                        Text {
+                            text: node.is-dir ? node.child-count-label : node.size-label;
+                            font-size: 11px;
+                            color: Theme.inkMuted();
+                            horizontal-align: center;
+                            overflow: elide;
+                            wrap: no-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Phone grid item (full width, single column)
+component GridItemPhone {
+    in property <NodeVm> node;
+    in property <string> pane-id;
+    in property <bool> is-selected: false;
+    callback on-select(string, bool);
+    callback on-open(string);
+    callback on-preview(string);
+    callback on-toggle-fav(string);
+    callback on-properties(string);
+    callback on-compress(string);
+    callback on-send(string);
+    callback on-trash(string);
+    callback on-extract(string);
+    callback on-rename(string);
+
+    width: 100%;
+    height: 100px;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: is-selected ? Theme.selectionFill() : Theme.surface();
+        border: is-selected ? "2px solid " + Theme.accent() : "1px solid " + Theme.outline();
+        border-radius: 12px;
+        clip: true;
+
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+            clicked => {
+                if (node.is-dir || node.is-archive) {
+                    on-open(node.id);
+                } else {
+                    on-select(node.id, false);
+                    on-preview(node.id);
+                }
+            }
+            double-clicked => {
+                if (!node.is-dir && !node.is-archive) {
+                    on-preview(node.id);
+                }
+            }
+
+            HorizontalLayout {
+                width: 100%;
+                height: 100%;
+                alignment: center;
+                spacing: 12px;
+                padding: 8px 12px;
+
+                // Thumbnail
+                Rectangle {
+                    width: 80px;
+                    height: 80px;
+                    min-width: 80px;
+                    background: Theme.bg();
+                    border-radius: 8px;
+                    clip: true;
+                    HorizontalLayout { width: 100%; height: 100%; alignment: center;
+                        if Assets.has-thumb(node.thumb-index) : Image {
+                            source: Assets.thumbs[node.thumb-index];
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        } else : FileChip {
+                            node: node;
+                            size: "lg";
+                        }
+                    }
+                }
+
+                // Name + meta
+                VerticalLayout {
+                    width: 1fr;
+                    height: 100%;
+                    alignment: center;
+                    spacing: 4px;
+
+                    Text {
+                        text: node.name;
+                        font-size: 14px;
+                        font-weight: 500;
+                        color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+
+                    Text {
+                        text: node.is-dir ? node.child-count-label : node.size-label;
+                        font-size: 12px;
+                        color: Theme.inkMuted();
+                        font-family: "monospace";
+                        overflow: elide;
+                        wrap: no-wrap;
+                    }
+                }
+
+                // Checkbox
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        cursor: pointer;
+                        clicked => { on-select(node.id, true); }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            x: 2px;
+                            y: 2px;
+                            border: 1px solid (is-selected ? Theme.accent() : Theme.outlineStrong());
+                            border-radius: 4px;
+                            background: is-selected ? Theme.accent() : "transparent";
+                            if is-selected : AppIcon {
+                                name: "check";
+                                size: 12px;
+                                color: Theme.onAccent();
+                                stroke-width: 2.5px;
+                                x: (parent.width - 12px) / 2;
+                                y: (parent.height - 12px) / 2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Sort menu item for the more-menu
+component SortMenuItem {
+    in property <string> label;
+    in property <string> field;
+    in property <string> current;
+    in property <string> dir;
+    in property <string> pane-id;
+    callback on-picked(string);
+
+    property <bool> is-active: field == current;
+
+    width: 100%;
+    height: 36px;
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        clicked => { on-picked(field); }
+        Rectangle { width: 100%; height: 100%; background: has-hover ? Theme.hover() : "transparent"; }
+        HorizontalLayout { x: 12px; vertical-align: center; spacing: 8px; alignment: center;
+            Text { text: label; font-size: 13px; color: Theme.ink(); }
+            if is-active : HorizontalLayout { spacing: 4px; alignment: center;
+                AppIcon { name: dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.accentText(); }
+            }
+        }
+    }
+}
+
+// ============================================================
+// BrowserView - dual pane layout
+// ============================================================
+export component BrowserView inherits Rectangle {
+    in property <bool> dual: false;
+
+    width: 100%;
+    height: 100%;
+    background: "transparent";
+
+    // Primary pane always visible
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        spacing: 8px;
+
+        // Primary pane
+        Rectangle {
+            width: dual ? 50% : 100%;
+            height: 100%;
+            background: "transparent";
+
+            BrowserPaneView {
+                pane: VmStore.vm.browser.primary;
+                dual: dual;
+                is-active: VmStore.vm.browser.primary.active;
+                width: 100%;
+                height: 100%;
+            }
+        }
+
+        // Secondary pane (when dual)
+        if dual : Rectangle {
+            width: 50%;
+            height: 100%;
+            background: "transparent";
+
+            BrowserPaneView {
+                pane: VmStore.vm.browser.secondary;
+                dual: dual;
+                is-active: VmStore.vm.browser.secondary.active;
+                width: 100%;
+                height: 100%;
+            }
+        }
+    }
+}

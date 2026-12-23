@@ -1,0 +1,568 @@
+import { Theme } from "theme.slint";
+
+export global VmStore {
+    in-out property <AppVm> vm;
+}
+
+export global Assets {
+    in-out property <[image]> thumbs;
+    public pure function has-thumb(i: int) -> bool {
+        return i >= 0 && i < Assets.thumbs.length;
+    }
+}
+
+export global AppActions {
+    callback action(name: string, arg: string, arg2: string, flag: bool);
+}
+
+export struct OptionVm {
+    id: string,
+    label: string,
+    active: bool
+}
+
+export struct CrumbVm {
+    id: string,
+    label: string
+}
+
+export struct TabVm {
+    id: string,
+    label: string,
+    active: bool
+}
+
+export struct SideItemVm {
+    id: string,
+    label: string,
+    icon: string,
+    route: string,
+    active: bool,
+    badge: string,
+    show-badge: bool
+}
+
+export struct LegendVm {
+    label: string,
+    color: color
+}
+
+export struct PropertyVm {
+    label: string,
+    value: string,
+    mono: bool
+}
+
+export struct NodeVm {
+    id: string,
+    name: string,
+    parent-id: string,
+    path: string,
+    parent-path: string,
+    detail-label: string,
+    size-label: string,
+    type-label: string,
+    modified-label: string,
+    modified-full-label: string,
+    deleted-label: string,
+    trashed-from: string,
+    dimensions-label: string,
+    duration-label: string,
+    child-count-label: string,
+    sha256: string,
+    mime-label: string,
+    chip-label: string,
+    chip-bg: color,
+    chip-fg: color,
+    thumb-index: int,
+    is-dir: bool,
+    is-archive: bool,
+    is-image: bool,
+    is-video: bool,
+    is-audio: bool,
+    is-text: bool,
+    is-hidden: bool,
+    selected: bool,
+    focused: bool,
+    favorite: bool,
+    match-label: string,
+}
+
+export struct CategoryVm {
+    id: string,
+    label: string,
+    icon: string,
+    route: string,
+    location-id: string,
+    tile-bg: color,
+    tile-fg: color,
+    tile-border: color,
+    dot: bool
+}
+
+export struct ToolVm {
+    id: string,
+    label: string,
+    detail: string,
+    icon: string,
+    route: string
+}
+
+export struct BucketVm {
+    label: string,
+    bytes-label: string,
+    count-label: string,
+    percent: number,
+    value-label: string,
+    color: color
+}
+
+export struct HomeVm {
+    title: string,
+    search-placeholder: string,
+    storage-title: string,
+    storage-free-label: string,
+    storage-used-label: string,
+    storage-percent: number,
+    seg-images: number,
+    seg-videos: number,
+    seg-docs: number,
+    seg-other: number,
+    legend: [LegendVm],
+    categories: [CategoryVm],
+    tools: [ToolVm],
+    recent: [NodeVm],
+    recent-empty: bool,
+    buckets: [BucketVm],
+    breakdown-title: string,
+    breakdown-total-label: string,
+    breakdown-total-size: string,
+    breakdown-count-label: string,
+}
+
+export struct FavoritesVm {
+    items: [NodeVm],
+    count-label: string,
+    empty: bool
+}
+
+export struct ThresholdVm {
+    id: string,
+    label: string,
+    detail: string,
+    active: bool
+}
+
+export struct BigFilesVm {
+    thresholds: [ThresholdVm],
+    files: [NodeVm],
+    count-label: string,
+    total-label: string,
+    summary-title: string,
+    summary-detail: string,
+    empty: bool
+}
+
+export struct SearchVm {
+    query: string,
+    filter: string,
+    filters: [OptionVm],
+    indexed-label: string,
+    result-count-label: string,
+    results: [NodeVm],
+    empty: bool,
+    has-query: bool,
+    hint-label: string
+}
+
+export struct TrashVm {
+    items: [NodeVm],
+    count-label: string,
+    selected-count: int,
+    selected-label: string,
+    total-label: string,
+    retention-label: string,
+    empty: bool
+}
+
+export struct ArchivesVm {
+    items: [NodeVm],
+    count-label: string,
+    empty: bool
+}
+
+export struct RecentVm {
+    items: [NodeVm],
+    count-label: string,
+    empty: bool
+}
+
+export struct BrowserPaneVm {
+    pane-id: string,
+    active: bool,
+    title: string,
+    path-label: string,
+    tabs: [TabVm],
+    has-tabs: bool,
+    crumbs: [CrumbVm],
+    in-archive: bool,
+    archive-label: string,
+    items: [NodeVm],
+    view-mode: string,
+    density: string,
+    sort-field: string,
+    sort-dir: string,
+    show-hidden: bool,
+    selected-count: int,
+    selected-label: string,
+    status-left: string,
+    status-right: string,
+    empty: bool,
+    empty-title: string,
+    empty-detail: string,
+    can-back: bool,
+    can-forward: bool,
+    can-up: bool,
+    can-new-folder: bool,
+    can-extract: bool,
+    can-compress: bool,
+    can-extract-selection: bool,
+    can-undo: bool,
+    can-redo: bool,
+    is-root: bool,
+    page-index: int,
+    page-count: int,
+}
+
+export struct BrowserVm {
+    dual: bool,
+    primary: BrowserPaneVm,
+    secondary: BrowserPaneVm
+}
+
+export struct InspectorVm {
+    visible: bool,
+    has-node: bool,
+    node: NodeVm,
+    props: [PropertyVm],
+    checksum-label: string,
+    checksum: string,
+    computing: bool,
+    section-title: string
+}
+
+export struct JobVm {
+    id: string,
+    label: string,
+    detail: string,
+    icon: string,
+    tone: string,
+    status: string,
+    status-label: string,
+    status-icon: string,
+    progress: number,
+    progress-label: string,
+    bytes-label: string,
+    time-label: string,
+    active: bool,
+    paused: bool,
+    done: bool,
+    can-pause: bool,
+    can-resume: bool,
+    can-cancel: bool,
+}
+
+export struct JournalVm {
+    id: string,
+    label: string,
+    time-label: string,
+    kind-label: string,
+    icon: string,
+    tone: string
+}
+
+export struct OperationsVm {
+    jobs: [JobVm],
+    journal: [JournalVm],
+    can-undo: bool,
+    can-redo: bool,
+    undo-label: string,
+    redo-label: string,
+    active-count: int,
+    jobs-empty: bool,
+    journal-empty: bool,
+    jobs-title: string,
+    journal-title: string
+}
+
+export struct PeerVm {
+    id: string,
+    name: string,
+    device: string,
+    trusted: bool,
+    pin: string,
+    distance-label: string,
+    initials: string,
+    status-label: string,
+    is-selected: bool
+}
+
+export struct IncomingVm {
+    id: string,
+    file-name: string,
+    sender: string,
+    device: string,
+    size-label: string,
+    progress: number,
+    progress-label: string,
+    status-label: string,
+    pending: bool
+}
+
+export struct FerryVm {
+    peers: [PeerVm],
+    incoming: [IncomingVm],
+    queued: [NodeVm],
+    queued-count: int,
+    queued-label: string,
+    visibility: string,
+    visibility-options: [OptionVm],
+    pairing: bool,
+    pairing-pin: string,
+    pairing-peer: string,
+    peers-empty: bool,
+    incoming-empty: bool,
+    queued-empty: bool,
+    send-label: string,
+    title: string,
+    subtitle: string
+}
+
+export struct RemoteVm {
+    id: string,
+    label: string,
+    protocol-label: string,
+    host: string,
+    port-label: string,
+    username: string,
+    auth-label: string,
+    connected: bool,
+    last-connected-label: string,
+    path-label: string,
+    icon: string
+}
+
+export struct RemoteViewVm {
+    enabled: bool,
+    connections: [RemoteVm],
+    count-label: string,
+    empty: bool,
+    title: string,
+    subtitle: string
+}
+
+export struct SettingsVm {
+    theme: string,
+    theme-options: [OptionVm],
+    dynamic-color: bool,
+    density: string,
+    density-options: [OptionVm],
+    default-sort: string,
+    sort-options: [OptionVm],
+    show-hidden: bool,
+    thumbnails: bool,
+    name-index: bool,
+    cache-used-label: string,
+    cache-budget-label: string,
+    cache-percent: number,
+    cache-options: [OptionVm],
+    ferry-visibility: string,
+    ferry-options: [OptionVm],
+    trash-retention: string,
+    retention-options: [OptionVm],
+    remote-enabled: bool,
+    version-label: string,
+    about-label: string,
+}
+
+export struct SnackbarVm {
+    visible: bool,
+    message: string,
+    action-label: string,
+    has-action: bool
+}
+
+export struct PromptVm {
+    visible: bool,
+    kind: string,
+    title: string,
+    message: string,
+    value: string,
+    placeholder: string,
+    confirm-label: string,
+    error: string
+}
+
+export struct BulkRowVm {
+    old-name: string,
+    new-name: string,
+    error: string,
+    has-error: bool
+}
+
+export struct BulkVm {
+    visible: bool,
+    title: string,
+    rows: [BulkRowVm],
+    summary: string,
+    pattern: string,
+    replacement: string,
+    use-regex: bool,
+    regex-error: string,
+    transform: string,
+    transform-options: [OptionVm],
+    number-position: string,
+    start-number: string,
+    padding: string,
+    template: string,
+    valid-count: int,
+    error-count: int,
+    can-confirm: bool,
+    confirm-label: string
+}
+
+export struct ConflictVm {
+    visible: bool,
+    title: string,
+    message: string,
+    source-name: string,
+    existing-name: string,
+    policy: string,
+    policy-options: [OptionVm],
+    count: int,
+    confirm-label: string,
+    apply-to-all: bool
+}
+
+export struct FolderOptionVm {
+    id: string,
+    label: string,
+    path: string,
+    depth: int,
+    selected: bool
+}
+
+export struct PickerVm {
+    visible: bool,
+    title: string,
+    message: string,
+    options: [FolderOptionVm],
+    selected-id: string,
+    selected-path: string,
+    confirm-label: string
+}
+
+export struct CompressVm {
+    visible: bool,
+    title: string,
+    name: string,
+    format: string,
+    format-options: [OptionVm],
+    item-count-label: string,
+    confirm-label: string,
+    error: string,
+    message: string
+}
+
+export struct PropsVm {
+    visible: bool,
+    title: string,
+    node: NodeVm,
+    rows: [PropertyVm],
+    digest: string,
+    confirm-label: string
+}
+
+export struct PreviewLineVm {
+    number: string,
+    text: string
+}
+
+export struct HexRowVm {
+    offset: string,
+    bytes: string,
+    ascii: string
+}
+
+export struct ArchiveRowVm {
+    name: string,
+    size-label: string,
+    compressed-label: string,
+    is-dir: bool,
+    depth: int
+}
+
+export struct PreviewVm {
+    visible: bool,
+    node: NodeVm,
+    kind: string,
+    title: string,
+    subtitle: string,
+    size-label: string,
+    type-label: string,
+    date-label: string,
+    dimensions-label: string,
+    duration-label: string,
+    digest-label: string,
+    lines: [PreviewLineVm],
+    hex-rows: [HexRowVm],
+    archive-rows: [ArchiveRowVm],
+    text-truncated: bool,
+    archive-count-label: string,
+    can-extract: bool,
+    is-archive: bool,
+    is-image: bool,
+    is-folder: bool,
+    zoom: number,
+    rotation: number,
+    zoom-label: string,
+    page-label: string,
+    error-label: string,
+}
+
+export struct AppVm {
+    route: string,
+    title: string,
+    show-outer-topbar: bool,
+    dark: bool,
+    dynamic: bool,
+    sidebar-locations: [SideItemVm],
+    sidebar-pinned: [SideItemVm],
+    storage-percent: number,
+    storage-label: string,
+    storage-side-title: string,
+    pending-transfers: int,
+    remote-enabled: bool,
+    home: HomeVm,
+    favorites: FavoritesVm,
+    bigfiles: BigFilesVm,
+    search: SearchVm,
+    trash: TrashVm,
+    archives: ArchivesVm,
+    recent: RecentVm,
+    browser: BrowserVm,
+    inspector: InspectorVm,
+    operations: OperationsVm,
+    ferry: FerryVm,
+    remote: RemoteViewVm,
+    settings: SettingsVm,
+    snackbar: SnackbarVm,
+    prompt: PromptVm,
+    bulk: BulkVm,
+    conflict: ConflictVm,
+    picker: PickerVm,
+    compress: CompressVm,
+    properties: PropsVm,
+    preview: PreviewVm,
+    modal-any: bool,
+}

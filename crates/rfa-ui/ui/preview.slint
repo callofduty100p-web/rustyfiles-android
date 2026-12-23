@@ -1,0 +1,640 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, IconButton, FileChip } from "widgets.slint";
+
+/// Full-window overlay for Quick Preview (VmStore.vm.preview).
+/// Visible only when `preview.visible`. Dark canvas, top bar, body by kind, bottom toolbar.
+export component PreviewView inherits Rectangle {
+    width: parent.width
+    height: parent.height
+    visible: VmStore.vm.preview.visible
+    background: Theme.previewCanvas()
+    clip: true
+
+    VerticalLayout {
+        width: parent.width
+        height: parent.height
+        spacing: 0
+
+        // TOP BAR (56px)
+        Rectangle {
+            width: parent.width
+            height: 56px
+            background: Theme.surfaceSunken()
+            border-color: Theme.outline()
+            border-width: 0 0 1px 0
+            HorizontalLayout {
+                width: parent.width
+                height: parent.height
+                padding: 0 16px
+                spacing: 12px
+                alignment: Qt.AlignVCenter
+
+                IconButton {
+                    icon: "x"
+                    size: 40px
+                    icon-size: 20px
+                    enabled: true
+                    clicked => { AppActions.action("preview-close", "", "", false); }
+                }
+
+                VerticalLayout {
+                    width: parent.width - 120px
+                    spacing: 2px
+                    alignment: Qt.AlignVCenter
+                    Text {
+                        text: VmStore.vm.preview.title
+                        color: Theme.onPreview()
+                        font-size: 15px
+                        font-weight: 500
+                        width: parent.width
+                        horizontal-alignment: Text.AlignLeft
+                        overflow: Text.ElideRight
+                    }
+                    Text {
+                        text: VmStore.vm.preview.subtitle
+                        color: Theme.onPreviewMuted()
+                        font-size: 12px
+                        width: parent.width
+                        horizontal-alignment: Text.AlignLeft
+                        overflow: Text.ElideRight
+                    }
+                }
+
+                HorizontalLayout {
+                    width: 120px
+                    spacing: 4px
+                    alignment: Qt.AlignRight | Qt.AlignVCenter
+
+                    if VmStore.vm.preview.kind == "image" : HorizontalLayout {
+                        spacing: 0
+                        IconButton {
+                            icon: "zoom-out"
+                            size: 36px
+                            icon-size: 18px
+                            enabled: VmStore.vm.preview.zoom > 0.5
+                            clicked => { AppActions.action("preview-zoom", "out", "", false); }
+                        }
+                        IconButton {
+                            icon: ""
+                            size: 36px
+                            icon-size: 18px
+                            label: VmStore.vm.preview.zoom-label
+                            enabled: true
+                            clicked => { AppActions.action("preview-zoom", "reset", "", false); }
+                        }
+                        IconButton {
+                            icon: "zoom-in"
+                            size: 36px
+                            icon-size: 18px
+                            enabled: VmStore.vm.preview.zoom < 4.0
+                            clicked => { AppActions.action("preview-zoom", "in", "", false); }
+                        }
+                        IconButton {
+                            icon: "rotate-cw"
+                            size: 36px
+                            icon-size: 18px
+                            clicked => { AppActions.action("preview-rotate", "cw", "", false); }
+                        }
+                    }
+
+                    IconButton {
+                        icon: "info"
+                        size: 36px
+                        icon-size: 18px
+                        active: false
+                        clicked => { /* Info drawer handled by Rust if needed */ }
+                    }
+                }
+            }
+        }
+
+        // BODY - scrollable viewport
+        ScrollView {
+            width: parent.width
+            height: parent.height - 56px - 72px
+            clip: true
+            VerticalLayout {
+                width: parent.width
+                padding: 24px
+                spacing: 16px
+                alignment: Qt.AlignHCenter | Qt.AlignTop
+
+                // Content by kind
+                if VmStore.vm.preview.kind == "image" : Rectangle {
+                    width: Math.min(parent.width - 48px, 800px)
+                    height: Math.min(parent.height - 200px, 600px)
+                    background: "transparent"
+                    clip: false
+
+                    if Assets.has-thumb(VmStore.vm.preview.node.thumb-index) : Rectangle {
+                        width: parent.width
+                        height: parent.height
+                        clip: true
+                        // Wrapper for zoom/rotate transform
+                        Rectangle {
+                            width: parent.width * VmStore.vm.preview.zoom
+                            height: parent.height * VmStore.vm.preview.zoom
+                            x: (parent.width - width) / 2
+                            y: (parent.height - height) / 2
+                            transform: [
+                                Rotate { angle: VmStore.vm.preview.rotation }
+                            ]
+                            transform-origin: TransformOrigin.Center
+                            Image {
+                                source: Assets.thumbs[VmStore.vm.preview.node.thumb-index]
+                                width: parent.width
+                                height: parent.height
+                                image-fit: ImageFit.Contain
+                            }
+                        }
+                    } else {
+                        FileChip {
+                            node: VmStore.vm.preview.node
+                            size: "lg"
+                            x: (parent.width - width) / 2
+                            y: (parent.height - height) / 2
+                        }
+                    }
+                }
+
+                else if VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio" : Rectangle {
+                    width: Math.min(parent.width - 48px, 400px)
+                    background: Theme.surfaceSunken()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 16px
+                    clip: true
+                    VerticalLayout {
+                        width: parent.width
+                        padding: 24px
+                        spacing: 16px
+                        alignment: Qt.AlignHCenter
+
+                        Text {
+                            text: (VmStore.vm.preview.kind == "video" ? "Video clip" : "Audio track").concat(" · ").concat(VmStore.vm.preview.type-label)
+                            color: Theme.onPreviewMuted()
+                            font-size: 12px
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                        }
+
+                        FileChip {
+                            node: VmStore.vm.preview.node
+                            size: "lg"
+                        }
+
+                        Text {
+                            text: VmStore.vm.preview.node.name
+                            color: Theme.onPreview()
+                            font-size: 18px
+                            font-weight: 600
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                            overflow: Text.ElideRight
+                        }
+
+                        if VmStore.vm.preview.dimensions-label != "" : Text {
+                            text: VmStore.vm.preview.dimensions-label.concat(" · ").concat(VmStore.vm.preview.size-label)
+                            color: Theme.onPreviewMuted()
+                            font-size: 13px
+                            font-family: "monospace"
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                        }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 6px
+                            background: Theme.onPreviewMuted()
+                            border-radius: 3px
+                            Rectangle {
+                                width: parent.width * 0.5
+                                height: 6px
+                                background: Theme.accent()
+                                border-radius: 3px
+                            }
+                        }
+
+                        HorizontalLayout {
+                            width: parent.width
+                            spacing: 8px
+                            Text { text: VmStore.vm.preview.duration-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                            Text { text: VmStore.vm.preview.duration-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; horizontal-alignment: Text.AlignRight; }
+                        }
+
+                        RfButton {
+                            text: "Play preview"
+                            icon: "play"
+                            kind: "primary"
+                            clicked => { /* Visual only */ }
+                        }
+
+                        Text {
+                            text: "On Android, media opens via FileProvider in your default system player."
+                            color: Theme.onPreviewMuted()
+                            font-size: 12px
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                            wrap: Text.WrapWordWrap
+                        }
+                    }
+                }
+
+                else if VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code" : Rectangle {
+                    width: Math.min(parent.width - 48px, 800px)
+                    background: Theme.surfaceSunken()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 16px
+                    clip: true
+
+                    VerticalLayout {
+                        width: parent.width
+                        spacing: 0
+
+                        Rectangle {
+                            width: parent.width
+                            height: 40px
+                            background: Theme.surface()
+                            border-color: Theme.outline()
+                            border-width: 0 0 1px 0
+                            HorizontalLayout {
+                                width: parent.width
+                                padding: 0 16px
+                                spacing: 12px
+                                alignment: Qt.AlignVCenter
+                                Text {
+                                    text: "UTF-8 · ".concat(VmStore.vm.preview.lines.length.toString()).concat(" lines")
+                                        .concat(VmStore.vm.preview.text-truncated ? " (truncated)" : "")
+                                    color: Theme.onPreviewMuted()
+                                    font-size: 12px
+                                    font-family: "monospace"
+                                }
+                                HorizontalLayout {
+                                    spacing: 0
+                                    Rectangle {
+                                        height: 28px
+                                        padding: 0 10px
+                                        background: "transparent"
+                                        border-radius: 6px
+                                        TouchArea {
+                                            width: parent.width
+                                            height: parent.height
+                                            clicked => { /* VM handles view mode */ }
+                                        }
+                                        Text { text: "Text"; color: Theme.onPreview(); font-size: 12px; font-weight: 500; vertical-alignment: Text.AlignVCenter; }
+                                    }
+                                    Rectangle {
+                                        height: 28px
+                                        padding: 0 10px
+                                        background: "transparent"
+                                        border-radius: 6px
+                                        TouchArea {
+                                            width: parent.width
+                                            height: parent.height
+                                            clicked => { /* VM handles view mode */ }
+                                        }
+                                        Text { text: "Hex"; color: Theme.onPreviewMuted(); font-size: 12px; font-weight: 500; vertical-alignment: Text.AlignVCenter; }
+                                    }
+                                }
+                                Text { text: VmStore.vm.preview.size-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                            }
+                        }
+
+                        // Content area - use ScrollView for long content
+                        ScrollView {
+                            width: parent.width
+                            height: Math.min(400px, VmStore.vm.preview.lines.length * 21px + 16px)
+                            clip: true
+                            VerticalLayout {
+                                width: parent.width
+                                padding: 16px
+                                spacing: 0
+                                for line[i] in VmStore.vm.preview.lines : HorizontalLayout {
+                                    width: parent.width
+                                    spacing: 16px
+                                    Text {
+                                        text: line.number
+                                        color: "#7C7369"
+                                        font-size: 13px
+                                        font-family: "monospace"
+                                        width: 48px
+                                        horizontal-alignment: Text.AlignRight
+                                    }
+                                    Text {
+                                        text: line.text
+                                        color: "#F5F0E8"
+                                        font-size: 13px
+                                        font-family: "monospace"
+                                        width: parent.width - 64px
+                                        horizontal-alignment: Text.AlignLeft
+                                        overflow: Text.ElideRight
+                                    }
+                                }
+                            }
+                        }
+
+                        // Hex view (conditionally shown - VM would toggle)
+                        if VmStore.vm.preview.hex-rows.length > 0 : ScrollView {
+                            width: parent.width
+                            height: Math.min(400px, VmStore.vm.preview.hex-rows.length * 22px + 16px)
+                            clip: true
+                            VerticalLayout {
+                                width: parent.width
+                                padding: 16px
+                                spacing: 0
+                                for row in VmStore.vm.preview.hex-rows : HorizontalLayout {
+                                    width: parent.width
+                                    spacing: 20px
+                                    Text { text: row.offset; color: "#A99F93"; font-size: 13px; font-family: "monospace"; width: 80px; }
+                                    Text { text: row.bytes; color: "#F5F0E8"; font-size: 13px; font-family: "monospace"; }
+                                    Text { text: row.ascii; color: "#FF9A68"; font-size: 13px; font-family: "monospace"; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                else if VmStore.vm.preview.kind == "archive" : Rectangle {
+                    width: Math.min(parent.width - 48px, 500px)
+                    background: Theme.surfaceSunken()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 16px
+                    clip: true
+
+                    VerticalLayout {
+                        width: parent.width
+                        padding: 24px
+                        spacing: 16px
+                        alignment: Qt.AlignHCenter
+
+                        HorizontalLayout {
+                            width: parent.width
+                            spacing: 16px
+                            alignment: Qt.AlignVCenter
+                            Rectangle {
+                                width: 48px
+                                height: 48px
+                                background: Theme.accentSubtle()
+                                border-radius: 12px
+                                AppIcon { name: "archive"; size: 24px; color: Theme.accentText(); x: 12px; y: 12px; }
+                            }
+                            VerticalLayout {
+                                spacing: 4px
+                                Text {
+                                    text: VmStore.vm.preview.node.name
+                                    color: Theme.onPreview()
+                                    font-size: 17px
+                                    font-weight: 600
+                                    width: parent.width - 64px
+                                    horizontal-alignment: Text.AlignLeft
+                                    overflow: Text.ElideRight
+                                }
+                                Text {
+                                    text: VmStore.vm.preview.type-label.concat(" · ").concat(VmStore.vm.preview.archive-count-label).concat(" · ").concat(VmStore.vm.preview.size-label)
+                                    color: Theme.onPreviewMuted()
+                                    font-size: 13px
+                                    font-family: "monospace"
+                                    width: parent.width - 64px
+                                    horizontal-alignment: Text.AlignLeft
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: parent.width
+                            height: Math.min(260px, VmStore.vm.preview.archive-rows.length * 36px + 8px)
+                            background: Theme.surface()
+                            border-color: Theme.outline()
+                            border-width: 1px
+                            border-radius: 8px
+                            clip: true
+
+                            ScrollView {
+                                width: parent.width
+                                height: parent.height
+                                clip: true
+                                VerticalLayout {
+                                    width: parent.width
+                                    spacing: 0
+                                    for entry in VmStore.vm.preview.archive-rows : Rectangle {
+                                        width: parent.width
+                                        height: 36px
+                                        border-color: Theme.outline()
+                                        border-width: 0.5px
+                                        border-width-bottom: 0
+                                        color: "transparent"
+                                        HorizontalLayout {
+                                            width: parent.width
+                                            padding: 0 12px
+                                            spacing: 12px
+                                            alignment: Qt.AlignVCenter
+                                            Rectangle { width: entry.depth * 16px }
+                                            AppIcon {
+                                                name: entry.is-dir ? "folder" : "file"
+                                                size: 16px
+                                                color: Theme.onPreviewMuted()
+                                            }
+                                            Text {
+                                                text: entry.name
+                                                color: Theme.onPreview()
+                                                font-size: 13px
+                                                font-family: "monospace"
+                                                width: parent.width - entry.depth * 16px - 120px
+                                                horizontal-alignment: Text.AlignLeft
+                                                overflow: Text.ElideRight
+                                            }
+                                            Text {
+                                                text: entry.size-label
+                                                color: Theme.onPreviewMuted()
+                                                font-size: 12px
+                                                font-family: "monospace"
+                                                width: 80px
+                                                horizontal-alignment: Text.AlignRight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            width: parent.width
+                            spacing: 12px
+                            alignment: Qt.AlignHCenter
+                            if VmStore.vm.preview.can-extract : RfButton {
+                                text: "Extract here"
+                                icon: "folder-open"
+                                kind: "outline"
+                                clicked => { AppActions.action("preview-extract", "", "", false); }
+                            }
+                            if VmStore.vm.preview.is-archive : RfButton {
+                                text: "Browse as folder"
+                                icon: "folder-open"
+                                kind: "primary"
+                                clicked => { AppActions.action("preview-open-archive", "", "", false); }
+                            }
+                        }
+                    }
+                }
+
+                else if VmStore.vm.preview.kind == "binary" : Rectangle {
+                    width: Math.min(parent.width - 48px, 600px)
+                    background: Theme.surfaceSunken()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 16px
+                    clip: true
+
+                    ScrollView {
+                        width: parent.width
+                        height: Math.min(400px, VmStore.vm.preview.hex-rows.length * 22px + 16px)
+                        clip: true
+                        VerticalLayout {
+                            width: parent.width
+                            padding: 16px
+                            spacing: 0
+                            for row in VmStore.vm.preview.hex-rows : HorizontalLayout {
+                                width: parent.width
+                                spacing: 20px
+                                Text { text: row.offset; color: "#A99F93"; font-size: 13px; font-family: "monospace"; width: 80px; }
+                                Text { text: row.bytes; color: "#F5F0E8"; font-size: 13px; font-family: "monospace"; }
+                                Text { text: row.ascii; color: "#FF9A68"; font-size: 13px; font-family: "monospace"; }
+                            }
+                        }
+                    }
+                }
+
+                else if VmStore.vm.preview.kind == "folder" : Rectangle {
+                    width: Math.min(parent.width - 48px, 400px)
+                    background: Theme.surfaceSunken()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 16px
+                    clip: true
+
+                    VerticalLayout {
+                        width: parent.width
+                        padding: 32px
+                        spacing: 16px
+                        alignment: Qt.AlignHCenter
+                        AppIcon { name: "folder-open"; size: 64px; color: Theme.accentText(); }
+                        Text {
+                            text: VmStore.vm.preview.node.name
+                            color: Theme.onPreview()
+                            font-size: 18px
+                            font-weight: 600
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                            overflow: Text.ElideRight
+                        }
+                        if VmStore.vm.preview.node.child-count-label != "" : Text {
+                            text: VmStore.vm.preview.node.child-count-label
+                            color: Theme.onPreviewMuted()
+                            font-size: 13px
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                        }
+                    }
+                }
+
+                else : Rectangle {
+                    width: Math.min(parent.width - 48px, 400px)
+                    background: Theme.surfaceSunken()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 16px
+                    clip: true
+
+                    VerticalLayout {
+                        width: parent.width
+                        padding: 24px
+                        spacing: 12px
+                        alignment: Qt.AlignHCenter
+                        AppIcon { name: "info"; size: 48px; color: Theme.onPreviewMuted(); }
+                        Text {
+                            text: VmStore.vm.preview.title
+                            color: Theme.onPreview()
+                            font-size: 17px
+                            font-weight: 600
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                        }
+                        Text {
+                            text: VmStore.vm.preview.subtitle
+                            color: Theme.onPreviewMuted()
+                            font-size: 13px
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                            wrap: Text.WrapWordWrap
+                        }
+                        if VmStore.vm.preview.error-label != "" : Text {
+                            text: VmStore.vm.preview.error-label
+                            color: Theme.dangerText()
+                            font-size: 12px
+                            width: parent.width
+                            horizontal-alignment: Text.AlignHCenter
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOTTOM TOOLBAR (72px)
+        Rectangle {
+            width: parent.width
+            height: 72px
+            background: Theme.surfaceSunken()
+            border-color: Theme.outline()
+            border-width: 1px 0 0 0
+            HorizontalLayout {
+                width: parent.width
+                height: parent.height
+                padding: 0 16px
+                spacing: 8px
+                alignment: Qt.AlignVCenter
+
+                HorizontalLayout {
+                    spacing: 4px
+
+                    if VmStore.vm.preview.kind == "image" : HorizontalLayout {
+                        spacing: 0
+                        IconButton { icon: "zoom-out"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-zoom", "out", "", false); } }
+                        IconButton { icon: ""; size: 36px; icon-size: 18px; label: VmStore.vm.preview.zoom-label; clicked => { AppActions.action("preview-zoom", "reset", "", false); } }
+                        IconButton { icon: "zoom-in"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-zoom", "in", "", false); } }
+                        IconButton { icon: "rotate-ccw"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-rotate", "ccw", "", false); } }
+                        IconButton { icon: "rotate-cw"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-rotate", "cw", "", false); } }
+                    }
+
+                    if VmStore.vm.preview.kind != "image" : HorizontalLayout {
+                        spacing: 0
+                        IconButton { icon: "chevron-left"; size: 36px; icon-size: 18px; enabled: true; clicked => { AppActions.action("preview-prev", "", "", false); } }
+                        IconButton { icon: "chevron-right"; size: 36px; icon-size: 18px; enabled: true; clicked => { AppActions.action("preview-next", "", "", false); } }
+                    }
+                }
+
+                Rectangle { width: 1px; color: Theme.outline() }
+
+                HorizontalLayout {
+                    spacing: 16px
+                    Text { text: VmStore.vm.preview.zoom-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                    Text { text: VmStore.vm.preview.page-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                    if VmStore.vm.preview.digest-label != "" : Text { text: VmStore.vm.preview.digest-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                }
+
+                Rectangle { width: 1px; color: Theme.outline() }
+
+                if VmStore.vm.preview.error-label != "" : Text {
+                    text: VmStore.vm.preview.error-label
+                    color: Theme.dangerText()
+                    font-size: 12px
+                    width: 200px
+                    horizontal-alignment: Text.AlignRight
+                }
+            }
+        }
+    }
+}

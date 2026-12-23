@@ -1,0 +1,736 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { SectionLabel, FileChip, RfButton, EmptyState } from "widgets.slint";
+
+export component HomeView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: Theme.bg();
+    width: root.width;
+    height: root.height;
+
+    // Main scrollable content
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: Theme.bg();
+
+            // Centered content column with max-width
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 768px : root.width;
+                property <length> content-padding: root.is-desktop ? 24px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: Theme.bg();
+
+                VerticalLayout {
+                    id: content-column
+                    spacing: 24px
+                    padding: {
+                        left: root.content-padding
+                        right: root.content-padding
+                        top: 20px
+                        bottom: root.bottom-padding
+                    }
+                    alignment: stretch
+
+                    // Title "Files"
+                    Text {
+                        text: VmStore.vm.home.title; // "Files"
+                        font-size: 24px;
+                        font-weight: 600;
+                        color: Theme.ink();
+                        horizontal-alignment: left;
+                    }
+
+                    // Search button
+                    TouchArea {
+                        width: root.width;
+                        height: 44px;
+                        cursor: pointer;
+                        clicked => {
+                            AppActions.action("navigate", "search", "", false);
+                        }
+                        Rectangle {
+                            width: root.width;
+                            height: root.height;
+                            background: Theme.surface();
+                            border-width: 1px;
+                            border-color: Theme.outline();
+                            clip: true;
+                            radius: 10px;
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                padding: { left: 14px, right: 14px }
+                                alignment: center_y;
+
+                                AppIcon {
+                                    name: "search";
+                                    size: 18px;
+                                    color: Theme.inkMuted();
+                                }
+                                Text {
+                                    text: VmStore.vm.home.search-placeholder; // "Search files and folders"
+                                    font-size: 14px;
+                                    color: Theme.inkMuted();
+                                    horizontal-alignment: left;
+                                }
+                            }
+                        }
+                        // Hover/pressed states
+                        property <bool> hovered: has-hover;
+                        property <bool> pressed: pressed;
+                        background: hovered ? Theme.hover() : (pressed ? Theme.pressed() : transparent);
+                    }
+
+                    // Internal storage card
+                    TouchArea {
+                        width: root.width;
+                        height: storage-card.height;
+                        cursor: pointer;
+                        clicked => {
+                            AppActions.action("navigate", "browser", "root:internal", false);
+                        }
+                        property <bool> hovered: has-hover;
+                        property <bool> pressed: pressed;
+
+                        Rectangle {
+                            id: storage-card;
+                            width: root.width;
+                            background: Theme.surface();
+                            border-width: 1px;
+                            border-color: Theme.outline();
+                            clip: true;
+                            radius: 16px;
+                            padding: 16px;
+
+                            VerticalLayout {
+                                spacing: 12px;
+                                alignment: stretch;
+
+                                // Header row
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    alignment: center_y;
+
+                                    Text {
+                                        text: VmStore.vm.home.storage-title; // "Internal storage"
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Theme.ink();
+                                    }
+                                    Text {
+                                        text: VmStore.vm.home.storage-free-label; // e.g. "41.2 GB free"
+                                        font-size: 13px;
+                                        color: Theme.inkMuted();
+                                        horizontal-alignment: right;
+                                    }
+                                }
+
+                                // Segmented usage bar (10px height, 4 segments with 2px gaps)
+                                Rectangle {
+                                    width: root.width;
+                                    height: 10px;
+                                    background: Theme.surfaceSunken();
+                                    radius: 5px;
+                                    clip: true;
+
+                                    HorizontalLayout {
+                                        spacing: 2px;
+                                        alignment: stretch;
+                                        property <number> total-pct: max(0.001, VmStore.vm.home.seg-images + VmStore.vm.home.seg-videos + VmStore.vm.home.seg-docs + VmStore.vm.home.seg-other);
+
+                                        // Images segment - #12996A
+                                        Rectangle {
+                                            width: root.width * (VmStore.vm.home.seg-images / root.total-pct);
+                                            height: root.height;
+                                            background: #12996A;
+                                        }
+                                        // Videos segment - #D9603F
+                                        Rectangle {
+                                            width: root.width * (VmStore.vm.home.seg-videos / root.total-pct);
+                                            height: root.height;
+                                            background: #D9603F;
+                                        }
+                                        // Docs segment - #8A55D0
+                                        Rectangle {
+                                            width: root.width * (VmStore.vm.home.seg-docs / root.total-pct);
+                                            height: root.height;
+                                            background: #8A55D0;
+                                        }
+                                        // Other segment - #5B6472
+                                        Rectangle {
+                                            width: root.width * (VmStore.vm.home.seg-other / root.total-pct);
+                                            height: root.height;
+                                            background: #5B6472;
+                                        }
+                                    }
+                                }
+
+                                // Used storage text
+                                Text {
+                                    text: VmStore.vm.home.storage-used-label; // e.g. "86.8 GB used of 128 GB"
+                                    font-size: 12px;
+                                    color: Theme.inkMuted();
+                                }
+
+                                // Legend row
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    alignment: center_y;
+
+                                    for legend[i] in VmStore.vm.home.legend : HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: center_y;
+
+                                        Rectangle {
+                                            width: 8px;
+                                            height: 8px;
+                                            background: legend.color;
+                                            radius: 4px;
+                                        }
+                                        Text {
+                                            text: legend.label;
+                                            font-size: 12px;
+                                            color: Theme.inkMuted();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Hover/pressed overlay
+                        Rectangle {
+                            width: root.width;
+                            height: root.height;
+                            background: hovered ? Theme.hover() : (pressed ? Theme.pressed() : transparent);
+                            radius: 16px;
+                        }
+                    }
+
+                    // Pinned section
+                    Rectangle {
+                        width: root.width;
+                        height: pinned-section.height;
+
+                        VerticalLayout {
+                            id: pinned-section;
+                            spacing: 12px;
+                            alignment: stretch;
+
+                            // Section header with "Manage" link
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: center_y;
+
+                                SectionLabel {
+                                    text: "Pinned";
+                                }
+                                TouchArea {
+                                    cursor: pointer;
+                                    clicked => {
+                                        AppActions.action("navigate", "favorites", "", false);
+                                    }
+                                    Text {
+                                        text: "Manage";
+                                        font-size: 13px;
+                                        font-weight: 500;
+                                        color: Theme.accentText();
+                                    }
+                                }
+                            }
+
+                            // 4-column grid of categories
+                            GridLayout {
+                                columns: 4;
+                                row-spacing: 16px;
+                                column-spacing: 8px;
+                                alignment: stretch;
+
+                                for cat[i] in VmStore.vm.home.categories : TouchArea {
+                                    cursor: pointer;
+                                    property <string> route: cat.route;
+                                    property <string> location-id: cat.location-id;
+                                    clicked => {
+                                        AppActions.action("navigate", root.route, root.location-id, false);
+                                    }
+
+                                    VerticalLayout {
+                                        spacing: 6px;
+                                        alignment: center_x;
+
+                                        // Category tile (48px, radius 12px)
+                                        Rectangle {
+                                            width: 48px;
+                                            height: 48px;
+                                            background: cat.tile-bg;
+                                            border-width: 1px;
+                                            border-color: cat.tile-border;
+                                            radius: 12px;
+                                            clip: true;
+
+                                            HorizontalLayout {
+                                                alignment: center;
+                                                AppIcon {
+                                                    name: cat.icon;
+                                                    size: 22px;
+                                                    color: cat.tile-fg;
+                                                }
+                                            }
+
+                                            // Optional accent dot (top-right)
+                                            if cat.dot : Rectangle {
+                                                x: root.width - 10px;
+                                                y: -4px;
+                                                width: 10px;
+                                                height: 10px;
+                                                background: Theme.accent();
+                                                radius: 5px;
+                                                border-width: 2px;
+                                                border-color: Theme.bg();
+                                            }
+                                        }
+
+                                        // Category label (12px muted, centered, max 76px, 2 lines)
+                                        Text {
+                                            text: cat.label;
+                                            font-size: 12px;
+                                            color: Theme.inkMuted();
+                                            horizontal-alignment: center;
+                                            wrap: word-wrap;
+                                            overflow: elide;
+                                            max-lines: 2;
+                                            width: 76px;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Tools section
+                    Rectangle {
+                        width: root.width;
+                        height: tools-card.height;
+
+                        Rectangle {
+                            id: tools-card;
+                            width: root.width;
+                            background: Theme.surface();
+                            border-width: 1px;
+                            border-color: Theme.outline();
+                            clip: true;
+                            radius: 14px;
+
+                            VerticalLayout {
+                                spacing: 0;
+                                alignment: stretch;
+
+                                // Section header
+                                SectionLabel {
+                                    text: "Tools";
+                                    padding: { left: 16px, right: 16px, top: 12px, bottom: 8px };
+                                }
+
+                                // 4 tool rows from vm.home.tools
+                                for tool[i] in VmStore.vm.home.tools : TouchArea {
+                                    cursor: pointer;
+                                    property <string> route: tool.route;
+                                    clicked => {
+                                        AppActions.action("navigate", root.route, "", false);
+                                    }
+
+                                    Rectangle {
+                                        width: root.width;
+                                        min-height: 60px;
+                                        // Divider for all but last
+                                        border-width: i < VmStore.vm.home.tools.length - 1 ? 1px : 0;
+                                        border-color: Theme.divider();
+                                        border-side: bottom;
+
+                                        HorizontalLayout {
+                                            spacing: 12px;
+                                            padding: { left: 16px, right: 16px, top: 10px, bottom: 10px };
+                                            alignment: center_y;
+
+                                            // Tinted icon box (32px, accentSubtle/onAccentSubtle)
+                                            Rectangle {
+                                                width: 32px;
+                                                height: 32px;
+                                                background: Theme.accentSubtle();
+                                                radius: 8px;
+
+                                                AppIcon {
+                                                    name: tool.icon;
+                                                    size: 18px;
+                                                    color: Theme.onAccentSubtle();
+                                                    x: (root.width - 18px) / 2;
+                                                    y: (root.height - 18px) / 2;
+                                                }
+                                            }
+
+                                            VerticalLayout {
+                                                spacing: 2px;
+                                                alignment: stretch;
+
+                                                Text {
+                                                    text: tool.label;
+                                                    font-size: 14px;
+                                                    font-weight: 500;
+                                                    color: Theme.ink();
+                                                }
+                                                Text {
+                                                    text: tool.detail;
+                                                    font-size: 12px;
+                                                    color: Theme.inkMuted();
+                                                    overflow: elide;
+                                                    wrap: no-wrap;
+                                                }
+                                            }
+
+                                            // Chevron right
+                                            AppIcon {
+                                                name: "chevron-right";
+                                                size: 16px;
+                                                color: Theme.inkSubtle();
+                                                x: root.width - 16px;
+                                                y: (root.height - 16px) / 2;
+                                            }
+                                        }
+                                    }
+                                    // Hover/pressed overlay
+                                    Rectangle {
+                                        width: root.width;
+                                        height: root.height;
+                                        background: root.area.hovered ? Theme.hover() : (root.area.pressed ? Theme.pressed() : transparent);
+                                    }
+                                    property <TouchArea> area: root;
+                                }
+                            }
+                        }
+                    }
+
+                    // Recent section
+                    Rectangle {
+                        width: root.width;
+                        height: recent-section.height;
+
+                        VerticalLayout {
+                            id: recent-section;
+                            spacing: 12px;
+                            alignment: stretch;
+
+                            // Section header with "View all" link
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: center_y;
+
+                                SectionLabel {
+                                    text: "Recent";
+                                }
+                                TouchArea {
+                                    cursor: pointer;
+                                    clicked => {
+                                        AppActions.action("navigate", "recent", "", false);
+                                    }
+                                    Text {
+                                        text: "View all";
+                                        font-size: 13px;
+                                        font-weight: 500;
+                                        color: Theme.accentText();
+                                    }
+                                }
+                            }
+
+                            // Recent items card
+                            Rectangle {
+                                width: root.width;
+                                background: Theme.surface();
+                                border-width: 1px;
+                                border-color: Theme.outline();
+                                clip: true;
+                                radius: 14px;
+
+                                VerticalLayout {
+                                    spacing: 0;
+                                    alignment: stretch;
+
+                                    if VmStore.vm.home.recent-empty : EmptyState {
+                                        icon: "clock";
+                                        title: "No recent files";
+                                        detail: "Files you open will appear here";
+                                    } else {
+                                        for recent[i] in VmStore.vm.home.recent : TouchArea {
+                                            cursor: pointer;
+                                            property <string> node-id: recent.id;
+                                            clicked => {
+                                                AppActions.action("preview", root.node-id, "", false);
+                                            }
+
+                                            Rectangle {
+                                                width: root.width;
+                                                min-height: 60px;
+                                                border-width: i < VmStore.vm.home.recent.length - 1 ? 1px : 0;
+                                                border-color: Theme.divider();
+                                                border-side: bottom;
+
+                                                HorizontalLayout {
+                                                    spacing: 12px;
+                                                    padding: { left: 16px, right: 16px, top: 10px, bottom: 10px };
+                                                    alignment: center_y;
+
+                                                    FileChip {
+                                                        node: recent;
+                                                        size: "md";
+                                                    }
+
+                                                    VerticalLayout {
+                                                        spacing: 2px;
+                                                        alignment: stretch;
+
+                                                        Text {
+                                                            text: recent.name;
+                                                            font-size: 14px;
+                                                            font-weight: 500;
+                                                            color: Theme.ink();
+                                                            overflow: elide;
+                                                            wrap: no-wrap;
+                                                        }
+                                                        Text {
+                                                            text: recent.detail-label;
+                                                            font-size: 12px;
+                                                            color: Theme.inkMuted();
+                                                            overflow: elide;
+                                                            wrap: no-wrap;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            // Hover/pressed overlay
+                                            Rectangle {
+                                                width: root.width;
+                                                height: root.height;
+                                                background: root.area.hovered ? Theme.hover() : (root.area.pressed ? Theme.pressed() : transparent);
+                                            }
+                                            property <TouchArea> area: root;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Storage breakdown chart (desktop only)
+                    if root.is-desktop : Rectangle {
+                        width: root.width;
+                        height: breakdown-card.height;
+
+                        Rectangle {
+                            id: breakdown-card;
+                            width: root.width;
+                            background: Theme.surface();
+                            border-width: 1px;
+                            border-color: Theme.outline();
+                            clip: true;
+                            radius: 14px;
+                            padding: 16px;
+
+                            VerticalLayout {
+                                spacing: 16px;
+                                alignment: stretch;
+
+                                // Header with title and totals
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    alignment: center_y;
+
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        alignment: stretch;
+
+                                        Text {
+                                            text: VmStore.vm.home.breakdown-title; // "Storage by file type"
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: Theme.ink();
+                                        }
+                                        Text {
+                                            text: VmStore.vm.home.breakdown-total-label; // e.g. "12.4 GB total · 342 files"
+                                            font-size: 12px;
+                                            color: Theme.inkMuted();
+                                        }
+                                    }
+
+                                    Text {
+                                        text: VmStore.vm.home.breakdown-count-label; // e.g. "Local 10.2 GB · Trash 2.1 GB"
+                                        font-size: 12px;
+                                        font-family: "JetBrains Mono, monospace";
+                                        color: Theme.inkSubtle();
+                                        horizontal-alignment: right;
+                                    }
+                                }
+
+                                // Bar chart area with horizontal scroll if needed
+                                ScrollView {
+                                    width: root.width;
+                                    height: chart-content.height;
+                                    clip: true;
+                                    horizontal-scrollbar-policy: auto;
+
+                                    Rectangle {
+                                        id: chart-content;
+                                        width: math.max(root.width, VmStore.vm.home.buckets.length * 72px);
+                                        height: 180px;
+
+                                        // Draw buckets as vertical bars with rounded tops
+                                        property <number> max-bytes: 0;
+                                        property <number> chart-bottom: root.height - 40;
+                                        property <number> chart-top: 24;
+                                        property <number> chart-height: root.chart-bottom - root.chart-top;
+                                        property <number> bar-width: 48px;
+                                        property <number> bar-gap: 24px;
+                                        property <number> start-x: 16px;
+
+                                        // Find max bytes for scaling
+                                        // This is computed in Rust VM, but we'll compute here for layout
+                                        // The VM should provide pre-computed percent, but we need pixel heights
+
+                                        // Baseline
+                                        Rectangle {
+                                            x: root.start-x - 8px;
+                                            y: root.chart-bottom;
+                                            width: VmStore.vm.home.buckets.length * (root.bar-width + root.bar-gap) + 16px;
+                                            height: 1px;
+                                            background: Theme.outline();
+                                        }
+
+                                        for bucket[i] in VmStore.vm.home.buckets : Rectangle {
+                                            property <number> bucket-height: root.chart-height * bucket.percent / 100.0;
+                                            property <number> bar-x: root.start-x + i * (root.bar-width + root.bar-gap);
+                                            property <number> bar-y: root.chart-bottom - root.bucket-height;
+
+                                            x: root.bar-x;
+                                            y: root.bar-y;
+                                            width: root.bar-width;
+                                            height: root.bucket-height;
+                                            background: bucket.color;
+                                            radius: [4px, 4px, 0, 0];
+                                            clip: true;
+
+                                            // Value label above bar
+                                            Text {
+                                                x: -8px;
+                                                y: -20px;
+                                                width: root.bar-width + 16px;
+                                                height: 18px;
+                                                text: bucket.value-label;
+                                                font-size: 11px;
+                                                font-weight: 500;
+                                                color: Theme.ink();
+                                                horizontal-alignment: center;
+                                                font-family: "JetBrains Mono, monospace";
+                                            }
+
+                                            // Label below baseline
+                                            Text {
+                                                x: -16px;
+                                                y: 8px;
+                                                width: root.bar-width + 32px;
+                                                height: 32px;
+                                                text: bucket.label;
+                                                font-size: 11px;
+                                                color: Theme.inkMuted();
+                                                horizontal-alignment: center;
+                                                wrap: word-wrap;
+                                                max-lines: 2;
+                                            }
+                                        }
+
+                                        // Horizontal tabular rows (below chart) - matching StorageBreakdownChart.tsx
+                                        VerticalLayout {
+                                            y: root.chart-bottom + 16px;
+                                            spacing: 0;
+                                            alignment: stretch;
+
+                                            for bucket[i] in VmStore.vm.home.buckets : Rectangle {
+                                                width: root.width;
+                                                height: 36px;
+                                                border-width: i > 0 ? 1px : 0;
+                                                border-color: Theme.divider();
+                                                border-side: top;
+
+                                                HorizontalLayout {
+                                                    spacing: 12px;
+                                                    padding: { left: 16px, right: 16px };
+                                                    alignment: center_y;
+
+                                                    HorizontalLayout {
+                                                        spacing: 10px;
+                                                        alignment: center_y;
+
+                                                        // Color dot
+                                                        Rectangle {
+                                                            width: 10px;
+                                                            height: 10px;
+                                                            background: bucket.color;
+                                                            radius: 2px;
+                                                        }
+                                                        Text {
+                                                            text: bucket.label;
+                                                            font-size: 13px;
+                                                            font-weight: 500;
+                                                            color: Theme.ink();
+                                                            overflow: elide;
+                                                            wrap: no-wrap;
+                                                        }
+                                                        Text {
+                                                            text: bucket.count-label;
+                                                            font-size: 12px;
+                                                            color: Theme.inkSubtle();
+                                                            font-family: "JetBrains Mono, monospace";
+                                                        }
+                                                    }
+
+                                                    HorizontalLayout {
+                                                        spacing: 16px;
+                                                        alignment: center_y;
+
+                                                        Text {
+                                                            text: bucket.percent.to-string() + "%";
+                                                            font-size: 12px;
+                                                            font-family: "JetBrains Mono, monospace";
+                                                            color: Theme.inkSubtle();
+                                                            width: 44px;
+                                                            horizontal-alignment: right;
+                                                        }
+                                                        Text {
+                                                            text: bucket.bytes-label;
+                                                            font-size: 12px;
+                                                            font-family: "JetBrains Mono, monospace";
+                                                            font-weight: 500;
+                                                            color: Theme.ink();
+                                                            width: 80px;
+                                                            horizontal-alignment: right;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

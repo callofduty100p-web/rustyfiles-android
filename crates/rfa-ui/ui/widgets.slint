@@ -1,0 +1,443 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { OptionVm, NodeVm, Assets } from "types.slint";
+
+export component RfButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon: "";
+    in property <string> kind: "primary"; // "primary"|"tonal"|"outline"|"ghost"|"danger"|"danger-tonal"|"accent"
+    in property <bool> compact: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: root.compact ? 32px : 40px;
+    min-width: root.compact ? 64px : 88px;
+    border-radius: 10px;
+    clip: true;
+    cursor: root.enabled ? TouchArea.Cursor.PointingHand : TouchArea.Cursor.Arrow;
+
+    // Colors per kind
+    property <color> bg-color: root.enabled ? (
+        root.kind == "primary" ? Theme.accent() :
+        root.kind == "tonal" ? Theme.secondaryContainer() :
+        root.kind == "outline" ? Theme.transparent() :
+        root.kind == "ghost" ? Theme.transparent() :
+        root.kind == "accent" ? Theme.accentSubtle() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.dangerSubtle() :
+        Theme.accent()
+    ) : Theme.disabledContainer();
+
+    property <color> text-color: root.enabled ? (
+        root.kind == "primary" ? Theme.onAccent() :
+        root.kind == "tonal" ? Theme.onSecondaryContainer() :
+        root.kind == "outline" ? Theme.accent() :
+        root.kind == "ghost" ? Theme.accent() :
+        root.kind == "accent" ? Theme.onAccentSubtle() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.onDangerSubtle() :
+        Theme.onAccent()
+    ) : Theme.disabledContent();
+
+    property <color> border-color: root.enabled ? (
+        root.kind == "outline" ? Theme.outline() :
+        root.kind == "ghost" ? Theme.transparent() :
+        root.kind == "tonal" ? Theme.transparent() :
+        root.kind == "primary" ? Theme.transparent() :
+        root.kind == "accent" ? Theme.transparent() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.transparent() :
+        Theme.transparent()
+    ) : Theme.outlineDisabled();
+
+    property <color> hover-color: root.enabled ? (
+        root.kind == "primary" ? Theme.accentPressed() :
+        root.kind == "tonal" ? Theme.secondaryContainer() :
+        root.kind == "outline" ? Theme.hover() :
+        root.kind == "ghost" ? Theme.hover() :
+        root.kind == "accent" ? Theme.accentSubtle() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.dangerSubtle() :
+        Theme.accentPressed()
+    ) : Theme.disabledContainer();
+
+    property <color> pressed-color: root.enabled ? (
+        root.kind == "primary" ? Theme.accentPressed() :
+        root.kind == "tonal" ? Theme.pressed() :
+        root.kind == "outline" ? Theme.pressed() :
+        root.kind == "ghost" ? Theme.pressed() :
+        root.kind == "accent" ? Theme.pressed() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.pressed() :
+        Theme.accentPressed()
+    ) : Theme.disabledContainer();
+
+    background: ta.pressed ? root.pressed-color : (ta.has-hover ? root.hover-color : root.bg-color);
+    border-width: (root.kind == "outline" || root.kind == "ghost") ? 1px : 0px;
+    border-color: root.border-color;
+
+    Text {
+        text: root.text;
+        color: root.text-color;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        horizontal-alignment: Text.AlignHCenter;
+        vertical-alignment: Text.AlignVCenter;
+    }
+
+    // Optional leading icon
+    AppIcon {
+        name: root.icon;
+        size: 18px;
+        color: root.text-color;
+        visible: root.icon != "";
+        horizontal-alignment: Text.AlignHCenter;
+        vertical-alignment: Text.AlignVCenter;
+    }
+
+    TouchArea {
+        id: ta;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? TouchArea.Cursor.PointingHand : TouchArea.Cursor.Arrow;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <length> size: 36px;
+    in property <length> icon-size: 18px;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <string> label: ""; // tooltip / aria-label
+    callback clicked();
+
+    width: root.size;
+    height: root.size;
+    min-width: root.size;
+    min-height: root.size;
+    border-radius: root.size / 2;
+    clip: true;
+    cursor: root.enabled ? TouchArea.Cursor.PointingHand : TouchArea.Cursor.Arrow;
+
+    property <color> bg-color: root.enabled ? (
+        root.active ? (root.danger ? Theme.dangerSubtle() : Theme.accentSubtle()) :
+        root.danger ? Theme.dangerSubtle() :
+        Theme.transparent()
+    ) : Theme.disabledContainer();
+
+    property <color> icon-color: root.enabled ? (
+        root.active ? (root.danger ? Theme.onDangerSubtle() : Theme.onAccentSubtle()) :
+        root.danger ? Theme.onDangerSubtle() :
+        Theme.ink()
+    ) : Theme.disabledContent();
+
+    property <color> hover-color: root.enabled ? (
+        root.active ? (root.danger ? Theme.dangerSubtle() : Theme.accentSubtle()) :
+        Theme.hover()
+    ) : Theme.disabledContainer();
+
+    property <color> pressed-color: root.enabled ? (
+        root.active ? (root.danger ? Theme.pressed() : Theme.pressed()) :
+        Theme.pressed()
+    ) : Theme.disabledContainer();
+
+    background: ta.pressed ? root.pressed-color : (ta.has-hover ? root.hover-color : root.bg-color);
+
+    AppIcon {
+        name: root.icon;
+        size: root.icon-size;
+        color: root.icon-color;
+        horizontal-alignment: Text.AlignHCenter;
+        vertical-alignment: Text.AlignVCenter;
+    }
+
+    TouchArea {
+        id: ta;
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? TouchArea.Cursor.PointingHand : TouchArea.Cursor.Arrow;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component RfTextField inherits Rectangle {
+    in property <string> text;
+    in property <string> placeholder: "";
+    in property <string> icon: "";
+    in property <bool> compact: false;
+    in property <bool> clearable: false;
+    callback edited(string);
+    callback accepted();
+    callback cleared();
+
+    height: root.compact ? 32px : 40px;
+    border-radius: 10px;
+    clip: true;
+    background: Theme.surface();
+    border-width: 1px;
+    border-color: Theme.outline();
+
+    property <color> focused-border-color: Theme.accent();
+    property <color> disabled-bg: Theme.disabledContainer();
+    property <color> disabled-border: Theme.outlineDisabled();
+
+    background: root.enabled ? (tf.has-focus ? Theme.surface() : Theme.surface()) : root.disabled-bg;
+    border-color: tf.has-focus ? root.focused-border-color : (root.enabled ? Theme.outline() : root.disabled-border);
+
+    // Leading icon
+    AppIcon {
+        name: root.icon;
+        size: 20px;
+        color: Theme.inkMuted();
+        x: 12px;
+        y: (root.height - 20px) / 2;
+        visible: root.icon != "";
+    }
+
+    TextInput {
+        id: tf;
+        x: root.icon != "" ? 44px : 12px;
+        width: root.clearable && root.text != "" ? root.width - (root.icon != "" ? 68px : 36px) : root.width - (root.icon != "" ? 44px : 24px);
+        height: root.height;
+        text: root.text;
+        color: Theme.ink();
+        font-size: root.compact ? 13px : 14px;
+        selection-color: Theme.selectionFill();
+        background: Theme.transparent();
+        cursor-color: Theme.accent();
+        placeholder-text: "";
+        enabled: root.enabled;
+        focus-policy: TextInput.FocusPolicy.Strong;
+
+        edited(text) => { root.edited(self.text); }
+        accepted => { root.accepted(); }
+    }
+
+    // Placeholder overlay
+    Text {
+        text: root.placeholder;
+        color: Theme.inkMuted();
+        font-size: root.compact ? 13px : 14px;
+        x: root.icon != "" ? 44px : 12px;
+        y: (root.height - 20px) / 2;
+        visible: root.text == "" && !tf.has-focus;
+        horizontal-alignment: Text.AlignHLeft;
+        vertical-alignment: Text.AlignVCenter;
+    }
+
+    // Trailing clear button
+    IconButton {
+        icon: "x";
+        size: 24px;
+        icon-size: 16px;
+        x: root.width - 32px;
+        y: (root.height - 24px) / 2;
+        visible: root.clearable && root.text != "" && root.enabled;
+        clicked => { root.cleared(); }
+    }
+
+    property <bool> enabled: true;
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in property <bool> checked;
+    callback changed(bool);
+
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    clip: true;
+    cursor: TouchArea.Cursor.PointingHand;
+
+    property <color> track-color: root.checked ? Theme.accent() : Theme.outline();
+    property <color> thumb-color: Theme.surfaceRaised();
+
+    background: root.track-color;
+
+    Rectangle {
+        id: thumb;
+        width: 20px;
+        height: 20px;
+        x: root.checked ? 22px : 2px;
+        y: 2px;
+        border-radius: 10px;
+        background: root.thumb-color;
+        // Simple animation via property binding
+        animate x { duration: 150; easing: Easing.OutCubic; }
+    }
+
+    TouchArea {
+        width: root.width;
+        height: root.height;
+        clicked => { root.changed(!root.checked); }
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[OptionVm]> options;
+    in property <string> selected: "";
+    in property <bool> compact: false;
+    callback picked(string);
+
+    height: root.compact ? 32px : 40px;
+    border-radius: 10px;
+    clip: true;
+    background: Theme.surfaceSunken();
+
+    HorizontalLayout {
+        spacing: 0px;
+        for opt[i] in root.options : ButtonItem {
+            option: opt;
+            is-selected: opt.id == root.selected;
+            compact: root.compact;
+            index: i;
+            count: root.options.length;
+            picked => { root.picked(opt.id); }
+        }
+    }
+}
+
+component ButtonItem inherits Rectangle {
+    in property <OptionVm> option;
+    in property <bool> is-selected;
+    in property <bool> compact;
+    in property <int> index;
+    in property <int> count;
+    callback picked();
+
+    height: root.parent.height;
+    min-width: root.compact ? 56px : 72px;
+    width: root.is-selected ? parent.width / root.count : parent.width / root.count;
+    border-radius: root.index == 0 ? 10px : (root.index == root.count - 1 ? 10px : 0px);
+    clip: root.index == 0 || root.index == root.count - 1;
+
+    property <color> bg-color: root.is-selected ? Theme.accentSubtle() : Theme.transparent();
+    property <color> text-color: root.is-selected ? Theme.onAccentSubtle() : Theme.inkMuted();
+
+    background: root.bg-color;
+
+    Text {
+        text: root.option.label;
+        color: root.text-color;
+        font-size: root.compact ? 12px : 13px;
+        font-weight: root.is-selected ? 600 : 500;
+        horizontal-alignment: Text.AlignHCenter;
+        vertical-alignment: Text.AlignVCenter;
+    }
+
+    TouchArea {
+        width: root.width;
+        height: root.height;
+        clicked => { root.picked(); }
+    }
+}
+
+export component FileChip inherits Rectangle {
+    in property <NodeVm> node;
+    in property <string> size: "md"; // "sm"|"md"|"lg"
+
+    property <length> chip-size: root.size == "sm" ? 28px : (root.size == "lg" ? 48px : 36px);
+    property <length> chip-radius: root.size == "sm" ? 6px : (root.size == "lg" ? 10px : 8px);
+    property <length> font-size: root.size == "sm" ? 9px : (root.size == "lg" ? 13px : 10px);
+
+    width: root.chip-size;
+    height: root.chip-size;
+    min-width: root.chip-size;
+    min-height: root.chip-size;
+    border-radius: root.chip-radius;
+    clip: true;
+
+    // Thumbnail image if available
+    Image {
+        source: Assets.thumbs[root.node.thumb-index];
+        width: root.width;
+        height: root.height;
+        image-fit: Image.ImageFit.Cover;
+        visible: Assets.has-thumb(root.node.thumb-index);
+    }
+
+    // Fallback chip with label and colors
+    Rectangle {
+        width: root.width;
+        height: root.height;
+        background: root.node.chip-bg;
+        visible: !Assets.has-thumb(root.node.thumb-index);
+
+        Text {
+            text: root.node.chip-label;
+            color: root.node.chip-fg;
+            font-size: root.font-size;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            horizontal-alignment: Text.AlignHCenter;
+            vertical-alignment: Text.AlignVCenter;
+        }
+    }
+}
+
+export component SectionLabel inherits Text {
+    in property <string> text;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: Text.Transform.Uppercase;
+    color: Theme.inkMuted();
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> bg;
+    in property <color> fg;
+
+    height: 20px;
+    min-width: 20px;
+    padding-horizontal: 6px;
+    border-radius: 10px;
+    clip: true;
+    background: root.bg;
+
+    Text {
+        text: root.text;
+        color: root.fg;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: Text.AlignHCenter;
+        vertical-alignment: Text.AlignVCenter;
+    }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> detail;
+
+    width: 100%;
+    height: 100%;
+    background: Theme.transparent();
+
+    VerticalLayout {
+        alignment: VerticalLayout.Alignment.Center;
+        spacing: 12px;
+
+        AppIcon {
+            name: root.icon;
+            size: 40px;
+            color: Theme.inkSubtle();
+            horizontal-alignment: Text.AlignHCenter;
+        }
+
+        Text {
+            text: root.title;
+            color: Theme.ink();
+            font-size: 15px;
+            font-weight: 500;
+            horizontal-alignment: Text.AlignHCenter;
+        }
+
+        Text {
+            text: root.detail;
+            color: Theme.inkMuted();
+            font-size: 13px;
+            max-width: 300px;
+            wrap: Text.Wrap.WordWrap;
+            horizontal-alignment: Text.AlignHCenter;
+        }
+    }
+}

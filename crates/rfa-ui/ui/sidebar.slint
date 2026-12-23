@@ -1,0 +1,577 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions } from "types.slint";
+
+export component SidebarView inherits Rectangle {
+    width: 220px;
+    height: 100%;
+    background: Theme.surface();
+    border-right: 1px solid Theme.divider();
+    clip: true;
+
+    // Brand row
+    Rectangle {
+        width: 100%;
+        height: 56px;
+        padding: 16px;
+        background: Theme.surface();
+        Text {
+            y: 8px;
+            text: "RustyFiles";
+            font-size: 18px;
+            font-weight: 600;
+            color: Theme.ink();
+        }
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            x: width - 44px;
+            y: 14px;
+            background: Theme.accent();
+            border-radius: 6px;
+        }
+    }
+
+    // Scrollable content
+    ScrollView {
+        width: 100%;
+        y: 56px;
+        height: 100% - 56px - 120px; // leave space for bottom section
+        background: Theme.surface();
+
+        VerticalLayout {
+            width: 100%;
+            padding: 10px;
+            spacing: 20px;
+
+            // Locations section
+            VerticalLayout {
+                width: 100%;
+                spacing: 2px;
+
+                for side-item[i] in VmStore.vm.sidebar-locations : SidebarItem {
+                    item-data: side-item,
+                    is-active: side-item.active,
+                    on-clicked => {
+                        AppActions.action("navigate", side-item.route, side-item.id, false);
+                    }
+                }
+            }
+
+            // Pinned section
+            VerticalLayout {
+                width: 100%;
+                spacing: 8px;
+
+                // Section label
+                Rectangle {
+                    width: 100%;
+                    height: 24px;
+                    padding: 0 10px;
+                    Text {
+                        y: 4px;
+                        text: "Pinned";
+                        font-size: 11px;
+                        font-weight: 600;
+                        letter-spacing: 0.5px;
+                        text-transform: uppercase;
+                        color: Theme.inkMuted();
+                    }
+                }
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 2px;
+
+                    for pinned[i] in VmStore.vm.sidebar-pinned : SidebarItem {
+                        item-data: pinned,
+                        is-active: pinned.active,
+                        icon-override: "folder",
+                        on-clicked => {
+                            AppActions.action("navigate", "browser", pinned.id, false);
+                        }
+                    }
+
+                    // Empty state for pinned
+                    if VmStore.vm.sidebar-pinned.length == 0 : Rectangle {
+                        width: 100%;
+                        height: 32px;
+                        padding: 0 10px;
+                        TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => {
+                                AppActions.action("navigate", "favorites", "", false);
+                            }
+                        }
+                        Text {
+                            vertical-align: center;
+                            text: "Manage pinned folders";
+                            font-size: 12px;
+                            color: Theme.inkMuted();
+                        }
+                    }
+                }
+            }
+
+            // Library section
+            VerticalLayout {
+                width: 100%;
+                spacing: 8px;
+
+                Rectangle {
+                    width: 100%;
+                    height: 24px;
+                    padding: 0 10px;
+                    Text {
+                        y: 4px;
+                        text: "Library";
+                        font-size: 11px;
+                        font-weight: 600;
+                        letter-spacing: 0.5px;
+                        text-transform: uppercase;
+                        color: Theme.inkMuted();
+                    }
+                }
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 2px;
+
+                    // These are static library items from the prototype
+                    // They correspond to sidebar-locations routes but with different grouping
+                    LibraryItem {
+                        id: "home",
+                        label: "Home",
+                        icon: "home",
+                        route: "home",
+                        active: VmStore.vm.route == "home",
+                        on-clicked => {
+                            AppActions.action("navigate", "home", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "recent",
+                        label: "Recent",
+                        icon: "clock",
+                        route: "recent",
+                        active: VmStore.vm.route == "recent",
+                        on-clicked => {
+                            AppActions.action("navigate", "recent", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "favorites",
+                        label: "Favorites",
+                        icon: "star",
+                        route: "favorites",
+                        active: VmStore.vm.route == "favorites",
+                        on-clicked => {
+                            AppActions.action("navigate", "favorites", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "archives",
+                        label: "Archives",
+                        icon: "archive",
+                        route: "archives",
+                        active: VmStore.vm.route == "archives",
+                        on-clicked => {
+                            AppActions.action("navigate", "archives", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "large",
+                        label: "Large files",
+                        icon: "database",
+                        route: "large",
+                        active: VmStore.vm.route == "large",
+                        on-clicked => {
+                            AppActions.action("navigate", "large", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "search",
+                        label: "Search",
+                        icon: "search",
+                        route: "search",
+                        active: VmStore.vm.route == "search",
+                        on-clicked => {
+                            AppActions.action("navigate", "search", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "operations",
+                        label: "Operations",
+                        icon: "layout-grid",
+                        route: "operations",
+                        active: VmStore.vm.route == "operations",
+                        on-clicked => {
+                            AppActions.action("navigate", "operations", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "ferry",
+                        label: "Transfers",
+                        icon: "arrow-left-right",
+                        route: "ferry",
+                        active: VmStore.vm.route == "ferry",
+                        badge-text: VmStore.vm.pending-transfers > 0 ? string(VmStore.vm.pending-transfers) : "",
+                        show-badge: VmStore.vm.pending-transfers > 0,
+                        on-clicked => {
+                            AppActions.action("navigate", "ferry", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "remote",
+                        label: "Cloud and network",
+                        icon: "cloud",
+                        route: "remote",
+                        active: VmStore.vm.route == "remote",
+                        on-clicked => {
+                            AppActions.action("navigate", "remote", "", false);
+                        }
+                    }
+                    LibraryItem {
+                        id: "trash",
+                        label: "Trash",
+                        icon: "trash-2",
+                        route: "trash",
+                        active: VmStore.vm.route == "trash",
+                        on-clicked => {
+                            AppActions.action("navigate", "trash", "", false);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bottom section: Storage meter + Settings
+    Rectangle {
+        width: 100%;
+        height: 120px;
+        y: 100% - 120px;
+        background: Theme.surface();
+        border-top: 1px solid Theme.divider();
+        padding: 12px 16px;
+        VerticalLayout {
+            spacing: 12px;
+
+            // Storage meter card
+            Rectangle {
+                width: 100%;
+                height: 56px;
+                background: Theme.surfaceRaised();
+                border-radius: 12px;
+                border: 1px solid Theme.divider();
+                padding: 8px 12px;
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    cursor: pointer;
+                    clicked => {
+                        AppActions.action("navigate", "home", "", false);
+                    }
+                }
+                VerticalLayout {
+                    spacing: 6px;
+                    // Title row
+                    HorizontalLayout {
+                        Text {
+                            text: VmStore.vm.storage-side-title;
+                            font-size: 12px;
+                            color: Theme.inkMuted();
+                        }
+                        HorizontalLayout { spacing: 0; }
+                        Text {
+                            text: VmStore.vm.storage-label;
+                            font-size: 12px;
+                            color: Theme.inkMuted();
+                        }
+                    }
+                    // Progress bar
+                    Rectangle {
+                        width: 100%;
+                        height: 6px;
+                        background: Theme.divider();
+                        border-radius: 3px;
+                        clip: true;
+                        Rectangle {
+                            width: VmStore.vm.storage-percent * width / 100.0;
+                            height: 100%;
+                            background: Theme.accent();
+                            border-radius: 3px;
+                        }
+                    }
+                }
+            }
+
+            // Settings row
+            SidebarItem {
+                item-data: {
+                    id: "settings",
+                    label: "Settings",
+                    icon: "sliders-horizontal",
+                    route: "settings",
+                    active: VmStore.vm.route == "settings",
+                    badge: "",
+                    show-badge: false
+                }
+                is-active: VmStore.vm.route == "settings"
+                on-clicked => {
+                    AppActions.action("navigate", "settings", "", false);
+                }
+            }
+        }
+    }
+}
+
+// Reusable sidebar item component
+component SidebarItem {
+    in property <SideItemVm> item-data;
+    in property <bool> is-active: false;
+    in property <string> icon-override: "";
+    callback clicked;
+
+    width: 100%;
+    height: 36px;
+    background: is-active ? Theme.accentSubtle() : "transparent";
+    border-radius: 8px;
+    padding: 0 10px;
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: center;
+
+        AppIcon {
+            name: icon-override != "" ? icon-override : item-data.icon;
+            size: 18px;
+            color: is-active ? Theme.onAccentSubtle() : (item-data.icon == "smartphone" ? Theme.inkMuted() : Theme.inkMuted());
+        }
+
+        Text {
+            text: item-data.label;
+            font-size: 14px;
+            font-weight: is-active ? 500 : 400;
+            color: is-active ? Theme.onAccentSubtle() : Theme.ink();
+            overflow: elide;
+            wrap: no-wrap;
+        }
+
+        HorizontalLayout { spacing: 0; }
+
+        // Badge
+        if item-data.show-badge : Rectangle {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            background: Theme.accent();
+            border-radius: 10px;
+            Text {
+                horizontal-align: center;
+                vertical-align: center;
+                text: item-data.badge;
+                font-size: 11px;
+                font-weight: 600;
+                color: Theme.onAccent();
+            }
+        }
+    }
+}
+
+// Library item component (simplified SidebarItem for static items)
+component LibraryItem {
+    in property <string> id;
+    in property <string> label;
+    in property <string> icon;
+    in property <string> route;
+    in property <bool> active: false;
+    in property <string> badge-text: "";
+    in property <bool> show-badge: false;
+    callback clicked;
+
+    width: 100%;
+    height: 36px;
+    background: active ? Theme.accentSubtle() : "transparent";
+    border-radius: 8px;
+    padding: 0 10px;
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: center;
+
+        AppIcon {
+            name: icon;
+            size: 18px;
+            color: active ? Theme.onAccentSubtle() : Theme.inkMuted();
+        }
+
+        Text {
+            text: label;
+            font-size: 14px;
+            font-weight: active ? 500 : 400;
+            color: active ? Theme.onAccentSubtle() : Theme.ink();
+            overflow: elide;
+            wrap: no-wrap;
+        }
+
+        HorizontalLayout { spacing: 0; }
+
+        if show-badge : Rectangle {
+            min-width: 20px;
+            height: 20px;
+            padding: 0 6px;
+            background: Theme.accent();
+            border-radius: 10px;
+            Text {
+                horizontal-align: center;
+                vertical-align: center;
+                text: badge-text;
+                font-size: 11px;
+                font-weight: 600;
+                color: Theme.onAccent();
+            }
+        }
+    }
+}
+
+export component PhoneBottomBarView inherits Rectangle {
+    width: 100%;
+    height: 64px;
+    background: Theme.surface();
+    border-top: 1px solid Theme.divider();
+    clip: true;
+
+    HorizontalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: center;
+
+        // Home/Browse tab
+        PhoneBottomTab {
+            label: "Browse";
+            icon: "folder";
+            active: VmStore.vm.route == "home" || VmStore.vm.route == "browser" || VmStore.vm.route == "favorites" || VmStore.vm.route == "large" || VmStore.vm.route == "archives" || VmStore.vm.route == "search" || VmStore.vm.route == "operations" || VmStore.vm.route == "trash" || VmStore.vm.route == "remote";
+            on-clicked => {
+                AppActions.action("navigate", "home", "", false);
+            }
+        }
+
+        // Recent tab
+        PhoneBottomTab {
+            label: "Recent";
+            icon: "clock";
+            active: VmStore.vm.route == "recent";
+            on-clicked => {
+                AppActions.action("navigate", "recent", "", false);
+            }
+        }
+
+        // Transfers tab (Ferry)
+        PhoneBottomTab {
+            label: "Transfers";
+            icon: "arrow-left-right";
+            active: VmStore.vm.route == "ferry";
+            badge-text: VmStore.vm.pending-transfers > 0 ? string(VmStore.vm.pending-transfers) : "";
+            show-badge: VmStore.vm.pending-transfers > 0;
+            on-clicked => {
+                AppActions.action("navigate", "ferry", "", false);
+            }
+        }
+
+        // Settings tab
+        PhoneBottomTab {
+            label: "Settings";
+            icon: VmStore.vm.route == "settings" ? "settings" : "sliders-horizontal";
+            active: VmStore.vm.route == "settings";
+            on-clicked => {
+                AppActions.action("navigate", "settings", "", false);
+            }
+        }
+    }
+}
+
+component PhoneBottomTab {
+    in property <string> label;
+    in property <string> icon;
+    in property <bool> active: false;
+    in property <string> badge-text: "";
+    in property <bool> show-badge: false;
+    callback clicked;
+
+    width: 100%;
+    height: 100%;
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: center;
+        spacing: 2px;
+
+        // Icon with badge
+        Rectangle {
+            width: 28px;
+            height: 28px;
+            AppIcon {
+                x: (parent.width - 24px) / 2;
+                y: (parent.height - 24px) / 2;
+                name: icon;
+                size: 24px;
+                color: active ? Theme.onAccentSubtle() : Theme.inkMuted();
+                stroke-width: active ? 2px : 1.75px;
+            }
+
+            if show-badge : Rectangle {
+                x: parent.width - 14px;
+                y: -2px;
+                min-width: 18px;
+                height: 18px;
+                padding: 0 5px;
+                background: Theme.accent();
+                border-radius: 9px;
+                Text {
+                    horizontal-align: center;
+                    vertical-align: center;
+                    text: badge-text;
+                    font-size: 10px;
+                    font-weight: 600;
+                    color: Theme.onAccent();
+                }
+            }
+        }
+
+        Text {
+            text: label;
+            font-size: 11px;
+            font-weight: active ? 600 : 500;
+            color: active ? Theme.onAccentSubtle() : Theme.inkMuted();
+        }
+    }
+}

@@ -1,0 +1,997 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, IconButton, RfTextField, ToggleSwitch, Segmented, FileChip } from "widgets.slint";
+
+/// Overlay layer for all modals and snackbar. Non-interactive by default; the shell places it last so it is on top.
+/// Renders conditionally based on `VmStore.vm.*` visibility flags.
+export component ModalsView inherits Rectangle {
+    width: parent.width
+    height: parent.height
+    clip: false
+
+    // Snackbar — bottom-center pill/toast
+    Rectangle {
+        visible: VmStore.vm.snackbar.visible
+        width: Math.min(parent.width - 32px, 448px)
+        height: 56px
+        x: (parent.width - width) / 2
+        y: parent.height - height - (root.width < 768px ? 84px : 24px)
+        background: Theme.surfaceInverse()
+        border-radius: 10px
+        clip: true
+        shadow: DropShadow { color: Theme.scrim(); offset-x: 0; offset-y: 4px; radius: 8px; spread: 0; horizontal: true; vertical: true; }
+
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("snackbar-dismiss", "", "", false); }
+        }
+
+        HorizontalLayout {
+            width: parent.width
+            height: parent.height
+            alignment: Qt.AlignVCenter
+            spacing: 12px
+            padding: 12px 16px
+
+            Text {
+                text: VmStore.vm.snackbar.message
+                color: Theme.inkInverse()
+                font-size: 14px
+                font-weight: 400
+                horizontal-alignment: Text.AlignLeft
+                vertical-alignment: Text.AlignVCenter
+                wrap: Text.WrapWordWrap
+                width: parent.width - (VmStore.vm.snackbar.has-action ? 100px : 0)
+            }
+
+            if VmStore.vm.snackbar.has-action : Text {
+                text: VmStore.vm.snackbar.action-label
+                color: Theme.actionInverse()
+                font-size: 14px
+                font-weight: 700
+                horizontal-alignment: Text.AlignRight
+                vertical-alignment: Text.AlignVCenter
+                TouchArea {
+                    width: parent.width
+                    height: parent.height
+                    clicked => { AppActions.action("snackbar-action", "", "", false); }
+                }
+            }
+        }
+    }
+
+    // TEXT PROMPT
+    Rectangle {
+        visible: VmStore.vm.prompt.visible
+        width: parent.width
+        height: parent.height
+        color: Theme.scrim()
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("prompt-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 32px, 448px)
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            background: Theme.surfaceRaised()
+            border-color: Theme.outline()
+            border-width: 1px
+            border-radius: 16px
+            clip: true
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width
+                padding: 20px 24px
+                spacing: 16px
+                alignment: Qt.AlignHCenter
+
+                Text {
+                    text: VmStore.vm.prompt.title
+                    color: Theme.ink()
+                    font-size: 18px
+                    font-weight: 600
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                if VmStore.vm.prompt.message != "" : Text {
+                    text: VmStore.vm.prompt.message
+                    color: Theme.inkMuted()
+                    font-size: 13px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                    wrap: Text.WrapWordWrap
+                }
+
+                RfTextField {
+                    text: VmStore.vm.prompt.value
+                    placeholder: VmStore.vm.prompt.placeholder
+                    compact: false
+                    clearable: true
+                    edited(v) => { AppActions.action("prompt-set", v, "", false); }
+                    accepted => { AppActions.action("prompt-confirm", "", "", false); }
+                    cleared => { AppActions.action("prompt-set", "", "", false); }
+                    width: parent.width
+                }
+
+                if VmStore.vm.prompt.error != "" : Text {
+                    text: VmStore.vm.prompt.error
+                    color: Theme.dangerText()
+                    font-size: 12px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                HorizontalLayout {
+                    width: parent.width
+                    alignment: Qt.AlignRight
+                    spacing: 8px
+
+                    RfButton {
+                        text: "Cancel"
+                        kind: "ghost"
+                        compact: false
+                        clicked => { AppActions.action("prompt-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.prompt.confirm-label
+                        kind: "primary"
+                        compact: false
+                        clicked => { AppActions.action("prompt-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // BULK RENAME
+    Rectangle {
+        visible: VmStore.vm.bulk.visible
+        width: parent.width
+        height: parent.height
+        color: Theme.scrim()
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("bulk-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 32px, 512px)
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            background: Theme.surfaceRaised()
+            border-color: Theme.outline()
+            border-width: 1px
+            border-radius: 16px
+            clip: true
+            TouchArea { width: parent.width; height: parent.height; }
+
+            ScrollView {
+                width: parent.width
+                height: parent.height
+                clip: true
+                VerticalLayout {
+                    width: parent.width
+                    padding: 20px 24px
+                    spacing: 16px
+                    alignment: Qt.AlignHCenter
+
+                    Text {
+                        text: VmStore.vm.bulk.title
+                        color: Theme.ink()
+                        font-size: 18px
+                        font-weight: 600
+                        width: parent.width
+                        horizontal-alignment: Text.AlignHCenter
+                    }
+
+                    // Form grid: Find / Replace (2 columns)
+                    GridLayout {
+                        width: parent.width
+                        columns: 2
+                        column-spacing: 12px
+                        row-spacing: 12px
+                        alignment: Qt.AlignHCenter
+
+                        VerticalLayout { spacing: 4px
+                            Text { text: "Find"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.pattern
+                                placeholder: "Pattern"
+                                compact: false
+                                edited(v) => { AppActions.action("bulk-set", "pattern", v, false); }
+                                width: parent.width
+                            }
+                        }
+                        VerticalLayout { spacing: 4px
+                            Text { text: "Replace"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.replacement
+                                placeholder: "Replacement"
+                                compact: false
+                                edited(v) => { AppActions.action("bulk-set", "replacement", v, false); }
+                                width: parent.width
+                            }
+                        }
+                    }
+
+                    // Template (full width)
+                    VerticalLayout { spacing: 4px; width: parent.width
+                        Text { text: "Template"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
+                        RfTextField {
+                            text: VmStore.vm.bulk.template
+                            placeholder: "e.g. {name}_{num}.{ext}"
+                            compact: false
+                            edited(v) => { AppActions.action("bulk-set", "template", v, false); }
+                            width: parent.width
+                        }
+                    }
+
+                    // Toggles row
+                    HorizontalLayout {
+                        width: parent.width
+                        spacing: 16px
+                        alignment: Qt.AlignLeft
+
+                        ToggleSwitch {
+                            checked: VmStore.vm.bulk.use-regex
+                            changed(flag) => { AppActions.action("bulk-toggle-regex", "", "", flag); }
+                        }
+                        Text { text: "Use regex"; color: Theme.ink(); font-size: 13px; vertical-alignment: Text.AlignVCenter; }
+
+                        if VmStore.vm.bulk.transform-options.length > 0 : Segmented {
+                            options: VmStore.vm.bulk.transform-options
+                            selected: VmStore.vm.bulk.transform
+                            compact: true
+                            picked(id) => { AppActions.action("bulk-set", "transform", id, false); }
+                            width: 200px
+                        }
+                    }
+
+                    // Number position (if template or numbering used)
+                    if VmStore.vm.bulk.number-position != "" : HorizontalLayout {
+                        width: parent.width
+                        spacing: 12px
+                        alignment: Qt.AlignLeft
+
+                        Text { text: "Number position:"; color: Theme.inkMuted(); font-size: 13px; vertical-alignment: Text.AlignVCenter; }
+                        RfButton {
+                            text: "At start"
+                            kind: VmStore.vm.bulk.number-position == "prefix" ? "primary" : "outline"
+                            compact: true
+                            clicked => { AppActions.action("bulk-set", "number-position", "prefix", false); }
+                        }
+                        RfButton {
+                            text: "At end"
+                            kind: VmStore.vm.bulk.number-position == "suffix" ? "primary" : "outline"
+                            compact: true
+                            clicked => { AppActions.action("bulk-set", "number-position", "suffix", false); }
+                        }
+                    }
+
+                    // Start number & padding (inline grid) - show if start-number or padding has value
+                    if VmStore.vm.bulk.start-number != "" || VmStore.vm.bulk.padding != "" : GridLayout {
+                        width: parent.width
+                        columns: 2
+                        column-spacing: 12px
+                        row-spacing: 12px
+
+                        VerticalLayout { spacing: 4px
+                            Text { text: "Start number"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.start-number
+                                placeholder: "0"
+                                compact: false
+                                edited(v) => { AppActions.action("bulk-set", "start-number", v, false); }
+                                width: parent.width
+                            }
+                        }
+                        VerticalLayout { spacing: 4px
+                            Text { text: "Padding (digits)"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.padding
+                                placeholder: "2"
+                                compact: false
+                                edited(v) => { AppActions.action("bulk-set", "padding", v, false); }
+                                width: parent.width
+                            }
+                        }
+                    }
+
+                    if VmStore.vm.bulk.regex-error != "" : Text {
+                        text: VmStore.vm.bulk.regex-error
+                        color: Theme.dangerText()
+                        font-size: 12px
+                        width: parent.width
+                        horizontal-alignment: Text.AlignHCenter
+                    }
+
+                    // Preview list
+                    Rectangle {
+                        width: parent.width
+                        height: Math.min(220px, VmStore.vm.bulk.rows.length * 40px + 44px)
+                        background: Theme.surface()
+                        border-color: Theme.outline()
+                        border-width: 1px
+                        border-radius: 8px
+                        clip: true
+
+                        VerticalLayout {
+                            width: parent.width
+                            spacing: 0
+
+                            Rectangle {
+                                width: parent.width
+                                height: 36px
+                                background: Theme.surface()
+                                border-color: Theme.outline()
+                                border-width: 0 0 1px 0
+                                HorizontalLayout {
+                                    width: parent.width
+                                    padding: 0 12px
+                                    spacing: 8px
+                                    alignment: Qt.AlignVCenter
+                                    Text { text: "Preview"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
+                                    Text {
+                                        text: VmStore.vm.bulk.summary
+                                        color: Theme.inkMuted()
+                                        font-size: 12px
+                                        font-family: "monospace"
+                                        horizontal-alignment: Text.AlignRight
+                                    }
+                                }
+                            }
+
+                            ScrollView {
+                                width: parent.width
+                                height: parent.height - 36px
+                                clip: true
+                                VerticalLayout {
+                                    width: parent.width
+                                    spacing: 0
+                                    for row[i] in VmStore.vm.bulk.rows : Rectangle {
+                                        width: parent.width
+                                        height: 40px
+                                        border-color: Theme.outline()
+                                        border-width: i > 0 ? 0.5px : 0
+                                        border-width-bottom: 0
+                                        color: "transparent"
+                                        HorizontalLayout {
+                                            width: parent.width
+                                            padding: 0 12px
+                                            spacing: 8px
+                                            alignment: Qt.AlignVCenter
+
+                                            Text {
+                                                text: row.old-name
+                                                color: row.has-error ? Theme.dangerText() : Theme.inkMuted()
+                                                font-size: 13px
+                                                font-family: "monospace"
+                                                width: parent.width * 0.4
+                                                horizontal-alignment: Text.AlignLeft
+                                                overflow: Text.ElideRight
+                                            }
+
+                                            AppIcon { name: "chevron-right"; size: 16px; color: Theme.inkSubtle(); }
+
+                                            Text {
+                                                text: row.new-name
+                                                color: row.has-error ? Theme.dangerText() : (row.new-name != row.old-name ? Theme.accentText() : Theme.inkSubtle())
+                                                font-size: 13px
+                                                font-family: "monospace"
+                                                font-weight: row.new-name != row.old-name ? 600 : 400
+                                                width: parent.width * 0.4
+                                                horizontal-alignment: Text.AlignLeft
+                                                overflow: Text.ElideRight
+                                            }
+
+                                            if row.has-error && row.error != "" : Text {
+                                                text: row.error
+                                                color: Theme.dangerText()
+                                                font-size: 12px
+                                                horizontal-alignment: Text.AlignRight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Summary counts
+                    HorizontalLayout {
+                        width: parent.width
+                        spacing: 16px
+                        alignment: Qt.AlignHCenter
+                        Text { text: "Valid: ".concat(VmStore.vm.bulk.valid-count.toString()); color: Theme.successText(); font-size: 12px; }
+                        Text { text: "Errors: ".concat(VmStore.vm.bulk.error-count.toString()); color: Theme.dangerText(); font-size: 12px; }
+                    }
+
+                    HorizontalLayout {
+                        width: parent.width
+                        alignment: Qt.AlignRight
+                        spacing: 8px
+                        RfButton {
+                            text: "Cancel"
+                            kind: "ghost"
+                            clicked => { AppActions.action("bulk-cancel", "", "", false); }
+                        }
+                        RfButton {
+                            text: VmStore.vm.bulk.confirm-label
+                            kind: "primary"
+                            enabled: VmStore.vm.bulk.can-confirm
+                            clicked => { AppActions.action("bulk-confirm", "", "", false); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // CONFLICT
+    Rectangle {
+        visible: VmStore.vm.conflict.visible
+        width: parent.width
+        height: parent.height
+        color: Theme.scrim()
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("conflict-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 32px, 448px)
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            background: Theme.surfaceRaised()
+            border-color: Theme.outline()
+            border-width: 1px
+            border-radius: 16px
+            clip: true
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width
+                padding: 20px 24px
+                spacing: 16px
+                alignment: Qt.AlignHCenter
+
+                Text {
+                    text: VmStore.vm.conflict.title
+                    color: Theme.ink()
+                    font-size: 18px
+                    font-weight: 600
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                if VmStore.vm.conflict.message != "" : Text {
+                    text: VmStore.vm.conflict.message
+                    color: Theme.inkMuted()
+                    font-size: 13px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                    wrap: Text.WrapWordWrap
+                }
+
+                Rectangle {
+                    width: parent.width
+                    background: Theme.surface()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 8px
+                    padding: 12px
+                    VerticalLayout {
+                        width: parent.width
+                        spacing: 4px
+                        Text {
+                            text: VmStore.vm.conflict.source-name
+                            color: Theme.ink()
+                            font-size: 13px
+                            font-weight: 500
+                            font-family: "monospace"
+                            width: parent.width
+                            horizontal-alignment: Text.AlignLeft
+                            overflow: Text.ElideRight
+                        }
+                        Text {
+                            text: "Existing: ".concat(VmStore.vm.conflict.existing-name)
+                            color: Theme.inkMuted()
+                            font-size: 12px
+                            font-family: "monospace"
+                            width: parent.width
+                            horizontal-alignment: Text.AlignLeft
+                            overflow: Text.ElideRight
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    width: parent.width
+                    spacing: 8px
+                    for opt in VmStore.vm.conflict.policy-options : Rectangle {
+                        width: parent.width
+                        height: 44px
+                        background: opt.active ? Theme.accentSubtle() : "transparent"
+                        border-color: Theme.outline()
+                        border-width: 1px
+                        border-radius: 8px
+                        TouchArea {
+                            width: parent.width
+                            height: parent.height
+                            clicked => { AppActions.action("conflict-set-policy", opt.id, "", false); }
+                        }
+                        HorizontalLayout {
+                            width: parent.width
+                            padding: 0 12px
+                            spacing: 12px
+                            alignment: Qt.AlignVCenter
+                            Rectangle {
+                                width: 20px
+                                height: 20px
+                                border-color: opt.active ? Theme.accent() : Theme.outlineStrong()
+                                border-width: 2px
+                                border-radius: 10px
+                                Rectangle {
+                                    width: 10px
+                                    height: 10px
+                                    x: 5px
+                                    y: 5px
+                                    background: opt.active ? Theme.accent() : "transparent"
+                                    border-radius: 5px
+                                    visible: opt.active
+                                }
+                            }
+                            Text {
+                                text: opt.label
+                                color: opt.active ? Theme.onAccentSubtle() : Theme.ink()
+                                font-size: 14px
+                                font-weight: opt.active ? 500 : 400
+                            }
+                        }
+                    }
+                }
+
+                if VmStore.vm.conflict.count > 1 : Rectangle {
+                    width: parent.width
+                    height: 44px
+                    TouchArea {
+                        width: parent.width
+                        height: parent.height
+                        clicked => { AppActions.action("conflict-apply-all", "", "", !VmStore.vm.conflict.apply-to-all); }
+                    }
+                    HorizontalLayout {
+                        width: parent.width
+                        padding: 0 12px
+                        spacing: 10px
+                        alignment: Qt.AlignVCenter
+                        Rectangle {
+                            width: 20px
+                            height: 20px
+                            border-color: VmStore.vm.conflict.apply-to-all ? Theme.accent() : Theme.outlineStrong()
+                            border-width: 2px
+                            border-radius: 4px
+                            background: VmStore.vm.conflict.apply-to-all ? Theme.accent() : "transparent"
+                            Rectangle {
+                                width: 10px
+                                height: 10px
+                                x: 5px
+                                y: 5px
+                                background: Theme.onAccent()
+                                visible: VmStore.vm.conflict.apply-to-all
+                            }
+                        }
+                        Text {
+                            text: "Apply to all ".concat(VmStore.vm.conflict.count.toString()).concat(" remaining conflicts")
+                            color: Theme.ink()
+                            font-size: 13px
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    width: parent.width
+                    alignment: Qt.AlignRight
+                    spacing: 8px
+                    RfButton {
+                        text: "Cancel"
+                        kind: "ghost"
+                        clicked => { AppActions.action("conflict-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.conflict.confirm-label
+                        kind: "primary"
+                        clicked => { AppActions.action("conflict-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // FOLDER PICKER
+    Rectangle {
+        visible: VmStore.vm.picker.visible
+        width: parent.width
+        height: parent.height
+        color: Theme.scrim()
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("picker-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 32px, 448px)
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            background: Theme.surfaceRaised()
+            border-color: Theme.outline()
+            border-width: 1px
+            border-radius: 16px
+            clip: true
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width
+                padding: 20px 24px
+                spacing: 16px
+                alignment: Qt.AlignHCenter
+
+                Text {
+                    text: VmStore.vm.picker.title
+                    color: Theme.ink()
+                    font-size: 18px
+                    font-weight: 600
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                if VmStore.vm.picker.message != "" : Text {
+                    text: VmStore.vm.picker.message
+                    color: Theme.inkMuted()
+                    font-size: 13px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                    wrap: Text.WrapWordWrap
+                }
+
+                Rectangle {
+                    width: parent.width
+                    height: Math.min(280px, VmStore.vm.picker.options.length * 48px + 8px)
+                    background: Theme.surface()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 8px
+                    clip: true
+
+                    ScrollView {
+                        width: parent.width
+                        height: parent.height
+                        clip: true
+                        VerticalLayout {
+                            width: parent.width
+                            spacing: 0
+                            for opt in VmStore.vm.picker.options : Rectangle {
+                                width: parent.width
+                                height: 48px
+                                background: opt.selected ? Theme.accentSubtle() : "transparent"
+                                border-color: Theme.outline()
+                                border-width: 0.5px
+                                border-width-bottom: 0
+                                color: "transparent"
+                                TouchArea {
+                                    width: parent.width
+                                    height: parent.height
+                                    clicked => { AppActions.action("picker-select", opt.id, "", false); }
+                                }
+                                HorizontalLayout {
+                                    width: parent.width
+                                    padding: 0 12px
+                                    spacing: 10px
+                                    alignment: Qt.AlignVCenter
+                                    Rectangle { width: opt.depth * 16px }
+                                    AppIcon { name: "folder"; size: 20px; color: Theme.accentText(); }
+                                    VerticalLayout {
+                                        spacing: 0
+                                        Text {
+                                            text: opt.label
+                                            color: opt.selected ? Theme.onAccentSubtle() : Theme.ink()
+                                            font-size: 13px
+                                            font-weight: opt.selected ? 500 : 400
+                                            width: parent.width - opt.depth * 16px - 40px
+                                            horizontal-alignment: Text.AlignLeft
+                                            overflow: Text.ElideRight
+                                        }
+                                        Text {
+                                            text: opt.path
+                                            color: opt.selected ? Theme.onAccentSubtle() : Theme.inkMuted()
+                                            font-size: 11px
+                                            width: parent.width - opt.depth * 16px - 40px
+                                            horizontal-alignment: Text.AlignLeft
+                                            overflow: Text.ElideRight
+                                        }
+                                    }
+                                    if opt.selected : AppIcon { name: "check"; size: 18px; color: Theme.accent(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if VmStore.vm.picker.selected-path != "" : Rectangle {
+                    width: parent.width
+                    padding: 10px 12px
+                    background: Theme.surface()
+                    border-color: Theme.outline()
+                    border-width: 1px
+                    border-radius: 8px
+                    Text {
+                        text: VmStore.vm.picker.selected-path
+                        color: Theme.inkMuted()
+                        font-size: 12px
+                        font-family: "monospace"
+                        width: parent.width
+                        horizontal-alignment: Text.AlignLeft
+                        overflow: Text.ElideRight
+                    }
+                }
+
+                HorizontalLayout {
+                    width: parent.width
+                    alignment: Qt.AlignRight
+                    spacing: 8px
+                    RfButton {
+                        text: "Cancel"
+                        kind: "ghost"
+                        clicked => { AppActions.action("picker-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.picker.confirm-label
+                        kind: "primary"
+                        clicked => { AppActions.action("picker-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // COMPRESS
+    Rectangle {
+        visible: VmStore.vm.compress.visible
+        width: parent.width
+        height: parent.height
+        color: Theme.scrim()
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("compress-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 32px, 448px)
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            background: Theme.surfaceRaised()
+            border-color: Theme.outline()
+            border-width: 1px
+            border-radius: 16px
+            clip: true
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width
+                padding: 20px 24px
+                spacing: 16px
+                alignment: Qt.AlignHCenter
+
+                Text {
+                    text: VmStore.vm.compress.title
+                    color: Theme.ink()
+                    font-size: 18px
+                    font-weight: 600
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                VerticalLayout {
+                    width: parent.width
+                    spacing: 6px
+                    Text { text: "Archive name"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
+                    RfTextField {
+                        text: VmStore.vm.compress.name
+                        placeholder: "archive_bundle"
+                        compact: false
+                        edited(v) => { AppActions.action("compress-set", "name", v, false); }
+                        width: parent.width
+                    }
+                }
+
+                VerticalLayout {
+                    width: parent.width
+                    spacing: 6px
+                    Text { text: "Format"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
+                    if VmStore.vm.compress.format-options.length > 0 : Segmented {
+                        options: VmStore.vm.compress.format-options
+                        selected: VmStore.vm.compress.format
+                        compact: true
+                        picked(id) => { AppActions.action("compress-set", "format", id, false); }
+                        width: parent.width
+                    }
+                }
+
+                if VmStore.vm.compress.item-count-label != "" : Text {
+                    text: VmStore.vm.compress.item-count-label
+                    color: Theme.inkMuted()
+                    font-size: 12px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                if VmStore.vm.compress.message != "" : Text {
+                    text: VmStore.vm.compress.message
+                    color: Theme.inkMuted()
+                    font-size: 13px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                    wrap: Text.WrapWordWrap
+                }
+
+                if VmStore.vm.compress.error != "" : Text {
+                    text: VmStore.vm.compress.error
+                    color: Theme.dangerText()
+                    font-size: 12px
+                    width: parent.width
+                    horizontal-alignment: Text.AlignHCenter
+                }
+
+                HorizontalLayout {
+                    width: parent.width
+                    alignment: Qt.AlignRight
+                    spacing: 8px
+                    RfButton {
+                        text: "Cancel"
+                        kind: "ghost"
+                        clicked => { AppActions.action("compress-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.compress.confirm-label
+                        kind: "primary"
+                        clicked => { AppActions.action("compress-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // PROPERTIES
+    Rectangle {
+        visible: VmStore.vm.properties.visible
+        width: parent.width
+        height: parent.height
+        color: Theme.scrim()
+        TouchArea {
+            width: parent.width
+            height: parent.height
+            clicked => { AppActions.action("props-close", "", "", false); }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 32px, 448px)
+            x: (parent.width - width) / 2
+            y: (parent.height - height) / 2
+            background: Theme.surfaceRaised()
+            border-color: Theme.outline()
+            border-width: 1px
+            border-radius: 16px
+            clip: true
+            TouchArea { width: parent.width; height: parent.height; }
+
+            ScrollView {
+                width: parent.width
+                height: parent.height
+                clip: true
+                VerticalLayout {
+                    width: parent.width
+                    padding: 20px 24px
+                    spacing: 16px
+                    alignment: Qt.AlignHCenter
+
+                    Text {
+                        text: VmStore.vm.properties.title
+                        color: Theme.ink()
+                        font-size: 18px
+                        font-weight: 600
+                        width: parent.width
+                        horizontal-alignment: Text.AlignHCenter
+                    }
+
+                    if VmStore.vm.properties.node.id != "" : HorizontalLayout {
+                        width: parent.width
+                        spacing: 12px
+                        alignment: Qt.AlignVCenter
+                        FileChip {
+                            node: VmStore.vm.properties.node
+                            size: "lg"
+                        }
+                        VerticalLayout {
+                            spacing: 2px
+                            Text {
+                                text: VmStore.vm.properties.node.name
+                                color: Theme.ink()
+                                font-size: 15px
+                                font-weight: 500
+                                width: parent.width - 64px
+                                horizontal-alignment: Text.AlignLeft
+                                overflow: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    if VmStore.vm.properties.digest != "" : Rectangle {
+                        width: parent.width
+                        padding: 10px 12px
+                        background: Theme.surface()
+                        border-color: Theme.outline()
+                        border-width: 1px
+                        border-radius: 8px
+                        Text {
+                            text: VmStore.vm.properties.digest
+                            color: Theme.inkMuted()
+                            font-size: 12px
+                            font-family: "monospace"
+                            width: parent.width
+                            horizontal-alignment: Text.AlignLeft
+                            overflow: Text.ElideRight
+                        }
+                    }
+
+                    VerticalLayout {
+                        width: parent.width
+                        spacing: 8px
+                        for prop in VmStore.vm.properties.rows : HorizontalLayout {
+                            width: parent.width
+                            spacing: 16px
+                            alignment: Qt.AlignVCenter
+                            Text {
+                                text: prop.label
+                                color: Theme.inkMuted()
+                                font-size: 12px
+                                width: parent.width * 0.35
+                                horizontal-alignment: Text.AlignLeft
+                            }
+                            Text {
+                                text: prop.value
+                                color: Theme.ink()
+                                font-size: 13px
+                                font-family: prop.mono ? "monospace" : "sans-serif"
+                                font-variant-numeric: prop.mono ? "tabular-nums" : "normal"
+                                width: parent.width * 0.65
+                                horizontal-alignment: Text.AlignRight
+                                overflow: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        width: parent.width
+                        alignment: Qt.AlignRight
+                        spacing: 8px
+                        RfButton {
+                            text: VmStore.vm.properties.confirm-label
+                            kind: "tonal"
+                            clicked => { AppActions.action("props-close", "", "", false); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

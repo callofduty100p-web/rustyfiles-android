@@ -1,0 +1,372 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions } from "types.slint";
+import { RfButton, Badge, ToggleSwitch, Segmented } from "widgets.slint";
+
+export component SettingsView inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: Theme.bg();
+
+    property <int> content-padding: root.width < 768px ? 16 : 24;
+    property <int> card-radius: 12;
+    property <int> header-height: 64;
+    property <int> max-content-width: 768;
+
+    // Custom header (NO outer topbar)
+    Rectangle {
+        width: 100%;
+        height: header-height;
+        background: Theme.surface();
+        border-bottom: 1px solid Theme.divider();
+        padding: 0 content-padding;
+
+        Text {
+            x: (parent.width - max-content-width) / 2;
+            width: max-content-width;
+            y: 20px;
+            text: "Settings";
+            font-size: 24px;
+            font-weight: 600;
+            color: Theme.ink();
+        }
+    }
+
+    ScrollView {
+        width: 100%;
+        y: header-height;
+        height: 100% - header-height - (root.width < 768px ? 80px : 0);
+        background: Theme.bg();
+
+        VerticalLayout {
+            width: 100%;
+            padding: 16px content-padding;
+            spacing: 16px;
+            alignment: center;
+
+            Rectangle {
+                width: root.width < 768px ? 100% : max-content-width;
+                background: Theme.surface();
+                border: 1px solid Theme.divider();
+                border-radius: card-radius;
+                clip: true;
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 0;
+
+                    // Appearance section
+                    SettingsSection {
+                        title: "Appearance"
+                    }
+
+                    // Theme
+                    SettingsRow {
+                        label: "Theme";
+                        description: "Choose color theme";
+                        control: Segmented {
+                            options: VmStore.vm.settings.theme-options;
+                            selected: VmStore.vm.settings.theme;
+                            compact: true;
+                            picked(id) => {
+                                AppActions.action("setting-set", "theme", id, false);
+                            }
+                        }
+                    }
+
+                    // Dynamic color
+                    SettingsRow {
+                        label: "Dynamic color";
+                        description: "Generate theme from wallpaper (Android 12+)";
+                        control: ToggleSwitch {
+                            checked: VmStore.vm.settings.dynamic-color;
+                            changed(enabled) => {
+                                AppActions.action("setting-toggle", "dynamicColor", "", enabled);
+                            }
+                        }
+                    }
+
+                    // Density
+                    SettingsRow {
+                        label: "Density";
+                        description: "Adjust spacing and touch targets";
+                        control: Segmented {
+                            options: VmStore.vm.settings.density-options;
+                            selected: VmStore.vm.settings.density;
+                            compact: true;
+                            picked(id) => {
+                                AppActions.action("setting-set", "density", id, false);
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Divider {}
+
+                    // Files section
+                    SettingsSection {
+                        title: "Files"
+                    }
+
+                    // Default sort
+                    SettingsRow {
+                        label: "Default sort";
+                        description: "Default sort order in browser";
+                        control: Segmented {
+                            options: VmStore.vm.settings.sort-options;
+                            selected: VmStore.vm.settings.default-sort;
+                            compact: true;
+                            picked(id) => {
+                                AppActions.action("setting-set", "defaultSort", id, false);
+                            }
+                        }
+                    }
+
+                    // Show hidden
+                    SettingsRow {
+                        label: "Show hidden files";
+                        description: "Display files starting with dot";
+                        control: ToggleSwitch {
+                            checked: VmStore.vm.settings.show-hidden;
+                            changed(enabled) => {
+                                AppActions.action("setting-toggle", "showHidden", "", enabled);
+                            }
+                        }
+                    }
+
+                    // Thumbnails
+                    SettingsRow {
+                        label: "Thumbnails";
+                        description: "Generate and show image/video previews";
+                        control: ToggleSwitch {
+                            checked: VmStore.vm.settings.thumbnails;
+                            changed(enabled) => {
+                                AppActions.action("setting-toggle", "thumbnails", "", enabled);
+                            }
+                        }
+                    }
+
+                    // Name index
+                    SettingsRow {
+                        label: "Name index";
+                        description: "Enable instant search by filename";
+                        control: ToggleSwitch {
+                            checked: VmStore.vm.settings.name-index;
+                            changed(enabled) => {
+                                AppActions.action("setting-toggle", "nameIndex", "", enabled);
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Divider {}
+
+                    // Storage & cache section
+                    SettingsSection {
+                        title: "Storage & cache"
+                    }
+
+                    // Cache usage bar
+                    SettingsRow {
+                        label: "Cache usage";
+                        description: VmStore.vm.settings.cache-used-label + " / " + VmStore.vm.settings.cache-budget-label;
+                        control: Rectangle {
+                            width: 200px;
+                            height: 8px;
+                            background: Theme.divider();
+                            border-radius: 4px;
+                            clip: true;
+
+                            Rectangle {
+                                width: VmStore.vm.settings.cache-percent * parent.width / 100.0;
+                                height: 100%;
+                                background: Theme.accent();
+                                border-radius: 4px;
+                            }
+                        }
+                    }
+
+                    // Cache budget
+                    SettingsRow {
+                        label: "Cache budget";
+                        description: "Maximum space for thumbnails and previews";
+                        control: Segmented {
+                            options: VmStore.vm.settings.cache-options;
+                            selected: VmStore.vm.settings.cache-budget-label;
+                            compact: true;
+                            picked(id) => {
+                                AppActions.action("setting-set", "cacheBudget", id, false);
+                            }
+                        }
+                    }
+
+                    // Trash retention
+                    SettingsRow {
+                        label: "Trash retention";
+                        description: "Days before permanent deletion";
+                        control: Segmented {
+                            options: VmStore.vm.settings.retention-options;
+                            selected: VmStore.vm.settings.trash-retention;
+                            compact: true;
+                            picked(id) => {
+                                AppActions.action("setting-set", "trashRetention", id, false);
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Divider {}
+
+                    // Network section
+                    SettingsSection {
+                        title: "Network"
+                    }
+
+                    // Ferry visibility
+                    SettingsRow {
+                        label: "Ferry visibility";
+                        description: "Who can discover this device for transfers";
+                        control: Segmented {
+                            options: VmStore.vm.settings.ferry-options;
+                            selected: VmStore.vm.settings.ferry-visibility;
+                            compact: true;
+                            picked(id) => {
+                                AppActions.action("setting-set", "ferryVisibility", id, false);
+                            }
+                        }
+                    }
+
+                    // Remote connections
+                    SettingsRow {
+                        label: "Remote connections";
+                        description: "Enable SMB, WebDAV, SFTP, FTP connections";
+                        control: ToggleSwitch {
+                            checked: VmStore.vm.settings.remote-enabled;
+                            changed(enabled) => {
+                                AppActions.action("setting-toggle", "remoteEnabled", "", enabled);
+                            }
+                        }
+                    }
+
+                    // Navigate to remote
+                    SettingsRow {
+                        label: "Manage connections";
+                        description: "Add, edit, or remove remote connections";
+                        control: RfButton {
+                            text: "Open";
+                            kind: "tonal";
+                            compact: true;
+                            icon: "chevron-right";
+                            clicked => {
+                                AppActions.action("navigate", "remote", "", false);
+                            }
+                        }
+                    }
+
+                    // Divider
+                    Divider {}
+
+                    // About section
+                    SettingsSection {
+                        title: "About"
+                    }
+
+                    SettingsRow {
+                        label: "Version";
+                        description: VmStore.vm.settings.version-label;
+                        control: Text {
+                            text: VmStore.vm.settings.version-label;
+                            font-size: 13px;
+                            color: Theme.inkMuted();
+                        }
+                    }
+
+                    SettingsRow {
+                        label: "";
+                        description: VmStore.vm.settings.about-label;
+                        control: Text {
+                            text: VmStore.vm.settings.about-label;
+                            font-size: 12px;
+                            color: Theme.inkMuted();
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Section header component
+component SettingsSection {
+    in property <string> title;
+
+    width: 100%;
+    padding: 16px;
+
+    Text {
+        text: title;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        color: Theme.inkMuted();
+    }
+}
+
+// Row component
+component SettingsRow {
+    in property <string> label;
+    in property <string> description;
+    in property <object> control;
+
+    width: 100%;
+    height: 56px;
+    padding: 0 16px;
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 16px;
+
+        // Label side
+        VerticalLayout {
+            width: root.width < 768px ? 100% : 45%;
+            spacing: 2px;
+
+            if label != "" : Text {
+                text: label;
+                font-size: 14px;
+                font-weight: 500;
+                color: Theme.ink();
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            if description != "" : Text {
+                text: description;
+                font-size: 12px;
+                color: Theme.inkMuted();
+                overflow: elide;
+                wrap: root.width < 768px ? word-wrap : no-wrap;
+            }
+        }
+
+        // Control side
+        HorizontalLayout {
+            width: root.width < 768px ? 100% : 55%;
+            alignment: end;
+            spacing: 12px;
+
+            control
+        }
+    }
+}
+
+// Divider component
+component Divider {
+    width: 100%;
+    height: 1px;
+    background: Theme.divider();
+    margin: 0 16px;
+}
