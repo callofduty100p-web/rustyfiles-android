@@ -1,0 +1,240 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * RustyFiles Pro layout with preserved Material 3 color palette:
+ * Primary: Orange (#FF9800) with high-contrast onPrimary (#1F1200)
+ * Secondary: Purple (#9C27B0) for folder icons & accent chips
+ * Tertiary: Green (#00C853) for transfer progress & success indicators
+ * Light background #FFFFFF / surface #F5F5F5; Dark background #121212 / surface #1E1E1E
+ */
+:root {
+  color-scheme: light;
+  --rf-bg: #FFFFFF;
+  --rf-surface: #F5F5F5;
+  --rf-surface-raised: #FFFFFF;
+  --rf-surface-sunken: #ECECEC;
+  --rf-surface-inverse: #2B2B2B;
+  --rf-ink: #1C1B1F;
+  --rf-ink-muted: #55525A;
+  --rf-ink-subtle: #6E6A73;
+  --rf-ink-inverse: #F5F5F5;
+  --rf-ink-inverse-muted: #CBC7D0;
+  --rf-action-inverse: #FFB74D;
+  --rf-outline: #E0DCE4;
+  --rf-outline-strong: #C2BCC7;
+  --rf-outline-disabled: #CBC7D0;
+  --rf-divider: #EBE7EF;
+
+  /* Primary — Orange */
+  --rf-accent: #FF9800;
+  --rf-on-accent: #1F1200;
+  --rf-accent-pressed: #F57C00;
+  --rf-accent-text: #B85100;
+  --rf-accent-subtle: #FFE0B2;
+  --rf-on-accent-subtle: #4A2500;
+  --rf-selection-fill: #FFF3E0;
+  --rf-selection-bar: #FF9800;
+
+  /* Secondary — Purple */
+  --m3-secondary: #9C27B0;
+  --m3-on-secondary: #FFFFFF;
+  --m3-secondary-container: #F3E5F5;
+  --m3-on-secondary-container: #4A0E5C;
+
+  /* Tertiary — Green */
+  --m3-tertiary: #00C853;
+  --m3-on-tertiary: #00290E;
+  --m3-tertiary-container: #D3F7E1;
+  --m3-on-tertiary-container: #003915;
+
+  /* Status & semantics */
+  --rf-danger: #BA1A1A;
+  --rf-on-danger: #FFFFFF;
+  --rf-danger-text: #9E1414;
+  --rf-danger-subtle: #FFDAD6;
+  --rf-on-danger-subtle: #410002;
+  --rf-dot: #D92D20;
+  --rf-warning: #8A5100;
+  --rf-warning-subtle: #FFF0CC;
+  --rf-on-warning-subtle: #4A2B00;
+  --rf-success: #00C853;
+  --rf-success-text: #007A33;
+  --rf-success-subtle: #D3F7E1;
+  --rf-on-success-subtle: #003915;
+
+  /* File-type chips harmonized with M3 palette */
+  --chip-pdf-bg: #FDECEA;
+  --chip-pdf-fg: #B42318;
+  --chip-zip-bg: #FFE0B2;
+  --chip-zip-fg: #8A3F00;
+  --chip-xls-bg: #F3E5F5;
+  --chip-xls-fg: #7B1FA2;
+  --chip-neutral-bg: #ECE9F0;
+  --chip-neutral-fg: #3B3740;
+
+  --rf-disabled-container: #E6E3E8;
+  --rf-disabled-content: #8B8791;
+  --rf-scrim: rgba(0, 0, 0, 0.44);
+  --rf-hover: rgba(28, 27, 31, 0.045);
+  --rf-pressed: rgba(28, 27, 31, 0.095);
+  --rf-preview-canvas: #0D0D0D;
+  --rf-on-preview: #F5F5F5;
+  --rf-on-preview-muted: #BDBDBD;
+  --rf-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --rf-elev-3: 0 6px 16px -2px rgba(0, 0, 0, 0.18);
+}
+
+.dark,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --rf-bg: #121212;
+  --rf-surface: #1E1E1E;
+  --rf-surface-raised: #282828;
+  --rf-surface-sunken: #0A0A0A;
+  --rf-surface-inverse: #F2F2F2;
+  --rf-ink: #F2F0F5;
+  --rf-ink-muted: #BDB8C4;
+  --rf-ink-subtle: #9E98A6;
+  --rf-ink-inverse: #1C1B1F;
+  --rf-ink-inverse-muted: #55525A;
+  --rf-action-inverse: #C75600;
+  --rf-outline: #333138;
+  --rf-outline-strong: #56525E;
+  --rf-outline-disabled: #49454F;
+  --rf-divider: #29272D;
+
+  /* Primary — Orange */
+  --rf-accent: #FF9800;
+  --rf-on-accent: #1F1200;
+  --rf-accent-pressed: #FFB74D;
+  --rf-accent-text: #FFB74D;
+  --rf-accent-subtle: #4A2C00;
+  --rf-on-accent-subtle: #FFE0B2;
+  --rf-selection-fill: #3A2504;
+  --rf-selection-bar: #FF9800;
+
+  /* Secondary — Purple */
+  --m3-secondary: #CE93D8;
+  --m3-on-secondary: #38004A;
+  --m3-secondary-container: #4A145A;
+  --m3-on-secondary-container: #F3E5F5;
+
+  /* Tertiary — Green */
+  --m3-tertiary: #00C853;
+  --m3-on-tertiary: #00290E;
+  --m3-tertiary-container: #003E19;
+  --m3-on-tertiary-container: #B9F6CA;
+
+  --rf-danger: #FFB4AB;
+  --rf-on-danger: #690005;
+  --rf-danger-text: #FFB4AB;
+  --rf-danger-subtle: #5C1111;
+  --rf-on-danger-subtle: #FFDAD6;
+  --rf-dot: #F04438;
+  --rf-warning: #FFB74D;
+  --rf-warning-subtle: #4A2C00;
+  --rf-on-warning-subtle: #FFE0B2;
+  --rf-success: #00C853;
+  --rf-success-text: #69F0AE;
+  --rf-success-subtle: #003E19;
+  --rf-on-success-subtle: #B9F6CA;
+
+  --chip-pdf-bg: #4A1919;
+  --chip-pdf-fg: #FFB4AB;
+  --chip-zip-bg: #4A2C00;
+  --chip-zip-fg: #FFCC80;
+  --chip-xls-bg: #3D1A4A;
+  --chip-xls-fg: #E1BEE7;
+  --chip-neutral-bg: #2B2930;
+  --chip-neutral-fg: #CFCAD6;
+
+  --rf-disabled-container: #2A282D;
+  --rf-disabled-content: #75707A;
+  --rf-scrim: rgba(0, 0, 0, 0.66);
+  --rf-hover: rgba(242, 240, 245, 0.06);
+  --rf-pressed: rgba(242, 240, 245, 0.12);
+  --rf-preview-canvas: #0B0B0B;
+  --rf-on-preview: #F5F5F5;
+  --rf-on-preview-muted: #BDBDBD;
+  --rf-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --rf-elev-3: 0 6px 16px -2px rgba(0, 0, 0, 0.56);
+}
+
+/* Optional Android 12+ Material You dynamic tonal shift */
+[data-dynamic-color="true"] {
+  --rf-bg: #FCF8F5;
+  --rf-surface: #F5EEE8;
+  --rf-surface-sunken: #ECE3DC;
+  --rf-outline: #DDD2C8;
+  --rf-accent: #EF6C00;
+  --rf-on-accent: #FFFFFF;
+  --rf-accent-pressed: #D85B00;
+  --rf-accent-text: #B84A00;
+  --rf-accent-subtle: #FFDCC2;
+  --rf-on-accent-subtle: #4A1E00;
+  --m3-secondary: #7B4AA8;
+  --m3-secondary-container: #EFE2FA;
+  --m3-on-secondary-container: #331350;
+}
+
+.dark[data-dynamic-color="true"],
+[data-theme="dark"][data-dynamic-color="true"] {
+  --rf-bg: #171210;
+  --rf-surface: #221B18;
+  --rf-surface-raised: #2D2420;
+  --rf-surface-sunken: #0F0B0A;
+  --rf-outline: #3B312C;
+  --rf-accent: #FFAB40;
+  --rf-on-accent: #241400;
+  --rf-accent-pressed: #FFC270;
+  --rf-accent-text: #FFBA6B;
+  --rf-accent-subtle: #522A00;
+  --rf-on-accent-subtle: #FFE0BA;
+  --m3-secondary: #D4B4F2;
+  --m3-secondary-container: #3E2656;
+  --m3-on-secondary-container: #F2E6FF;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    background-color: var(--rf-bg);
+    color: var(--rf-ink);
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono {
+    font-family: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--rf-accent-text);
+    outline-offset: 2px;
+  }
+}
+
+.rf-card {
+  background-color: var(--rf-surface);
+  border: 1px solid var(--rf-outline);
+  border-radius: 12px;
+  box-shadow: var(--rf-card-shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
