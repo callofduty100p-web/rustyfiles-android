@@ -1,0 +1,9 @@
+import { Theme } from "theme.slint";
+
+export component AppWindow inherits Window {
+    in-out property <string> status: "";
+    title: "RustyFiles";
+    width: 1280px;
+    height: 800px;
+    background: Theme.bg();
+}

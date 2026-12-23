@@ -20,3 +20,8 @@ pub mod viewport {
     pub const MOBILE_W: u32 = 412;
     pub const MOBILE_H: u32 = 915;
 }
+
+pub mod model;
+pub mod seed;
+pub mod logic;
+pub mod ops;
