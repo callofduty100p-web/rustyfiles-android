@@ -341,18 +341,17 @@ fn run_poll(
             last_change = Instant::now();
             first.get_or_insert(last_change);
         }
-        if let Some(start) = first {
-            let quiet = last_change.elapsed() >= debounce;
-            let cap = start.elapsed() >= debounce.saturating_mul(5);
-            if quiet || cap {
-                let stamp = DirStamp::capture(&dir).unwrap_or_else(|_| DirStamp::missing());
-                callback(WatchBatch {
-                    names: std::mem::take(&mut pending),
-                    rescan: std::mem::take(&mut rescan),
-                    stamp,
-                });
-                first = None;
-            }
+        if let Some(start) = first
+            && (last_change.elapsed() >= debounce
+                || start.elapsed() >= debounce.saturating_mul(5))
+        {
+            let stamp = DirStamp::capture(&dir).unwrap_or_else(|_| DirStamp::missing());
+            callback(WatchBatch {
+                names: std::mem::take(&mut pending),
+                rescan: std::mem::take(&mut rescan),
+                stamp,
+            });
+            first = None;
         }
     }
 }
@@ -556,16 +555,16 @@ fn run_inotify(
                 first.get_or_insert(last);
             }
         }
-        if let Some(start) = first {
-            if last.elapsed() >= debounce || start.elapsed() >= burst_cap {
-                let stamp = DirStamp::capture(dir).unwrap_or_else(|_| DirStamp::missing());
-                callback(WatchBatch {
-                    names: std::mem::take(&mut names),
-                    rescan: std::mem::take(&mut rescan),
-                    stamp,
-                });
-                first = None;
-            }
+        if let Some(start) = first
+            && (last.elapsed() >= debounce || start.elapsed() >= burst_cap)
+        {
+            let stamp = DirStamp::capture(dir).unwrap_or_else(|_| DirStamp::missing());
+            callback(WatchBatch {
+                names: std::mem::take(&mut names),
+                rescan: std::mem::take(&mut rescan),
+                stamp,
+            });
+            first = None;
         }
     }
 }

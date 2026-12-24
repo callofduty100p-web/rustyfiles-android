@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions } from "types.slint";
@@ -8,18 +9,16 @@ export component SettingsView inherits Rectangle {
     height: 100%;
     background: Theme.bg();
 
-    property <int> content-padding: root.width < 768px ? 16 : 24;
-    property <int> card-radius: 12;
-    property <int> header-height: 64;
-    property <int> max-content-width: 768;
+    property <length> content-padding: root.width < 768px ? 16px : 24px;
+    property <length> card-radius: 12px;
+    property <length> header-height: 64px;
+    property <length> max-content-width: 768px;
 
     // Custom header (NO outer topbar)
     Rectangle {
         width: 100%;
         height: header-height;
         background: Theme.surface();
-        border-bottom: 1px solid Theme.divider();
-        padding: 0 content-padding;
 
         Text {
             x: (parent.width - max-content-width) / 2;
@@ -35,19 +34,22 @@ export component SettingsView inherits Rectangle {
     ScrollView {
         width: 100%;
         y: header-height;
-        height: 100% - header-height - (root.width < 768px ? 80px : 0);
-        background: Theme.bg();
+        height: parent.height - header-height - (root.width < 768px ? 80px : 0);
 
         VerticalLayout {
             width: 100%;
-            padding: 16px content-padding;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            padding-left: content-padding;
+            padding-right: content-padding;
             spacing: 16px;
             alignment: center;
 
             Rectangle {
                 width: root.width < 768px ? 100% : max-content-width;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
                 clip: true;
 
@@ -57,7 +59,7 @@ export component SettingsView inherits Rectangle {
 
                     // Appearance section
                     SettingsSection {
-                        title: "Appearance"
+                        title: "Appearance";
                     }
 
                     // Theme
@@ -105,7 +107,7 @@ export component SettingsView inherits Rectangle {
 
                     // Files section
                     SettingsSection {
-                        title: "Files"
+                        title: "Files";
                     }
 
                     // Default sort
@@ -163,7 +165,7 @@ export component SettingsView inherits Rectangle {
 
                     // Storage & cache section
                     SettingsSection {
-                        title: "Storage & cache"
+                        title: "Storage & cache";
                     }
 
                     // Cache usage bar
@@ -219,7 +221,7 @@ export component SettingsView inherits Rectangle {
 
                     // Network section
                     SettingsSection {
-                        title: "Network"
+                        title: "Network";
                     }
 
                     // Ferry visibility
@@ -268,7 +270,7 @@ export component SettingsView inherits Rectangle {
 
                     // About section
                     SettingsSection {
-                        title: "About"
+                        title: "About";
                     }
 
                     SettingsRow {
@@ -308,8 +310,6 @@ component SettingsSection {
         text: title;
         font-size: 12px;
         font-weight: 600;
-        letter-spacing: 0.5px;
-        text-transform: uppercase;
         color: Theme.inkMuted();
     }
 }
@@ -322,7 +322,10 @@ component SettingsRow {
 
     width: 100%;
     height: 56px;
-    padding: 0 16px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
 
     HorizontalLayout {
         width: 100%;
@@ -368,5 +371,4 @@ component Divider {
     width: 100%;
     height: 1px;
     background: Theme.divider();
-    margin: 0 16px;
 }

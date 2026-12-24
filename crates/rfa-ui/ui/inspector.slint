@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
@@ -11,7 +12,6 @@ export component InspectorView inherits Rectangle {
     width: 300px;
     height: 100%;
     background: Theme.surface();
-    border-left: 1px solid Theme.outline();
     clip: true;
     visible: root.visible;
 
@@ -26,7 +26,7 @@ export component InspectorView inherits Rectangle {
         EmptyState {
             icon: "file-text";
             title: VmStore.vm.inspector.section-title;
-            detail: "Select a file to inspect details and compute checksums."
+            detail: "Select a file to inspect details and compute checksums.";
         }
     } else : ScrollView {
         width: 100%;
@@ -49,8 +49,6 @@ export component InspectorView inherits Rectangle {
                     font-size: 13px;
                     font-weight: 600;
                     color: Theme.inkMuted();
-                    letter-spacing: 0.5px;
-                    text-transform: uppercase;
                 }
 
                 HorizontalLayout { spacing: 0; }
@@ -70,7 +68,8 @@ export component InspectorView inherits Rectangle {
                 height: 200px; // ~4:3 aspect for 300px width minus padding
                 max-height: 200px;
                 background: Theme.bg();
-                border: 1px solid Theme.outline();
+                border-width: 1px;
+                border-color: Theme.outline();
                 border-radius: 12px;
                 clip: true;
 
@@ -107,7 +106,7 @@ export component InspectorView inherits Rectangle {
                 }
 
                 Text {
-                    text: VmStore.vm.inspector.node.is-dir
+                    text: VmStore.vm.inspector.node.is-dir;
                         ? "Folder · {VmStore.vm.inspector.node.child-count-label}"
                         : "{VmStore.vm.inspector.node.type-label} · {VmStore.vm.inspector.node.size-label}";
                     font-size: 12px;
@@ -142,9 +141,9 @@ export component InspectorView inherits Rectangle {
             Rectangle {
                 width: 100%;
                 background: Theme.surfaceRaised();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: 12px;
-                padding: 16px;
 
                 VerticalLayout {
                     width: 100%;
@@ -155,8 +154,6 @@ export component InspectorView inherits Rectangle {
                         text: "Properties";
                         font-size: 11px;
                         font-weight: 600;
-                        letter-spacing: 0.5px;
-                        text-transform: uppercase;
                         color: Theme.inkMuted();
                     }
 
@@ -200,7 +197,7 @@ component PropertyRow {
             text: label;
             font-size: 12px;
             color: Theme.inkMuted();
-            vertical-align: center;
+            vertical-alignment: center;
         }
 
         Text {
@@ -209,7 +206,7 @@ component PropertyRow {
             font-size: 13px;
             color: Theme.ink();
             font-family: mono ? "monospace" : "inherit";
-            vertical-align: center;
+            vertical-alignment: center;
             overflow: elide;
             wrap: word-wrap;
         }
@@ -237,7 +234,7 @@ component SHA256Row {
             text: label;
             font-size: 12px;
             color: Theme.inkMuted();
-            vertical-align: center;
+            vertical-alignment: center;
         }
 
         if computing : HorizontalLayout {
@@ -249,8 +246,8 @@ component SHA256Row {
             Rectangle {
                 width: 14px;
                 height: 14px;
-                border: 2px solid Theme.accent();
-                border-right-color: "transparent";
+                border-width: 2px;
+                border-color: Theme.accent();
                 border-radius: 7px;
             }
 
@@ -259,30 +256,27 @@ component SHA256Row {
                 font-size: 12px;
                 font-weight: 500;
                 color: Theme.ink();
-                vertical-align: center;
+                vertical-alignment: center;
             }
-        } else if checksum.length > 0 : Text {
+        } else if checksum.character-count > 0 : Text {
             width: 1fr;
-            text: "{checksum.slice(0, 24)}…";
+            text: checksum;
             font-size: 11px;
             font-family: "monospace";
             color: Theme.ink();
-            vertical-align: center;
+            vertical-alignment: center;
             overflow: elide;
             wrap: no-wrap;
         } else : TouchArea {
             width: 1fr;
             height: 24px;
-            cursor: pointer;
             clicked => { on-compute(); }
             Text {
                 text: "Compute checksum";
                 font-size: 12px;
                 font-weight: 500;
                 color: Theme.ink();
-                vertical-align: center;
-                text-decoration: underline;
-                text-underline-offset: 2px;
+                vertical-alignment: center;
             }
         }
     }

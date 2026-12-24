@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions } from "types.slint";
@@ -8,17 +9,15 @@ export component FerryView inherits Rectangle {
     height: 100%;
     background: Theme.bg();
 
-    property <int> content-padding: root.width < 768px ? 16 : 24;
-    property <int> card-radius: 12;
-    property <int> header-height: 72;
+    property <length> content-padding: root.width < 768px ? 16px : 24px;
+    property <length> card-radius: 12px;
+    property <length> header-height: 72px;
 
     // Custom header area (NO outer topbar)
     Rectangle {
         width: 100%;
         height: header-height;
         background: Theme.surface();
-        border-bottom: 1px solid Theme.divider();
-        padding: 0 content-padding;
 
         VerticalLayout {
             width: 100%;
@@ -44,19 +43,22 @@ export component FerryView inherits Rectangle {
     ScrollView {
         width: 100%;
         y: header-height;
-        height: 100% - header-height - (root.width < 768px ? 80px : 0);
-        background: Theme.bg();
+        height: parent.height - header-height - (root.width < 768px ? 80px : 0);
 
         VerticalLayout {
             width: 100%;
-            padding: 16px content-padding;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            padding-left: content-padding;
+            padding-right: content-padding;
             spacing: 16px;
 
             // Incoming & active transfers section
             Rectangle {
                 width: 100%;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
                 clip: true;
 
@@ -68,17 +70,13 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 40px;
-                        padding: 0 16px;
                         background: Theme.surface();
-                        border-bottom: 1px solid Theme.divider();
 
                         Text {
-                            vertical-align: center;
+                            vertical-alignment: center;
                             text: "Incoming & active";
                             font-size: 12px;
                             font-weight: 600;
-                            letter-spacing: 0.5px;
-                            text-transform: uppercase;
                             color: Theme.inkMuted();
                         }
                     }
@@ -86,7 +84,6 @@ export component FerryView inherits Rectangle {
                     // Incoming list
                     if VmStore.vm.ferry.incoming-empty : Rectangle {
                         width: 100%;
-                        padding: 24px 16px;
                         EmptyState {
                             icon: "arrow-down";
                             title: "No incoming transfers";
@@ -97,9 +94,9 @@ export component FerryView inherits Rectangle {
                         spacing: 0;
 
                         for incoming[i] in VmStore.vm.ferry.incoming : IncomingRow {
-                            incoming-data: incoming,
-                            row-index: i,
-                            incoming-count: VmStore.vm.ferry.incoming.length,
+                            incoming-data: incoming;
+                            row-index: i;
+                            incoming-count: VmStore.vm.ferry.incoming.length;
                             on-accept => {
                                 AppActions.action("ferry-accept", incoming.id, "", false);
                             },
@@ -115,7 +112,8 @@ export component FerryView inherits Rectangle {
             Rectangle {
                 width: 100%;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
                 clip: true;
 
@@ -127,9 +125,7 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 48px;
-                        padding: 0 16px;
                         background: Theme.surface();
-                        border-bottom: 1px solid Theme.divider();
 
                         HorizontalLayout {
                             width: 100%;
@@ -140,8 +136,6 @@ export component FerryView inherits Rectangle {
                                 text: "Nearby devices";
                                 font-size: 12px;
                                 font-weight: 600;
-                                letter-spacing: 0.5px;
-                                text-transform: uppercase;
                                 color: Theme.inkMuted();
                             }
 
@@ -163,9 +157,7 @@ export component FerryView inherits Rectangle {
                     if VmStore.vm.ferry.queued-count > 0 : Rectangle {
                         width: 100%;
                         height: 48px;
-                        padding: 0 16px;
                         background: Theme.accentSubtle();
-                        border-bottom: 1px solid Theme.divider();
 
                         HorizontalLayout {
                             width: 100%;
@@ -196,11 +188,10 @@ export component FerryView inherits Rectangle {
                     // Peers list
                     if VmStore.vm.ferry.peers-empty : Rectangle {
                         width: 100%;
-                        padding: 32px 16px;
                         EmptyState {
                             icon: "radio";
                             title: VmStore.vm.ferry.visibility == "off" ? "Ferry discovery is off" : "Listening for nearby devices";
-                            detail: VmStore.vm.ferry.visibility == "off"
+                            detail: VmStore.vm.ferry.visibility == "off";
                                 ? "Switch visibility to Trusted or Everyone to discover peers."
                                 : "Keep both devices on the same Wi-Fi network.";
                         }
@@ -209,11 +200,11 @@ export component FerryView inherits Rectangle {
                         spacing: 0;
 
                         for peer[i] in VmStore.vm.ferry.peers : PeerRow {
-                            peer-data: peer,
-                            row-index: i,
-                            peers-count: VmStore.vm.ferry.peers.length,
-                            is-selected: peer.is-selected,
-                            queued-count: VmStore.vm.ferry.queued-count,
+                            peer-data: peer;
+                            row-index: i;
+                            peers-count: VmStore.vm.ferry.peers.length;
+                            is-selected: peer.is-selected;
+                            queued-count: VmStore.vm.ferry.queued-count;
                             on-click => {
                                 AppActions.action("ferry-select-peer", peer.id, "", false);
                             },
@@ -229,7 +220,8 @@ export component FerryView inherits Rectangle {
             if VmStore.vm.ferry.queued-count > 0 : Rectangle {
                 width: 100%;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
                 clip: true;
 
@@ -241,17 +233,13 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 40px;
-                        padding: 0 16px;
                         background: Theme.surface();
-                        border-bottom: 1px solid Theme.divider();
 
                         Text {
-                            vertical-align: center;
+                            vertical-alignment: center;
                             text: "Queued to send";
                             font-size: 12px;
                             font-weight: 600;
-                            letter-spacing: 0.5px;
-                            text-transform: uppercase;
                             color: Theme.inkMuted();
                         }
                     }
@@ -262,9 +250,9 @@ export component FerryView inherits Rectangle {
                         spacing: 0;
 
                         for node[i] in VmStore.vm.ferry.queued : QueuedRow {
-                            node-data: node,
-                            row-index: i,
-                            queued-count: VmStore.vm.ferry.queued.length,
+                            node-data: node;
+                            row-index: i;
+                            queued-count: VmStore.vm.ferry.queued.length;
                             on-remove => {
                                 AppActions.action("ferry-remove-queued", node.id, "", false);
                             }
@@ -275,9 +263,7 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 56px;
-                        padding: 0 16px;
                         background: Theme.surface();
-                        border-top: 1px solid Theme.divider();
 
                         HorizontalLayout {
                             width: 100%;
@@ -314,9 +300,9 @@ export component FerryView inherits Rectangle {
                 }
             } else if VmStore.vm.ferry.queued-empty && !VmStore.vm.ferry.peers-empty : Rectangle {
                 width: 100%;
-                padding: 24px 16px;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
 
                 EmptyState {
@@ -341,9 +327,9 @@ export component FerryView inherits Rectangle {
             y: (parent.height - 240px) / 2;
             width: root.width < 768px ? parent.width - 32px : 320px;
             background: Theme.surfaceRaised();
-            border: 1px solid Theme.divider();
+            border-width: 1px;
+            border-color: Theme.divider();
             border-radius: 16px;
-            padding: 20px;
             clip: true;
 
             VerticalLayout {
@@ -375,18 +361,16 @@ export component FerryView inherits Rectangle {
                 }
 
                 Text {
-                    horizontal-align: center;
+                    horizontal-alignment: center;
                     text: VmStore.vm.ferry.pairing-pin;
                     font-size: 36px;
                     font-weight: 700;
                     font-family: "JetBrains Mono", monospace;
-                    letter-spacing: 8px;
                     color: Theme.accentText();
-                    tabular-nums: true;
                 }
 
                 Text {
-                    horizontal-align: center;
+                    horizontal-alignment: center;
                     text: "Verify this code matches the receiving device before starting transfer.";
                     font-size: 13px;
                     color: Theme.inkMuted();
@@ -489,7 +473,7 @@ component IncomingRow {
                     clicked => { root.on-accept(); }
                 }
             } else : Text {
-                vertical-align: center;
+                vertical-alignment: center;
                 text: incoming-data.status-label;
                 font-size: 12px;
                 font-weight: 600;
@@ -527,14 +511,16 @@ component PeerRow {
 
     width: 100%;
     height: 56px;
-    padding: 0 16px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
     background: is-selected ? Theme.accentSubtle() : (row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised());
-    border-bottom: row-index < peers-count - 1 ? 1px solid Theme.divider() : 0px solid Theme.divider();
 
     TouchArea {
         width: 100%;
         height: 100%;
-        cursor: pointer;
+        mouse-cursor: pointer;
         clicked => { root.on-click(); }
     }
 
@@ -551,8 +537,8 @@ component PeerRow {
             background: Theme.accentSubtle();
 
             Text {
-                horizontal-align: center;
-                vertical-align: center;
+                horizontal-alignment: center;
+                vertical-alignment: center;
                 text: peer-data.initials;
                 font-size: 14px;
                 font-weight: 600;
@@ -599,7 +585,7 @@ component PeerRow {
 
         // Send/Pair button
         if queued-count > 0 : RfButton {
-            text: "Send " + string(queued-count) + " items";
+            text: "Send " + queued-count + " items";
             kind: "primary";
             compact: true;
             clicked => { root.on-send(); }
@@ -621,9 +607,11 @@ component QueuedRow {
 
     width: 100%;
     height: 56px;
-    padding: 0 16px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
     background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
-    border-bottom: row-index < queued-count - 1 ? 1px solid Theme.divider() : 0px solid Theme.divider();
 
     HorizontalLayout {
         width: 100%;

@@ -1,20 +1,5 @@
 import { Theme } from "theme.slint";
 
-export global VmStore {
-    in-out property <AppVm> vm;
-}
-
-export global Assets {
-    in-out property <[image]> thumbs;
-    public pure function has-thumb(i: int) -> bool {
-        return i >= 0 && i < Assets.thumbs.length;
-    }
-}
-
-export global AppActions {
-    callback action(name: string, arg: string, arg2: string, flag: bool);
-}
-
 export struct OptionVm {
     id: string,
     label: string,
@@ -112,7 +97,7 @@ export struct BucketVm {
     label: string,
     bytes-label: string,
     count-label: string,
-    percent: number,
+    percent: float,
     value-label: string,
     color: color
 }
@@ -123,11 +108,11 @@ export struct HomeVm {
     storage-title: string,
     storage-free-label: string,
     storage-used-label: string,
-    storage-percent: number,
-    seg-images: number,
-    seg-videos: number,
-    seg-docs: number,
-    seg-other: number,
+    storage-percent: float,
+    seg-images: float,
+    seg-videos: float,
+    seg-docs: float,
+    seg-other: float,
     legend: [LegendVm],
     categories: [CategoryVm],
     tools: [ToolVm],
@@ -260,7 +245,7 @@ export struct JobVm {
     status: string,
     status-label: string,
     status-icon: string,
-    progress: number,
+    progress: float,
     progress-label: string,
     bytes-label: string,
     time-label: string,
@@ -313,7 +298,7 @@ export struct IncomingVm {
     sender: string,
     device: string,
     size-label: string,
-    progress: number,
+    progress: float,
     progress-label: string,
     status-label: string,
     pending: bool
@@ -374,7 +359,7 @@ export struct SettingsVm {
     name-index: bool,
     cache-used-label: string,
     cache-budget-label: string,
-    cache-percent: number,
+    cache-percent: float,
     cache-options: [OptionVm],
     ferry-visibility: string,
     ferry-options: [OptionVm],
@@ -523,8 +508,8 @@ export struct PreviewVm {
     is-archive: bool,
     is-image: bool,
     is-folder: bool,
-    zoom: number,
-    rotation: number,
+    zoom: float,
+    rotation: float,
     zoom-label: string,
     page-label: string,
     error-label: string,
@@ -538,7 +523,7 @@ export struct AppVm {
     dynamic: bool,
     sidebar-locations: [SideItemVm],
     sidebar-pinned: [SideItemVm],
-    storage-percent: number,
+    storage-percent: float,
     storage-label: string,
     storage-side-title: string,
     pending-transfers: int,
@@ -566,3 +551,19 @@ export struct AppVm {
     preview: PreviewVm,
     modal-any: bool,
 }
+
+export global VmStore {
+    in-out property <AppVm> vm;
+}
+
+export global Assets {
+    in-out property <[image]> thumbs;
+    public pure function has-thumb(i: int) -> bool {
+        return i >= 0 && i < Assets.thumbs.length;
+    }
+}
+
+export global AppActions {
+    callback action(name: string, arg: string, arg2: string, flag: bool);
+}
+

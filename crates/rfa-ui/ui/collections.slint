@@ -1,6 +1,7 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
-import { VmStore, AppActions, Assets } from "types.slint";
+import { VmStore, AppActions, Assets, NodeVm } from "types.slint";
 import { SectionLabel, FileChip, RfTextField, Segmented, EmptyState, RfButton } from "widgets.slint";
 
 /// FavoritesView — pinned items + all folders with star toggle
@@ -30,11 +31,12 @@ export component FavoritesView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 24px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     // Title
                     Text {
@@ -54,10 +56,8 @@ export component FavoritesView inherits Rectangle {
                         width: root.width;
                         height: pinned-list.height;
 
-                        VerticalLayout {
-                            id: pinned-list;
+                        pinned-list := VerticalLayout {
                             spacing: 8px;
-                            alignment: stretch;
 
                             // Section header with count
                             Text {
@@ -74,11 +74,10 @@ export component FavoritesView inherits Rectangle {
                                 border-width: 1px;
                                 border-color: Theme.outline();
                                 clip: true;
-                                radius: 12px;
+                                border-radius: 12px;
 
                                 VerticalLayout {
                                     spacing: 0;
-                                    alignment: stretch;
 
                                     if VmStore.vm.favorites.empty : EmptyState {
                                         icon: "star";
@@ -94,17 +93,17 @@ export component FavoritesView inherits Rectangle {
                                                 min-height: 56px;
                                                 border-width: i < VmStore.vm.favorites.items.length - 1 ? 1px : 0;
                                                 border-color: Theme.outline();
-                                                border-side: bottom;
                                                 opacity: root.area.pressed ? 0.7 : 1.0;
 
                                                 HorizontalLayout {
                                                     spacing: 12px;
-                                                    padding: { left: 16px, right: 16px };
-                                                    alignment: center_y;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
 
                                                     // Main content button
                                                     TouchArea {
-                                                        cursor: pointer;
+                                                        mouse-cursor: pointer;
                                                         property <string> node-id: root.node-id;
                                                         property <bool> is-dir-or-archive: root.is-dir-or-archive;
                                                         clicked => {
@@ -117,7 +116,7 @@ export component FavoritesView inherits Rectangle {
 
                                                         HorizontalLayout {
                                                             spacing: 12px;
-                                                            alignment: center_y;
+                                                            cross-axis-alignment: center;
 
                                                             FileChip {
                                                                 node: item;
@@ -126,7 +125,6 @@ export component FavoritesView inherits Rectangle {
 
                                                             VerticalLayout {
                                                                 spacing: 2px;
-                                                                alignment: stretch;
 
                                                                 Text {
                                                                     text: item.name;
@@ -149,7 +147,7 @@ export component FavoritesView inherits Rectangle {
 
                                                     // Star toggle button
                                                     TouchArea {
-                                                        cursor: pointer;
+                                                        mouse-cursor: pointer;
                                                         property <string> node-id: root.node-id;
                                                         clicked => {
                                                             AppActions.action("toggle-favorite", root.node-id, "", false);
@@ -158,7 +156,7 @@ export component FavoritesView inherits Rectangle {
                                                         Rectangle {
                                                             width: 40px;
                                                             height: 40px;
-                                                            radius: 20px;
+                                                            border-radius: 20px;
                                                             background: root.area.hovered ? Theme.hover() : (root.area.pressed ? Theme.pressed() : transparent);
 
                                                             AppIcon {
@@ -185,10 +183,8 @@ export component FavoritesView inherits Rectangle {
                         width: root.width;
                         height: folders-list.height;
 
-                        VerticalLayout {
-                            id: folders-list;
+                        folders-list := VerticalLayout {
                             spacing: 8px;
-                            alignment: stretch;
 
                             Text {
                                 text: "All folders";
@@ -203,11 +199,10 @@ export component FavoritesView inherits Rectangle {
                                 border-width: 1px;
                                 border-color: Theme.outline();
                                 clip: true;
-                                radius: 12px;
+                                border-radius: 12px;
 
                                 VerticalLayout {
                                     spacing: 0;
-                                    alignment: stretch;
 
                                     for folder[i] in VmStore.vm.browser.primary.items : // Note: favorites view doesn't have folders in VM; using browser items as placeholder
                                         if folder.is-dir && folder.backend == "local" && !folder.id.starts-with("root:") : TouchArea {
@@ -219,16 +214,16 @@ export component FavoritesView inherits Rectangle {
                                                 min-height: 52px;
                                                 border-width: i < VmStore.vm.browser.primary.items.length - 1 ? 1px : 0;
                                                 border-color: Theme.outline();
-                                                border-side: bottom;
                                                 opacity: root.area.pressed ? 0.7 : 1.0;
 
                                                 HorizontalLayout {
                                                     spacing: 12px;
-                                                    padding: { left: 16px, right: 16px };
-                                                    alignment: center_y;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
 
                                                     TouchArea {
-                                                        cursor: pointer;
+                                                        mouse-cursor: pointer;
                                                         property <string> node-id: root.node-id;
                                                         clicked => {
                                                             AppActions.action("open", root.node-id, "", false);
@@ -236,7 +231,7 @@ export component FavoritesView inherits Rectangle {
 
                                                         HorizontalLayout {
                                                             spacing: 12px;
-                                                            alignment: center_y;
+                                                            cross-axis-alignment: center;
 
                                                             FileChip {
                                                                 node: folder;
@@ -255,7 +250,7 @@ export component FavoritesView inherits Rectangle {
                                                     }
 
                                                     TouchArea {
-                                                        cursor: pointer;
+                                                        mouse-cursor: pointer;
                                                         property <string> node-id: root.node-id;
                                                         clicked => {
                                                             AppActions.action("toggle-favorite", root.node-id, "", false);
@@ -264,7 +259,7 @@ export component FavoritesView inherits Rectangle {
                                                         Rectangle {
                                                             width: 40px;
                                                             height: 40px;
-                                                            radius: 20px;
+                                                            border-radius: 20px;
                                                             background: root.area.hovered ? Theme.hover() : (root.area.pressed ? Theme.pressed() : transparent);
 
                                                             AppIcon {
@@ -317,16 +312,16 @@ export component BigFilesView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 20px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     // Title and summary
                     VerticalLayout {
                         spacing: 4px;
-                        alignment: stretch;
 
                         Text {
                             text: "Large files";
@@ -347,14 +342,13 @@ export component BigFilesView inherits Rectangle {
                         width: root.width;
                         height: threshold-row.height;
 
-                        HorizontalLayout {
-                            id: threshold-row;
+                        threshold-row := HorizontalLayout {
                             spacing: 8px;
-                            alignment: center_y;
+                            cross-axis-alignment: center;
                             property <bool> wrap: true;
 
                             for thresh[i] in VmStore.vm.bigfiles.thresholds : TouchArea {
-                                cursor: pointer;
+                                mouse-cursor: pointer;
                                 property <string> thresh-id: thresh.id;
                                 property <bool> active: thresh.active;
                                 clicked => {
@@ -368,16 +362,16 @@ export component BigFilesView inherits Rectangle {
                                     background: root.active ? Theme.accentSubtle() : Theme.surface();
                                     border-width: root.active ? 0 : 1px;
                                     border-color: Theme.outline();
-                                    radius: 8px;
+                                    border-radius: 8px;
                                     clip: true;
 
-                                    Text {
-                                        id: thresh-chip;
+                                    thresh-chip := Text {
                                         text: thresh.label;
                                         font-size: 13px;
                                         font-weight: root.active ? 600 : 500;
                                         color: root.active ? Theme.onAccentSubtle() : Theme.inkMuted();
-                                        padding: { left: 14px, right: 14px };
+                                        padding-left: 14px;
+                                        padding-right: 14px;
                                     }
                                 }
                                 property <bool> hovered: has-hover;
@@ -391,18 +385,16 @@ export component BigFilesView inherits Rectangle {
                         width: root.width;
                         height: files-card.height;
 
-                        Rectangle {
-                            id: files-card;
+                        files-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 12px;
+                            border-radius: 12px;
 
                             VerticalLayout {
                                 spacing: 0;
-                                alignment: stretch;
 
                                 if VmStore.vm.bigfiles.empty : EmptyState {
                                     icon: "database";
@@ -411,25 +403,25 @@ export component BigFilesView inherits Rectangle {
                                 } else {
                                     for file[i] in VmStore.vm.bigfiles.files : TouchArea {
                                         property <string> node-id: file.id;
-                                        property <number> size-pct: file.size > 0 ? (file.size * 100.0 / VmStore.vm.bigfiles.files[0].size) : 4;
-                                        property <number> clamped-pct: math.max(4, root.size-pct);
+                                        property <float> size-pct: file.size > 0 ? (file.size * 100.0 / VmStore.vm.bigfiles.files[0].size) : 4;
+                                        property <float> clamped-pct: max(4, root.size-pct);
 
                                         Rectangle {
                                             width: root.width;
                                             min-height: 60px;
                                             border-width: i < VmStore.vm.bigfiles.files.length - 1 ? 1px : 0;
                                             border-color: Theme.divider();
-                                            border-side: bottom;
                                             opacity: root.area.pressed ? 0.7 : 1.0;
 
                                             HorizontalLayout {
                                                 spacing: 12px;
-                                                padding: { left: 16px, right: 16px };
-                                                alignment: center_y;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
 
                                                 // Main file button
                                                 TouchArea {
-                                                    cursor: pointer;
+                                                    mouse-cursor: pointer;
                                                     property <string> node-id: root.node-id;
                                                     clicked => {
                                                         AppActions.action("preview", root.node-id, "", false);
@@ -437,7 +429,7 @@ export component BigFilesView inherits Rectangle {
 
                                                     HorizontalLayout {
                                                         spacing: 12px;
-                                                        alignment: center_y;
+                                                        cross-axis-alignment: center;
 
                                                         FileChip {
                                                             node: file;
@@ -446,11 +438,10 @@ export component BigFilesView inherits Rectangle {
 
                                                         VerticalLayout {
                                                             spacing: 4px;
-                                                            alignment: stretch;
 
                                                             HorizontalLayout {
                                                                 spacing: 8px;
-                                                                alignment: center_y;
+                                                                cross-axis-alignment: center;
 
                                                                 Text {
                                                                     text: file.name;
@@ -482,14 +473,14 @@ export component BigFilesView inherits Rectangle {
                                                                 width: root.width;
                                                                 height: 6px;
                                                                 background: Theme.surfaceSunken();
-                                                                radius: 3px;
+                                                                border-radius: 3px;
                                                                 clip: true;
 
                                                                 Rectangle {
                                                                     width: root.width * root.clamped-pct / 100.0;
                                                                     height: root.height;
                                                                     background: Theme.accent();
-                                                                    radius: 3px;
+                                                                    border-radius: 3px;
                                                                 }
                                                             }
                                                         }
@@ -498,7 +489,7 @@ export component BigFilesView inherits Rectangle {
 
                                                 // Trash button
                                                 TouchArea {
-                                                    cursor: pointer;
+                                                    mouse-cursor: pointer;
                                                     property <string> node-id: root.node-id;
                                                     clicked => {
                                                         AppActions.action("node-trash", root.node-id, "", false);
@@ -507,7 +498,7 @@ export component BigFilesView inherits Rectangle {
                                                     Rectangle {
                                                         width: 40px;
                                                         height: 40px;
-                                                        radius: 20px;
+                                                        border-radius: 20px;
                                                         background: root.area.hovered ? Theme.dangerSubtle() : (root.area.pressed ? Theme.pressed() : transparent);
 
                                                         AppIcon {
@@ -559,16 +550,16 @@ export component SearchView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 20px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     // Title
                     VerticalLayout {
                         spacing: 4px;
-                        alignment: stretch;
 
                         Text {
                             text: "Search name index";
@@ -603,14 +594,13 @@ export component SearchView inherits Rectangle {
                         width: root.width;
                         height: filter-row.height;
 
-                        HorizontalLayout {
-                            id: filter-row;
+                        filter-row := HorizontalLayout {
                             spacing: 8px;
-                            alignment: center_y;
+                            cross-axis-alignment: center;
                             property <bool> wrap: true;
 
                             for filter[i] in VmStore.vm.search.filters : TouchArea {
-                                cursor: pointer;
+                                mouse-cursor: pointer;
                                 property <string> filter-id: filter.id;
                                 property <bool> active: filter.active;
                                 clicked => {
@@ -622,16 +612,16 @@ export component SearchView inherits Rectangle {
                                     height: 32px;
                                     background: root.active ? Theme.surfaceRaised() : transparent;
                                     border-width: root.active ? 0 : 0;
-                                    radius: 8px;
+                                    border-radius: 8px;
                                     clip: true;
 
-                                    Text {
-                                        id: filter-chip;
+                                    filter-chip := Text {
                                         text: filter.label;
                                         font-size: 13px;
                                         font-weight: root.active ? 500 : 500;
                                         color: root.active ? Theme.ink() : Theme.inkMuted();
-                                        padding: { left: 12px, right: 12px };
+                                        padding-left: 12px;
+                                        padding-right: 12px;
                                     }
                                 }
                                 property <bool> hovered: has-hover;
@@ -645,16 +635,17 @@ export component SearchView inherits Rectangle {
                         width: root.width;
                         height: results-card.height;
 
-                        VerticalLayout {
-                            id: results-card-inner;
+                        results-card-inner := VerticalLayout {
                             spacing: 0;
-                            alignment: stretch;
 
                             // Results count header
                             if VmStore.vm.search.has-query && !VmStore.vm.search.empty : HorizontalLayout {
                                 spacing: 12px;
-                                padding: { left: 16px, right: 16px, top: 12px, bottom: 8px };
-                                alignment: center_y;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 8px;
+                                cross-axis-alignment: center;
 
                                 Text {
                                     text: VmStore.vm.search.result-count-label;
@@ -670,7 +661,7 @@ export component SearchView inherits Rectangle {
                                 background: Theme.surface();
                                 border-width: 1px;
                                 border-color: Theme.outline();
-                                radius: 12px;
+                                border-radius: 12px;
 
                                 VerticalLayout {
                                     alignment: center;
@@ -689,11 +680,10 @@ export component SearchView inherits Rectangle {
                                 border-width: 1px;
                                 border-color: Theme.outline();
                                 clip: true;
-                                radius: 12px;
+                                border-radius: 12px;
 
                                 VerticalLayout {
                                     spacing: 0;
-                                    alignment: stretch;
 
                                     if VmStore.vm.search.has-query && VmStore.vm.search.empty : EmptyState {
                                         icon: "search";
@@ -716,13 +706,13 @@ export component SearchView inherits Rectangle {
                                                 min-height: 56px;
                                                 border-width: i < VmStore.vm.search.results.length - 1 ? 1px : 0;
                                                 border-color: Theme.divider();
-                                                border-side: bottom;
                                                 opacity: root.area.pressed ? 0.7 : 1.0;
 
                                                 HorizontalLayout {
                                                     spacing: 12px;
-                                                    padding: { left: 16px, right: 16px };
-                                                    alignment: center_y;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
 
                                                     FileChip {
                                                         node: result;
@@ -731,7 +721,6 @@ export component SearchView inherits Rectangle {
 
                                                     VerticalLayout {
                                                         spacing: 2px;
-                                                        alignment: stretch;
 
                                                         Text {
                                                             text: result.name;
@@ -797,20 +786,20 @@ export component TrashView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 20px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     // Header with actions
                     HorizontalLayout {
                         spacing: 12px;
-                        alignment: center_y;
+                        cross-axis-alignment: center;
 
                         VerticalLayout {
                             spacing: 4px;
-                            alignment: stretch;
 
                             Text {
                                 text: "Trash";
@@ -829,7 +818,7 @@ export component TrashView inherits Rectangle {
                         // Action buttons (only when items exist)
                         if !VmStore.vm.trash.empty : HorizontalLayout {
                             spacing: 8px;
-                            alignment: center_y;
+                            cross-axis-alignment: center;
 
                             RfButton {
                                 text: "Restore all";
@@ -855,18 +844,16 @@ export component TrashView inherits Rectangle {
                         width: root.width;
                         height: trash-card.height;
 
-                        Rectangle {
-                            id: trash-card;
+                        trash-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 12px;
+                            border-radius: 12px;
 
                             VerticalLayout {
                                 spacing: 0;
-                                alignment: stretch;
 
                                 if VmStore.vm.trash.empty : EmptyState {
                                     icon: "trash-2";
@@ -878,7 +865,6 @@ export component TrashView inherits Rectangle {
                                         min-height: 56px;
                                         border-width: i < VmStore.vm.trash.items.length - 1 ? 1px : 0;
                                         border-color: Theme.divider();
-                                        border-side: bottom;
 
                                         // Selection checkbox area (left)
                                         TouchArea {
@@ -886,7 +872,7 @@ export component TrashView inherits Rectangle {
                                             y: 0;
                                             width: 48px;
                                             height: root.height;
-                                            cursor: pointer;
+                                            mouse-cursor: pointer;
                                             property <string> node-id: item.id;
                                             property <bool> selected: item.selected;
                                             clicked => {
@@ -896,7 +882,7 @@ export component TrashView inherits Rectangle {
                                             Rectangle {
                                                 width: 24px;
                                                 height: 24px;
-                                                radius: 4px;
+                                                border-radius: 4px;
                                                 border-width: root.selected ? 0 : 2px;
                                                 border-color: root.selected ? transparent : Theme.outlineStrong();
                                                 background: root.selected ? Theme.accent() : transparent;
@@ -918,7 +904,7 @@ export component TrashView inherits Rectangle {
                                             x: 48px;
                                             width: root.width - 108px;
                                             height: root.height;
-                                            cursor: pointer;
+                                            mouse-cursor: pointer;
                                             property <string> node-id: item.id;
                                             clicked => {
                                                 AppActions.action("preview", root.node-id, "", false);
@@ -926,8 +912,9 @@ export component TrashView inherits Rectangle {
 
                                             HorizontalLayout {
                                                 spacing: 12px;
-                                                padding: { left: 16px, right: 0 };
-                                                alignment: center_y;
+                                                padding-left: 16px;
+                                                padding-right: 0;
+                                                cross-axis-alignment: center;
 
                                                 FileChip {
                                                     node: item;
@@ -936,7 +923,6 @@ export component TrashView inherits Rectangle {
 
                                                 VerticalLayout {
                                                     spacing: 2px;
-                                                    alignment: stretch;
 
                                                     Text {
                                                         text: item.name;
@@ -962,7 +948,7 @@ export component TrashView inherits Rectangle {
                                             x: root.width - 60px;
                                             width: 60px;
                                             height: root.height;
-                                            cursor: pointer;
+                                            mouse-cursor: pointer;
                                             property <string> node-id: item.id;
                                             clicked => {
                                                 AppActions.action("node-restore", root.node-id, "", false);
@@ -971,7 +957,7 @@ export component TrashView inherits Rectangle {
                                             Rectangle {
                                                 width: 44px;
                                                 height: 32px;
-                                                radius: 6px;
+                                                border-radius: 6px;
                                                 border-width: 1px;
                                                 border-color: Theme.outline();
                                                 background: root.area.hovered ? Theme.hover() : (root.area.pressed ? Theme.pressed() : transparent);
@@ -981,7 +967,8 @@ export component TrashView inherits Rectangle {
                                                 HorizontalLayout {
                                                     spacing: 4px;
                                                     alignment: center;
-                                                    padding: { left: 6px, right: 6px };
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
 
                                                     AppIcon {
                                                         name: "rotate-ccw";
@@ -1008,11 +995,10 @@ export component TrashView inherits Rectangle {
                         width: root.width;
                         height: 56px;
                         background: Theme.selectionBar();
-                        padding: { left: 16px, right: 16px };
 
                         HorizontalLayout {
                             spacing: 12px;
-                            alignment: center_y;
+                            cross-axis-alignment: center;
 
                             Text {
                                 text: VmStore.vm.trash.selected-label;
@@ -1072,16 +1058,16 @@ export component ArchivesView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 20px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     // Title
                     VerticalLayout {
                         spacing: 4px;
-                        alignment: stretch;
 
                         Text {
                             text: "Archives";
@@ -1101,18 +1087,16 @@ export component ArchivesView inherits Rectangle {
                         width: root.width;
                         height: archives-card.height;
 
-                        Rectangle {
-                            id: archives-card;
+                        archives-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 12px;
+                            border-radius: 12px;
 
                             VerticalLayout {
                                 spacing: 0;
-                                alignment: stretch;
 
                                 if VmStore.vm.archives.empty : EmptyState {
                                     icon: "archive";
@@ -1130,13 +1114,13 @@ export component ArchivesView inherits Rectangle {
                                             min-height: 56px;
                                             border-width: i < VmStore.vm.archives.items.length - 1 ? 1px : 0;
                                             border-color: Theme.divider();
-                                            border-side: bottom;
                                             opacity: root.area.pressed ? 0.7 : 1.0;
 
                                             HorizontalLayout {
                                                 spacing: 12px;
-                                                padding: { left: 16px, right: 16px };
-                                                alignment: center_y;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
 
                                                 FileChip {
                                                     node: archive;
@@ -1145,7 +1129,6 @@ export component ArchivesView inherits Rectangle {
 
                                                 VerticalLayout {
                                                     spacing: 2px;
-                                                    alignment: stretch;
 
                                                     Text {
                                                         text: archive.name;
@@ -1203,16 +1186,16 @@ export component RecentView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 20px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     // Title
                     VerticalLayout {
                         spacing: 4px;
-                        alignment: stretch;
 
                         Text {
                             text: "Recent";
@@ -1232,18 +1215,16 @@ export component RecentView inherits Rectangle {
                         width: root.width;
                         height: recent-card.height;
 
-                        Rectangle {
-                            id: recent-card;
+                        recent-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 12px;
+                            border-radius: 12px;
 
                             VerticalLayout {
                                 spacing: 0;
-                                alignment: stretch;
 
                                 if VmStore.vm.recent.empty : EmptyState {
                                     icon: "clock";
@@ -1261,13 +1242,13 @@ export component RecentView inherits Rectangle {
                                             min-height: 60px;
                                             border-width: i < VmStore.vm.recent.items.length - 1 ? 1px : 0;
                                             border-color: Theme.divider();
-                                            border-side: bottom;
                                             opacity: root.area.pressed ? 0.7 : 1.0;
 
                                             HorizontalLayout {
                                                 spacing: 12px;
-                                                padding: { left: 16px, right: 16px };
-                                                alignment: center_y;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
 
                                                 FileChip {
                                                     node: recent;
@@ -1276,7 +1257,6 @@ export component RecentView inherits Rectangle {
 
                                                 VerticalLayout {
                                                     spacing: 2px;
-                                                    alignment: stretch;
 
                                                     Text {
                                                         text: recent.name;
@@ -1312,7 +1292,7 @@ export component RecentView inherits Rectangle {
 export component SimpleCollectionView inherits Rectangle {
     in property <string> title: "";
     in property <string> subtitle: "";
-    in property <[VmStore.NodeVm]> items: [];
+    in property <[NodeVm]> items: [];
     in property <string> empty-text: "No items";
     in property <bool> empty: false;
     in property <bool> is-desktop: root.width >= 768px;
@@ -1341,15 +1321,15 @@ export component SimpleCollectionView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column;
+                content-column := VerticalLayout {
                     spacing: 20px;
-                    padding: { left: root.content-padding, right: root.content-padding, top: 20px, bottom: root.bottom-padding };
-                    alignment: stretch;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
 
                     if root.title != "" : VerticalLayout {
                         spacing: 4px;
-                        alignment: stretch;
 
                         Text {
                             text: root.title;
@@ -1368,18 +1348,16 @@ export component SimpleCollectionView inherits Rectangle {
                         width: root.width;
                         height: list-card.height;
 
-                        Rectangle {
-                            id: list-card;
+                        list-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 12px;
+                            border-radius: 12px;
 
                             VerticalLayout {
                                 spacing: 0;
-                                alignment: stretch;
 
                                 if root.empty : EmptyState {
                                     icon: "folder";
@@ -1402,13 +1380,13 @@ export component SimpleCollectionView inherits Rectangle {
                                             min-height: 56px;
                                             border-width: i < root.items.length - 1 ? 1px : 0;
                                             border-color: Theme.divider();
-                                            border-side: bottom;
                                             opacity: root.area.pressed ? 0.7 : 1.0;
 
                                             HorizontalLayout {
                                                 spacing: 12px;
-                                                padding: { left: 16px, right: 16px };
-                                                alignment: center_y;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
 
                                                 FileChip {
                                                     node: item;
@@ -1417,7 +1395,6 @@ export component SimpleCollectionView inherits Rectangle {
 
                                                 VerticalLayout {
                                                     spacing: 2px;
-                                                    alignment: stretch;
 
                                                     Text {
                                                         text: item.name;

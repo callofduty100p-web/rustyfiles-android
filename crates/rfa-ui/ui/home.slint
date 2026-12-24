@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
@@ -31,16 +32,12 @@ export component HomeView inherits Rectangle {
                 height: content-column.height;
                 background: Theme.bg();
 
-                VerticalLayout {
-                    id: content-column
-                    spacing: 24px
-                    padding: {
-                        left: root.content-padding
-                        right: root.content-padding
-                        top: 20px
-                        bottom: root.bottom-padding
-                    }
-                    alignment: stretch
+                content-column := VerticalLayout {
+                    spacing: 24px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;alignment: stretch;
 
                     // Title "Files"
                     Text {
@@ -55,7 +52,7 @@ export component HomeView inherits Rectangle {
                     TouchArea {
                         width: root.width;
                         height: 44px;
-                        cursor: pointer;
+                        mouse-cursor: pointer;
                         clicked => {
                             AppActions.action("navigate", "search", "", false);
                         }
@@ -66,12 +63,12 @@ export component HomeView inherits Rectangle {
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 10px;
+                            border-radius: 10px;
 
                             HorizontalLayout {
                                 spacing: 10px;
-                                padding: { left: 14px, right: 14px }
-                                alignment: center_y;
+                                padding-left: 14px;
+                                padding-right: 14px;cross-axis-alignment: center;
 
                                 AppIcon {
                                     name: "search";
@@ -96,31 +93,28 @@ export component HomeView inherits Rectangle {
                     TouchArea {
                         width: root.width;
                         height: storage-card.height;
-                        cursor: pointer;
+                        mouse-cursor: pointer;
                         clicked => {
                             AppActions.action("navigate", "browser", "root:internal", false);
                         }
                         property <bool> hovered: has-hover;
                         property <bool> pressed: pressed;
 
-                        Rectangle {
-                            id: storage-card;
+                        storage-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 16px;
-                            padding: 16px;
+                            border-radius: 16px;
 
                             VerticalLayout {
                                 spacing: 12px;
-                                alignment: stretch;
 
                                 // Header row
                                 HorizontalLayout {
                                     spacing: 8px;
-                                    alignment: center_y;
+                                    cross-axis-alignment: center;
 
                                     Text {
                                         text: VmStore.vm.home.storage-title; // "Internal storage"
@@ -141,13 +135,12 @@ export component HomeView inherits Rectangle {
                                     width: root.width;
                                     height: 10px;
                                     background: Theme.surfaceSunken();
-                                    radius: 5px;
+                                    border-radius: 5px;
                                     clip: true;
 
                                     HorizontalLayout {
                                         spacing: 2px;
-                                        alignment: stretch;
-                                        property <number> total-pct: max(0.001, VmStore.vm.home.seg-images + VmStore.vm.home.seg-videos + VmStore.vm.home.seg-docs + VmStore.vm.home.seg-other);
+                                        property <float> total-pct: max(0.001, VmStore.vm.home.seg-images + VmStore.vm.home.seg-videos + VmStore.vm.home.seg-docs + VmStore.vm.home.seg-other);
 
                                         // Images segment - #12996A
                                         Rectangle {
@@ -186,17 +179,17 @@ export component HomeView inherits Rectangle {
                                 // Legend row
                                 HorizontalLayout {
                                     spacing: 16px;
-                                    alignment: center_y;
+                                    cross-axis-alignment: center;
 
                                     for legend[i] in VmStore.vm.home.legend : HorizontalLayout {
                                         spacing: 6px;
-                                        alignment: center_y;
+                                        cross-axis-alignment: center;
 
                                         Rectangle {
                                             width: 8px;
                                             height: 8px;
                                             background: legend.color;
-                                            radius: 4px;
+                                            border-radius: 4px;
                                         }
                                         Text {
                                             text: legend.label;
@@ -212,7 +205,7 @@ export component HomeView inherits Rectangle {
                             width: root.width;
                             height: root.height;
                             background: hovered ? Theme.hover() : (pressed ? Theme.pressed() : transparent);
-                            radius: 16px;
+                            border-radius: 16px;
                         }
                     }
 
@@ -221,21 +214,19 @@ export component HomeView inherits Rectangle {
                         width: root.width;
                         height: pinned-section.height;
 
-                        VerticalLayout {
-                            id: pinned-section;
+                        pinned-section := VerticalLayout {
                             spacing: 12px;
-                            alignment: stretch;
 
                             // Section header with "Manage" link
                             HorizontalLayout {
                                 spacing: 8px;
-                                alignment: center_y;
+                                cross-axis-alignment: center;
 
                                 SectionLabel {
                                     text: "Pinned";
                                 }
                                 TouchArea {
-                                    cursor: pointer;
+                                    mouse-cursor: pointer;
                                     clicked => {
                                         AppActions.action("navigate", "favorites", "", false);
                                     }
@@ -251,12 +242,11 @@ export component HomeView inherits Rectangle {
                             // 4-column grid of categories
                             GridLayout {
                                 columns: 4;
-                                row-spacing: 16px;
-                                column-spacing: 8px;
-                                alignment: stretch;
+                                spacing-vertical: 16px;
+                                spacing-horizontal: 8px;
 
                                 for cat[i] in VmStore.vm.home.categories : TouchArea {
-                                    cursor: pointer;
+                                    mouse-cursor: pointer;
                                     property <string> route: cat.route;
                                     property <string> location-id: cat.location-id;
                                     clicked => {
@@ -265,7 +255,7 @@ export component HomeView inherits Rectangle {
 
                                     VerticalLayout {
                                         spacing: 6px;
-                                        alignment: center_x;
+                                        cross-axis-alignment: center;
 
                                         // Category tile (48px, radius 12px)
                                         Rectangle {
@@ -274,7 +264,7 @@ export component HomeView inherits Rectangle {
                                             background: cat.tile-bg;
                                             border-width: 1px;
                                             border-color: cat.tile-border;
-                                            radius: 12px;
+                                            border-radius: 12px;
                                             clip: true;
 
                                             HorizontalLayout {
@@ -293,7 +283,7 @@ export component HomeView inherits Rectangle {
                                                 width: 10px;
                                                 height: 10px;
                                                 background: Theme.accent();
-                                                radius: 5px;
+                                                border-radius: 5px;
                                                 border-width: 2px;
                                                 border-color: Theme.bg();
                                             }
@@ -321,28 +311,29 @@ export component HomeView inherits Rectangle {
                         width: root.width;
                         height: tools-card.height;
 
-                        Rectangle {
-                            id: tools-card;
+                        tools-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 14px;
+                            border-radius: 14px;
 
                             VerticalLayout {
                                 spacing: 0;
-                                alignment: stretch;
 
                                 // Section header
                                 SectionLabel {
                                     text: "Tools";
-                                    padding: { left: 16px, right: 16px, top: 12px, bottom: 8px };
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    padding-top: 12px;
+                                    padding-bottom: 8px;
                                 }
 
                                 // 4 tool rows from vm.home.tools
                                 for tool[i] in VmStore.vm.home.tools : TouchArea {
-                                    cursor: pointer;
+                                    mouse-cursor: pointer;
                                     property <string> route: tool.route;
                                     clicked => {
                                         AppActions.action("navigate", root.route, "", false);
@@ -354,19 +345,21 @@ export component HomeView inherits Rectangle {
                                         // Divider for all but last
                                         border-width: i < VmStore.vm.home.tools.length - 1 ? 1px : 0;
                                         border-color: Theme.divider();
-                                        border-side: bottom;
 
                                         HorizontalLayout {
                                             spacing: 12px;
-                                            padding: { left: 16px, right: 16px, top: 10px, bottom: 10px };
-                                            alignment: center_y;
+                                            padding-left: 16px;
+                                            padding-right: 16px;
+                                            padding-top: 10px;
+                                            padding-bottom: 10px;
+                                            cross-axis-alignment: center;
 
                                             // Tinted icon box (32px, accentSubtle/onAccentSubtle)
                                             Rectangle {
                                                 width: 32px;
                                                 height: 32px;
                                                 background: Theme.accentSubtle();
-                                                radius: 8px;
+                                                border-radius: 8px;
 
                                                 AppIcon {
                                                     name: tool.icon;
@@ -379,7 +372,6 @@ export component HomeView inherits Rectangle {
 
                                             VerticalLayout {
                                                 spacing: 2px;
-                                                alignment: stretch;
 
                                                 Text {
                                                     text: tool.label;
@@ -423,21 +415,19 @@ export component HomeView inherits Rectangle {
                         width: root.width;
                         height: recent-section.height;
 
-                        VerticalLayout {
-                            id: recent-section;
+                        recent-section := VerticalLayout {
                             spacing: 12px;
-                            alignment: stretch;
 
                             // Section header with "View all" link
                             HorizontalLayout {
                                 spacing: 8px;
-                                alignment: center_y;
+                                cross-axis-alignment: center;
 
                                 SectionLabel {
                                     text: "Recent";
                                 }
                                 TouchArea {
-                                    cursor: pointer;
+                                    mouse-cursor: pointer;
                                     clicked => {
                                         AppActions.action("navigate", "recent", "", false);
                                     }
@@ -457,11 +447,10 @@ export component HomeView inherits Rectangle {
                                 border-width: 1px;
                                 border-color: Theme.outline();
                                 clip: true;
-                                radius: 14px;
+                                border-radius: 14px;
 
                                 VerticalLayout {
                                     spacing: 0;
-                                    alignment: stretch;
 
                                     if VmStore.vm.home.recent-empty : EmptyState {
                                         icon: "clock";
@@ -469,7 +458,7 @@ export component HomeView inherits Rectangle {
                                         detail: "Files you open will appear here";
                                     } else {
                                         for recent[i] in VmStore.vm.home.recent : TouchArea {
-                                            cursor: pointer;
+                                            mouse-cursor: pointer;
                                             property <string> node-id: recent.id;
                                             clicked => {
                                                 AppActions.action("preview", root.node-id, "", false);
@@ -480,12 +469,14 @@ export component HomeView inherits Rectangle {
                                                 min-height: 60px;
                                                 border-width: i < VmStore.vm.home.recent.length - 1 ? 1px : 0;
                                                 border-color: Theme.divider();
-                                                border-side: bottom;
 
                                                 HorizontalLayout {
                                                     spacing: 12px;
-                                                    padding: { left: 16px, right: 16px, top: 10px, bottom: 10px };
-                                                    alignment: center_y;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    padding-top: 10px;
+                                                    padding-bottom: 10px;
+                                                    cross-axis-alignment: center;
 
                                                     FileChip {
                                                         node: recent;
@@ -494,7 +485,6 @@ export component HomeView inherits Rectangle {
 
                                                     VerticalLayout {
                                                         spacing: 2px;
-                                                        alignment: stretch;
 
                                                         Text {
                                                             text: recent.name;
@@ -533,28 +523,24 @@ export component HomeView inherits Rectangle {
                         width: root.width;
                         height: breakdown-card.height;
 
-                        Rectangle {
-                            id: breakdown-card;
+                        breakdown-card := Rectangle {
                             width: root.width;
                             background: Theme.surface();
                             border-width: 1px;
                             border-color: Theme.outline();
                             clip: true;
-                            radius: 14px;
-                            padding: 16px;
+                            border-radius: 14px;
 
                             VerticalLayout {
                                 spacing: 16px;
-                                alignment: stretch;
 
                                 // Header with title and totals
                                 HorizontalLayout {
                                     spacing: 16px;
-                                    alignment: center_y;
+                                    cross-axis-alignment: center;
 
                                     VerticalLayout {
                                         spacing: 4px;
-                                        alignment: stretch;
 
                                         Text {
                                             text: VmStore.vm.home.breakdown-title; // "Storage by file type"
@@ -583,21 +569,19 @@ export component HomeView inherits Rectangle {
                                     width: root.width;
                                     height: chart-content.height;
                                     clip: true;
-                                    horizontal-scrollbar-policy: auto;
 
-                                    Rectangle {
-                                        id: chart-content;
-                                        width: math.max(root.width, VmStore.vm.home.buckets.length * 72px);
+                                    chart-content := Rectangle {
+                                        width: max(root.width, VmStore.vm.home.buckets.length * 72px);
                                         height: 180px;
 
                                         // Draw buckets as vertical bars with rounded tops
-                                        property <number> max-bytes: 0;
-                                        property <number> chart-bottom: root.height - 40;
-                                        property <number> chart-top: 24;
-                                        property <number> chart-height: root.chart-bottom - root.chart-top;
-                                        property <number> bar-width: 48px;
-                                        property <number> bar-gap: 24px;
-                                        property <number> start-x: 16px;
+                                        property <float> max-bytes: 0;
+                                        property <float> chart-bottom: root.height - 40;
+                                        property <float> chart-top: 24;
+                                        property <float> chart-height: root.chart-bottom - root.chart-top;
+                                        property <float> bar-width: 48px;
+                                        property <float> bar-gap: 24px;
+                                        property <float> start-x: 16px;
 
                                         // Find max bytes for scaling
                                         // This is computed in Rust VM, but we'll compute here for layout
@@ -613,16 +597,16 @@ export component HomeView inherits Rectangle {
                                         }
 
                                         for bucket[i] in VmStore.vm.home.buckets : Rectangle {
-                                            property <number> bucket-height: root.chart-height * bucket.percent / 100.0;
-                                            property <number> bar-x: root.start-x + i * (root.bar-width + root.bar-gap);
-                                            property <number> bar-y: root.chart-bottom - root.bucket-height;
+                                            property <float> bucket-height: root.chart-height * bucket.percent / 100.0;
+                                            property <float> bar-x: root.start-x + i * (root.bar-width + root.bar-gap);
+                                            property <float> bar-y: root.chart-bottom - root.bucket-height;
 
                                             x: root.bar-x;
                                             y: root.bar-y;
                                             width: root.bar-width;
                                             height: root.bucket-height;
                                             background: bucket.color;
-                                            radius: [4px, 4px, 0, 0];
+                                            border-radius: 4px;
                                             clip: true;
 
                                             // Value label above bar
@@ -658,30 +642,29 @@ export component HomeView inherits Rectangle {
                                         VerticalLayout {
                                             y: root.chart-bottom + 16px;
                                             spacing: 0;
-                                            alignment: stretch;
 
                                             for bucket[i] in VmStore.vm.home.buckets : Rectangle {
                                                 width: root.width;
                                                 height: 36px;
                                                 border-width: i > 0 ? 1px : 0;
                                                 border-color: Theme.divider();
-                                                border-side: top;
 
                                                 HorizontalLayout {
                                                     spacing: 12px;
-                                                    padding: { left: 16px, right: 16px };
-                                                    alignment: center_y;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
 
                                                     HorizontalLayout {
                                                         spacing: 10px;
-                                                        alignment: center_y;
+                                                        cross-axis-alignment: center;
 
                                                         // Color dot
                                                         Rectangle {
                                                             width: 10px;
                                                             height: 10px;
                                                             background: bucket.color;
-                                                            radius: 2px;
+                                                            border-radius: 2px;
                                                         }
                                                         Text {
                                                             text: bucket.label;
@@ -701,10 +684,10 @@ export component HomeView inherits Rectangle {
 
                                                     HorizontalLayout {
                                                         spacing: 16px;
-                                                        alignment: center_y;
+                                                        cross-axis-alignment: center;
 
                                                         Text {
-                                                            text: bucket.percent.to-string() + "%";
+                                                            text: "\{bucket.percent}%";
                                                             font-size: 12px;
                                                             font-family: "JetBrains Mono, monospace";
                                                             color: Theme.inkSubtle();

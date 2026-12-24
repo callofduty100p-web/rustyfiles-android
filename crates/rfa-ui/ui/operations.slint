@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions } from "types.slint";
@@ -8,17 +9,15 @@ export component OperationsView inherits Rectangle {
     height: 100%;
     background: Theme.bg();
 
-    property <int> content-padding: root.width < 768px ? 16 : 24;
-    property <int> card-radius: 12;
-    property <int> header-height: 64;
+    property <length> content-padding: root.width < 768px ? 16px : 24px;
+    property <length> card-radius: 12px;
+    property <length> header-height: 64px;
 
     // Phone header area
     Rectangle {
         width: 100%;
         height: header-height;
         background: Theme.surface();
-        border-bottom: 1px solid Theme.divider();
-        padding: 0 content-padding;
 
         Text {
             y: 20px;
@@ -61,19 +60,22 @@ export component OperationsView inherits Rectangle {
     ScrollView {
         width: 100%;
         y: header-height;
-        height: 100% - header-height - (root.width < 768px ? 80px : 0);
-        background: Theme.bg();
+        height: parent.height - header-height - (root.width < 768px ? 80px : 0);
 
         VerticalLayout {
             width: 100%;
-            padding: 16px content-padding;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            padding-left: content-padding;
+            padding-right: content-padding;
             spacing: 16px;
 
             // Job queue card
             Rectangle {
                 width: 100%;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
                 clip: true;
 
@@ -85,9 +87,7 @@ export component OperationsView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 48px;
-                        padding: 0 16px;
                         background: Theme.surface();
-                        border-bottom: 1px solid Theme.divider();
 
                         HorizontalLayout {
                             width: 100%;
@@ -103,7 +103,7 @@ export component OperationsView inherits Rectangle {
 
                             // Active count badge
                             if VmStore.vm.operations.active-count > 0 : Badge {
-                                text: string(VmStore.vm.operations.active-count);
+                                text: VmStore.vm.operations.active-count;
                                 bg: Theme.accentSubtle();
                                 fg: Theme.onAccentSubtle();
                             }
@@ -142,7 +142,6 @@ export component OperationsView inherits Rectangle {
                     // Job list
                     if VmStore.vm.operations.jobs-empty : Rectangle {
                         width: 100%;
-                        padding: 32px 16px;
                         EmptyState {
                             icon: "layout-grid";
                             title: "No active jobs";
@@ -153,8 +152,8 @@ export component OperationsView inherits Rectangle {
                         spacing: 0;
 
                         for job[i] in VmStore.vm.operations.jobs : JobRow {
-                            job-data: job,
-                            row-index: i,
+                            job-data: job;
+                            row-index: i;
                             on-pause => {
                                 AppActions.action("job-pause", job.id, "", false);
                             },
@@ -173,7 +172,8 @@ export component OperationsView inherits Rectangle {
             Rectangle {
                 width: 100%;
                 background: Theme.surface();
-                border: 1px solid Theme.divider();
+                border-width: 1px;
+                border-color: Theme.divider();
                 border-radius: card-radius;
                 clip: true;
 
@@ -185,12 +185,10 @@ export component OperationsView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 48px;
-                        padding: 0 16px;
                         background: Theme.surface();
-                        border-bottom: 1px solid Theme.divider();
 
                         Text {
-                            vertical-align: center;
+                            vertical-alignment: center;
                             text: VmStore.vm.operations.journal-title;
                             font-size: 14px;
                             font-weight: 600;
@@ -201,7 +199,6 @@ export component OperationsView inherits Rectangle {
                     // Journal list
                     if VmStore.vm.operations.journal-empty : Rectangle {
                         width: 100%;
-                        padding: 32px 16px;
                         EmptyState {
                             icon: "clock";
                             title: "Journal is empty";
@@ -212,8 +209,8 @@ export component OperationsView inherits Rectangle {
                         spacing: 0;
 
                         for entry[i] in VmStore.vm.operations.journal : JournalRow {
-                            entry-data: entry,
-                            row-index: i
+                            entry-data: entry;
+                            row-index: i;
                         }
                     }
                 }
@@ -232,7 +229,10 @@ component JobRow {
 
     width: 100%;
     height: 84px;
-    padding: 12px 16px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
     background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
 
     // Tone indicator box with icon
@@ -265,7 +265,7 @@ component JobRow {
     VerticalLayout {
         x: 52px;
         y: 12px;
-        width: 100% - 52px - 120px;
+        width: parent.width - 52px - 120px;
         spacing: 4px;
 
         Text {
@@ -375,7 +375,10 @@ component JournalRow {
 
     width: 100%;
     height: 48px;
-    padding: 0 16px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
     background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
 
     HorizontalLayout {
