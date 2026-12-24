@@ -235,7 +235,7 @@ component JobRow {
     padding-bottom: 12px;
     padding-left: 16px;
     padding-right: 16px;
-    background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
 
     // Tone indicator box with icon
     Rectangle {
@@ -381,7 +381,7 @@ component JournalRow {
     padding-bottom: 0;
     padding-left: 16px;
     padding-right: 16px;
-    background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
 
     HorizontalLayout {
         width: 100%;

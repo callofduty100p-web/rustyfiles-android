@@ -425,7 +425,7 @@ component IncomingRow {
 
     width: 100%;
     padding: 16px;
-    background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
 
     VerticalLayout {
         width: 100%;
@@ -519,7 +519,7 @@ component PeerRow {
     padding-bottom: 0;
     padding-left: 16px;
     padding-right: 16px;
-    background: is-selected ? Theme.accentSubtle() : (row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised());
+    background: is-selected ? Theme.accentSubtle() : (Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised());
 
     TouchArea {
         width: 100%;
@@ -616,7 +616,7 @@ component QueuedRow {
     padding-bottom: 0;
     padding-left: 16px;
     padding-right: 16px;
-    background: row-index % 2 == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
 
     HorizontalLayout {
         width: 100%;

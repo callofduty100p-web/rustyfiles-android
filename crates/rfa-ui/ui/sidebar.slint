@@ -299,13 +299,13 @@ export component SidebarView inherits Rectangle {
             // Settings row
             SidebarItem {
                 item-data: {
-                    id: "settings";
-                    label: "Settings";
-                    icon: "sliders-horizontal";
-                    route: "settings";
-                    active: VmStore.vm.route == "settings";
-                    badge: "";
-                    show-badge: false;
+                    id: "settings",
+                    label: "Settings",
+                    icon: "sliders-horizontal",
+                    route: "settings",
+                    active: VmStore.vm.route == "settings",
+                    badge: "",
+                    show-badge: false,
                 }
                 is-active: VmStore.vm.route == "settings";
                 on-clicked => {
