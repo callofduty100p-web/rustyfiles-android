@@ -92,8 +92,6 @@ export component HomeView inherits Rectangle {
                         clicked => {
                             AppActions.action("navigate", "browser", "root:internal", false);
                         }
-                        property <bool> hovered: false;
-                        property <bool> pressed: false;
 
                         storage-card := Rectangle {
                             width: root.width;
@@ -199,7 +197,6 @@ export component HomeView inherits Rectangle {
                         Rectangle {
                             width: root.width;
                             height: root.height;
-                            background: hovered ? #F3F4F6 : (pressed ? #3B82F6 : transparent);
                             border-radius: 16px;
                         }
                     }
