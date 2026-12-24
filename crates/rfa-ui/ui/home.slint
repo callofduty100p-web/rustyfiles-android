@@ -84,8 +84,8 @@ export component HomeView inherits Rectangle {
                             }
                         }
                         // Hover/pressed states
-                        property <bool> hovered: has-hover;
-                        property <bool> pressed: pressed;
+                        property <bool> hovered: false;
+                        property <bool> pressed: false;
                         background: hovered ? #F3F4F6 : (pressed ? #3B82F6 : transparent);
                     }
 
@@ -97,8 +97,8 @@ export component HomeView inherits Rectangle {
                         clicked => {
                             AppActions.action("navigate", "browser", "root:internal", false);
                         }
-                        property <bool> hovered: has-hover;
-                        property <bool> pressed: pressed;
+                        property <bool> hovered: false;
+                        property <bool> pressed: false;
 
                         storage-card := Rectangle {
                             width: root.width;
@@ -241,7 +241,6 @@ export component HomeView inherits Rectangle {
 
                             // 4-column grid of categories
                             GridLayout {
-                                columns: 4;
                                 spacing-vertical: 16px;
                                 spacing-horizontal: 8px;
 
@@ -404,7 +403,6 @@ export component HomeView inherits Rectangle {
                                         height: root.height;
                                         background: root.area.hovered ? #F3F4F6 : (root.area.pressed ? #3B82F6 : transparent);
                                     }
-                                    property <TouchArea> area: root;
                                 }
                             }
                         }
@@ -456,7 +454,8 @@ export component HomeView inherits Rectangle {
                                         icon: "clock";
                                         title: "No recent files";
                                         detail: "Files you open will appear here";
-                                    } else {
+                                }  // close EmptyState
+                                if !(VmStore.vm.home.recent-empty) : VerticalLayout {
                                         for recent[i] in VmStore.vm.home.recent : TouchArea {
                                             mouse-cursor: pointer;
                                             property <string> node-id: recent.id;
@@ -510,7 +509,6 @@ export component HomeView inherits Rectangle {
                                                 height: root.height;
                                                 background: root.area.hovered ? #F3F4F6 : (root.area.pressed ? #3B82F6 : transparent);
                                             }
-                                            property <TouchArea> area: root;
                                         }
                                     }
                                 }
