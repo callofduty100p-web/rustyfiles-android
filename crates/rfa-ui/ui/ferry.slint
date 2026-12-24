@@ -89,7 +89,8 @@ export component FerryView inherits Rectangle {
                             title: "No incoming transfers";
                             detail: "Accept incoming files from nearby devices here.";
                         }
-                    } else : VerticalLayout {
+                    }
+                    if !(VmStore.vm.ferry.incoming-empty) : VerticalLayout {
                         width: 100%;
                         spacing: 0;
 
@@ -195,7 +196,8 @@ export component FerryView inherits Rectangle {
                                 ? "Switch visibility to Trusted or Everyone to discover peers."
                                 : "Keep both devices on the same Wi-Fi network.";
                         }
-                    } else : VerticalLayout {
+                    }
+                    if !(VmStore.vm.ferry.peers-empty) : VerticalLayout {
                         width: 100%;
                         spacing: 0;
 
@@ -298,7 +300,8 @@ export component FerryView inherits Rectangle {
                         }
                     }
                 }
-            } else if VmStore.vm.ferry.queued-empty && !VmStore.vm.ferry.peers-empty : Rectangle {
+            }
+            if !(VmStore.vm.ferry.queued-count > 0) && VmStore.vm.ferry.queued-empty && !VmStore.vm.ferry.peers-empty : Rectangle {
                 width: 100%;
                 background: Theme.surface();
                 border-width: 1px;
@@ -472,7 +475,8 @@ component IncomingRow {
                     compact: true;
                     clicked => { root.on-accept(); }
                 }
-            } else : Text {
+            }
+            if !incoming-data.pending : Text {
                 vertical-alignment: center;
                 text: incoming-data.status-label;
                 font-size: 12px;
@@ -589,7 +593,8 @@ component PeerRow {
             kind: "primary";
             compact: true;
             clicked => { root.on-send(); }
-        } else : RfButton {
+        }
+        if !(queued-count > 0) : RfButton {
             text: "Pair";
             kind: "tonal";
             compact: true;

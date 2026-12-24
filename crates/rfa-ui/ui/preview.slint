@@ -150,17 +150,16 @@ export component PreviewView inherits Rectangle {
                                 image-fit: contain;
                             }
                         }
-                    } else {
-                        FileChip {
-                            node: VmStore.vm.preview.node;
-                            size: "lg";
-                            x: (parent.width - width) / 2;
-                            y: (parent.height - height) / 2;
-                        }
+                    }
+                    if !(Assets.has-thumb(VmStore.vm.preview.node.thumb-index)) : FileChip {
+                        node: VmStore.vm.preview.node;
+                        size: "lg";
+                        x: (parent.width - width) / 2;
+                        y: (parent.height - height) / 2;
                     }
                 }
 
-                else if VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio" : Rectangle {
+                if !(VmStore.vm.preview.kind == "image") && (VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") : Rectangle {
                     width: min(parent.width - 48px, 400px);
                     background: Theme.surfaceSunken();
                     border-color: Theme.outline();
@@ -243,7 +242,7 @@ export component PreviewView inherits Rectangle {
                     }
                 }
 
-                else if VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code" : Rectangle {
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && (VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") : Rectangle {
                     width: min(parent.width - 48px, 800px);
                     background: Theme.surfaceSunken();
                     border-color: Theme.outline();
@@ -358,7 +357,7 @@ export component PreviewView inherits Rectangle {
                     }
                 }
 
-                else if VmStore.vm.preview.kind == "archive" : Rectangle {
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && VmStore.vm.preview.kind == "archive" : Rectangle {
                     width: min(parent.width - 48px, 500px);
                     background: Theme.surfaceSunken();
                     border-color: Theme.outline();
@@ -484,7 +483,7 @@ export component PreviewView inherits Rectangle {
                     }
                 }
 
-                else if VmStore.vm.preview.kind == "binary" : Rectangle {
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && VmStore.vm.preview.kind == "binary" : Rectangle {
                     width: min(parent.width - 48px, 600px);
                     background: Theme.surfaceSunken();
                     border-color: Theme.outline();
@@ -511,7 +510,7 @@ export component PreviewView inherits Rectangle {
                     }
                 }
 
-                else if VmStore.vm.preview.kind == "folder" : Rectangle {
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && !(VmStore.vm.preview.kind == "binary") && VmStore.vm.preview.kind == "folder" : Rectangle {
                     width: min(parent.width - 48px, 400px);
                     background: Theme.surfaceSunken();
                     border-color: Theme.outline();
@@ -544,7 +543,7 @@ export component PreviewView inherits Rectangle {
                     }
                 }
 
-                else : Rectangle {
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && !(VmStore.vm.preview.kind == "binary") && !(VmStore.vm.preview.kind == "folder") : Rectangle {
                     width: min(parent.width - 48px, 400px);
                     background: Theme.surfaceSunken();
                     border-color: Theme.outline();

@@ -116,7 +116,7 @@ export component TopBarView inherits Rectangle {
     }
 
     // Phone variant (width < 768px)
-    else : Rectangle {
+    if !(root.width >= 768px) : Rectangle {
         width: 100%;
         height: 100%;
 

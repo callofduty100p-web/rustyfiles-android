@@ -147,7 +147,8 @@ export component OperationsView inherits Rectangle {
                             title: "No active jobs";
                             detail: "Copy, move, extract, or send files to track progress here.";
                         }
-                    } else : VerticalLayout {
+                    }
+                    if !(VmStore.vm.operations.jobs-empty) : VerticalLayout {
                         width: 100%;
                         spacing: 0;
 
@@ -204,7 +205,8 @@ export component OperationsView inherits Rectangle {
                             title: "Journal is empty";
                             detail: "Rename, create, move, or trash items to build undo history.";
                         }
-                    } else : VerticalLayout {
+                    }
+                    if !(VmStore.vm.operations.journal-empty) : VerticalLayout {
                         width: 100%;
                         spacing: 0;
 

@@ -191,7 +191,8 @@ export component RemoteView inherits Rectangle {
                             title: "No connections yet";
                             detail: "Add your first SMB, WebDAV, SFTP or FTP server.";
                         }
-                    } else : VerticalLayout {
+                    }
+                    if !(VmStore.vm.remote.empty) : VerticalLayout {
                         width: 100%;
                         spacing: 0;
 
@@ -299,7 +300,8 @@ component ConnectionRow {
                     text: "Connected";
                     bg: Theme.successSubtle();
                     fg: Theme.onSuccessSubtle();
-                } else : Badge {
+                }
+                if !connection-data.connected : Badge {
                     text: "Disconnected";
                     bg: Theme.surfaceSunken();
                     fg: Theme.inkMuted();
@@ -330,7 +332,8 @@ component ConnectionRow {
                 kind: "outline";
                 compact: true;
                 clicked => { root.on-disconnect(); }
-            } else : RfButton {
+            }
+            if !connection-data.connected : RfButton {
                 text: "Connect";
                 kind: "primary";
                 compact: true;

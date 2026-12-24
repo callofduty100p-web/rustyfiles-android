@@ -28,7 +28,8 @@ export component InspectorView inherits Rectangle {
             title: VmStore.vm.inspector.section-title;
             detail: "Select a file to inspect details and compute checksums.";
         }
-    } else : ScrollView {
+    }
+    if VmStore.vm.inspector.has-node : ScrollView {
         width: 100%;
         height: 100%;
         padding: 16px;
@@ -79,12 +80,14 @@ export component InspectorView inherits Rectangle {
                         width: 100%;
                         height: 100%;
                         image-fit: cover;
-                    } else if VmStore.vm.inspector.node.is-dir : AppIcon {
+                    }
+                    if !(Assets.has-thumb(VmStore.vm.inspector.node.thumb-index)) && VmStore.vm.inspector.node.is-dir : AppIcon {
                         name: "folder";
                         size: 48px;
                         color: Theme.token("--m3-secondary");
                         stroke-width: 1.6px;
-                    } else : FileChip {
+                    }
+                    if !(Assets.has-thumb(VmStore.vm.inspector.node.thumb-index)) && !(VmStore.vm.inspector.node.is-dir) : FileChip {
                         node: VmStore.vm.inspector.node;
                         size: "lg";
                     }
@@ -258,7 +261,8 @@ component SHA256Row {
                 color: Theme.ink();
                 vertical-alignment: center;
             }
-        } else if checksum.character-count > 0 : Text {
+        }
+        if !computing && checksum.character-count > 0 : Text {
             width: 1fr;
             text: checksum;
             font-size: 11px;
@@ -267,7 +271,8 @@ component SHA256Row {
             vertical-alignment: center;
             overflow: elide;
             wrap: no-wrap;
-        } else : TouchArea {
+        }
+        if !computing && !(checksum.character-count > 0) : TouchArea {
             width: 1fr;
             height: 24px;
             clicked => { on-compute(); }

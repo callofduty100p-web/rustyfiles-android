@@ -171,7 +171,8 @@ export component BrowserPaneView inherits Rectangle {
                     }
                 }
             }
-        } else : Rectangle {
+        }
+        if !(pane.selected-count > 0) : Rectangle {
             // Normal phone header
             width: 100%;
             height: 54px;
@@ -407,7 +408,8 @@ export component BrowserPaneView inherits Rectangle {
                     kind: "primary";
                     clicked => { AppActions.action("browser-new-folder", pane.pane-id, "", false); }
                 }
-            } else if pane.view-mode == "list" : ScrollView {
+            }
+            if !(pane.empty) && pane.view-mode == "list" : ScrollView {
                 width: 100%;
                 height: 100%;
                 VerticalLayout {
@@ -499,7 +501,8 @@ export component BrowserPaneView inherits Rectangle {
                         }
                     }
                 }
-            } else : ScrollView {
+            }
+            if !(pane.empty) && !(pane.view-mode == "list") : ScrollView {
                 // Grid view on phone - simple vertical list of tiles (2 per row)
                 width: 100%;
                 height: 100%;
@@ -550,7 +553,8 @@ export component BrowserPaneView inherits Rectangle {
             }
         }
 
-    } else : VerticalLayout {
+    }
+    if !(pane.selected-count > 0) : VerticalLayout {
         // ============================================================
         // DESKTOP / TABLET LAYOUT (width >= 768px)
         // ============================================================
@@ -681,7 +685,8 @@ export component BrowserPaneView inherits Rectangle {
                 RfButton { text: "Trash"; icon: "trash-2"; kind: "danger-tonal"; compact: true; clicked => { AppActions.action("sel-trash", "", "", false); } }
                 if pane.can-extract-selection : RfButton { text: "Extract"; icon: "package-plus"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-extract", "", "", false); } }
             }
-        } else : Rectangle {
+        }
+        if !(pane.selected-count > 0) : Rectangle {
             // Standard toolbar
             width: 100%;
             height: 48px;
@@ -937,7 +942,8 @@ export component BrowserPaneView inherits Rectangle {
                     kind: "primary";
                     clicked => { AppActions.action("browser-new-folder", pane.pane-id, "", false); }
                 }
-            } else if pane.view-mode == "list" : VerticalLayout {
+            }
+            if !(pane.empty) && pane.view-mode == "list" : VerticalLayout {
                 width: 100%;
                 height: 100%;
                 spacing: 0;
@@ -1023,7 +1029,8 @@ export component BrowserPaneView inherits Rectangle {
                         }
                     }
                 }
-            } else : ScrollView {
+            }
+            if !(pane.empty) && !(pane.view-mode == "list") : ScrollView {
                 // Grid view (desktop) - using FlexboxLayout with wrap
                 width: 100%;
                 height: 100%;
@@ -1384,7 +1391,8 @@ component GridItem {
                             width: 100%;
                             height: 100%;
                             image-fit: cover;
-                        } else : FileChip {
+                        }
+                        if !(Assets.has-thumb(node.thumb-index)) : FileChip {
                             node: node;
                             size: "lg";
                         }
@@ -1496,7 +1504,8 @@ component GridItemPhone {
                             width: 100%;
                             height: 100%;
                             image-fit: cover;
-                        } else : FileChip {
+                        }
+                        if !(Assets.has-thumb(node.thumb-index)) : FileChip {
                             node: node;
                             size: "lg";
                         }
