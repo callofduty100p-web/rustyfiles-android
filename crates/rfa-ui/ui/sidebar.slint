@@ -1,10 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
-import { VmStore, AppActions } from "types.slint";
+import { VmStore, AppActions, SideItemVm } from "types.slint";
 
 // Library item component (simplified SidebarItem for static items)
-component LibraryItem {
+component LibraryItem inherits Rectangle {
     in property <string> id;
     in property <string> label;
     in property <string> icon;
@@ -71,7 +71,7 @@ component LibraryItem {
 }
 
 // Reusable sidebar item component
-component SidebarItem {
+component SidebarItem inherits Rectangle {
     in property <SideItemVm> item-data;
     in property <bool> is-active: false;
     in property <string> icon-override: "";
@@ -135,7 +135,7 @@ component SidebarItem {
 }
 
 // Phone bottom tab component
-component PhoneBottomTab {
+component PhoneBottomTab inherits Rectangle {
     in property <string> label;
     in property <string> icon;
     in property <bool> active: false;
