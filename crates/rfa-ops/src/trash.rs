@@ -66,11 +66,11 @@ impl Trash {
         {
             // Get UID from the volume root's metadata (owner of the filesystem)
             // Fallback to a deterministic value if metadata unavailable
+            #[allow(clippy::bind_instead_of_map)]
+            // `and_then` returns `None` on non-unix (no UID), so `.map` would change the
+            // fallback from 1000 to 0. Preserve that semantics.
             let uid = fs::metadata(volume_root)
                 .ok()
-                #[allow(clippy::bind_instead_of_map)]
-                // `and_then` returns `None` on non-unix (no UID), so `.map` would change the
-                // fallback from 1000 to 0. Preserve that semantics.
                 .and_then(|m| {
                     #[cfg(unix)]
                     {
