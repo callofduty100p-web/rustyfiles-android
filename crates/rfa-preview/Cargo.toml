@@ -1,0 +1,16 @@
+[package]
+name = "rfa-preview"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Bounded quick preview (image, windowed text/code, archive summary) for RustyFiles Android"
+
+[dependencies]
+rfa-api = { path = "../rfa-api", default-features = false }
+encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+thiserror = "1.0"
+
+[dev-dependencies]
+tempfile = "3.10"

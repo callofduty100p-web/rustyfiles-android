@@ -1,0 +1,951 @@
+//! Core file operations: copy, move, delete, rename, mkdir.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
+use std::time::Duration;
+use crossbeam_channel::Sender;
+use rfa_api::{CancelToken, FsBackend, FsError, Kind, Location};
+use crate::conflict::{ConflictPolicy, ConflictResolver, resolve_conflict};
+use crate::error::{OpError, OpResult};
+use crate::journal::{Journal, JournalEntry, OpType, RedoAction, UndoAction};
+use crate::progress::ProgressUpdate;
+use crate::trash::Trash;
+
+/// Buffer size for copy operations (32 KiB).
+const COPY_BUFFER_SIZE: usize = 32 * 1024;
+
+/// Job state for pause/resume.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JobState {
+    Running,
+    Paused,
+    Cancelled,
+    Completed,
+    Failed,
+}
+
+/// Job handle for external control.
+#[derive(Clone)]
+pub struct JobHandle {
+    state: Arc<Mutex<JobState>>,
+    cancel_token: CancelToken,
+    progress_tx: Sender<ProgressUpdate>,
+    bytes_processed: Arc<AtomicU64>,
+    total_bytes: Arc<AtomicU64>,
+}
+
+impl JobHandle {
+    pub fn new(cancel_token: CancelToken, progress_tx: Sender<ProgressUpdate>) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(JobState::Running)),
+            cancel_token,
+            progress_tx,
+            bytes_processed: Arc::new(AtomicU64::new(0)),
+            total_bytes: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    pub fn pause(&self) -> OpResult<()> {
+        let mut state = self.state.lock().unwrap();
+        if *state == JobState::Running {
+            *state = JobState::Paused;
+            Ok(())
+        } else {
+            Err(OpError::InvalidState(format!("Cannot pause from state: {:?}", *state)))
+        }
+    }
+
+    pub fn resume(&self) -> OpResult<()> {
+        let mut state = self.state.lock().unwrap();
+        if *state == JobState::Paused {
+            *state = JobState::Running;
+            Ok(())
+        } else {
+            Err(OpError::InvalidState(format!("Cannot resume from state: {:?}", *state)))
+        }
+    }
+
+    pub fn cancel(&self) {
+        self.cancel_token.cancel();
+        *self.state.lock().unwrap() = JobState::Cancelled;
+    }
+
+    pub fn state(&self) -> JobState {
+        *self.state.lock().unwrap()
+    }
+
+    pub fn set_state(&self, new_state: JobState) {
+        *self.state.lock().unwrap() = new_state;
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel_token.is_cancelled()
+    }
+
+    pub fn set_total_bytes(&self, total: u64) {
+        self.total_bytes.store(total, Ordering::Relaxed);
+    }
+
+    pub fn add_bytes_processed(&self, bytes: u64) {
+        let new_val = self.bytes_processed.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        let total = self.total_bytes.load(Ordering::Relaxed);
+        let _ = self.progress_tx.try_send(ProgressUpdate {
+            bytes_done: new_val,
+            bytes_total: total,
+        });
+    }
+
+    pub fn bytes_processed(&self) -> u64 {
+        self.bytes_processed.load(Ordering::Relaxed)
+    }
+
+    pub fn total_bytes(&self) -> u64 {
+        self.total_bytes.load(Ordering::Relaxed)
+    }
+
+    pub fn wait_while_paused(&self) {
+        loop {
+            if self.is_cancelled() {
+                return;
+            }
+            let state = *self.state.lock().unwrap();
+            if state != JobState::Paused {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+}
+
+/// Builds a child location from parent and name.
+fn child_location(parent: &Location, name: &std::ffi::OsStr) -> Result<Location, FsError> {
+    crate::conflict::validate_name(name)?;
+    let mut path: PathBuf = PathBuf::from(&parent.path);
+    path.push(name);
+    Ok(Location::new(parent.backend, path.into_os_string()))
+}
+
+/// Checks if two paths are on the same volume.
+pub fn same_volume(path1: &Path, path2: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta1 = fs::metadata(path1).ok();
+        let meta2 = fs::metadata(path2).ok();
+        if let (Some(m1), Some(m2)) = (meta1, meta2) {
+            return m1.dev() == m2.dev();
+        }
+        false
+    }
+    #[cfg(windows)]
+    {
+        // On Windows, compare drive letters as a simple approximation
+        let p1 = path1.to_string_lossy();
+        let p2 = path2.to_string_lossy();
+        if p1.len() >= 2 && p2.len() >= 2 {
+            return p1[..2].eq_ignore_ascii_case(&p2[..2]);
+        }
+        false
+    }
+}
+
+/// Calculates total size of sources for progress reporting.
+fn calculate_total_size(backend: &dyn FsBackend, sources: &[Location]) -> OpResult<u64> {
+    let mut total = 0u64;
+    for source in sources {
+        let meta = backend.stat(source)?;
+        if meta.kind == Kind::Dir {
+            // For directories, we'd need to walk - approximate for now
+            total += meta.size;
+        } else {
+            total += meta.size;
+        }
+    }
+    Ok(total)
+}
+
+/// Copies a single file with progress and cancellation.
+fn copy_file(
+    backend: &dyn FsBackend,
+    source: &Location,
+    dest: &Location,
+    job: &JobHandle,
+    conflict_policy: ConflictPolicy,
+) -> OpResult<u64> {
+    // Check for existing destination
+    let dest_path = PathBuf::from(&dest.path);
+    let dest_meta = backend.stat(dest);
+    let dest_exists = dest_meta.is_ok();
+
+    let final_dest = if dest_exists {
+        let resolved = resolve_conflict(&dest_path, conflict_policy, false)?;
+        match resolved {
+            Some(p) => Location::new(dest.backend, p.into_os_string()),
+            None => return Ok(0), // Skipped
+        }
+    } else {
+        dest.clone()
+    };
+
+    // Open source
+    let mut reader = backend.open_read(source)?;
+    let mut writer = backend.create(&final_dest, Kind::File)?;
+
+    let mut buffer = [0u8; COPY_BUFFER_SIZE];
+    let mut offset = 0u64;
+    let mut total_copied = 0u64;
+
+    loop {
+        job.wait_while_paused();
+        if job.is_cancelled() {
+            // Clean up partial write
+            let _ = backend.remove(&final_dest);
+            return Err(OpError::Cancelled);
+        }
+
+        let read = reader.read_at(offset, &mut buffer)?;
+        if read == 0 {
+            break;
+        }
+
+        let mut written = 0;
+        while written < read {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                let _ = backend.remove(&final_dest);
+                return Err(OpError::Cancelled);
+            }
+            let n = writer.write_at(offset + written as u64, &buffer[written..read])?;
+            if n == 0 {
+                return Err(OpError::Io {
+                    code: -1,
+                    context: "write_at made no progress".into(),
+                });
+            }
+            written += n;
+        }
+
+        offset += read as u64;
+        total_copied += read as u64;
+        job.add_bytes_processed(read as u64);
+    }
+
+    writer.flush()?;
+    writer.finish()?;
+
+    Ok(total_copied)
+}
+
+/// Recursively copies a directory.
+fn copy_dir(
+    backend: &dyn FsBackend,
+    source: &Location,
+    dest: &Location,
+    job: &JobHandle,
+    conflict_policy: ConflictPolicy,
+    conflict_resolver: &mut ConflictResolver,
+) -> OpResult<u64> {
+    let mut total_copied = 0u64;
+
+    // Create destination directory
+    let dest_path = PathBuf::from(&dest.path);
+    let dest_meta = backend.stat(dest);
+    let dest_exists = dest_meta.is_ok();
+
+    let final_dest = if dest_exists {
+        let resolved = conflict_resolver.resolve(&dest_path, true)?;
+        match resolved {
+            Some(p) => Location::new(dest.backend, p.into_os_string()),
+            None => return Ok(0), // Skipped
+        }
+    } else {
+        dest.clone()
+    };
+
+    backend.create(&final_dest, Kind::Dir)?;
+
+    // List source directory
+    struct CollectSink {
+        entries: Vec<(String, Kind)>,
+    }
+    impl rfa_api::ListingSink for CollectSink {
+        fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
+            for entry in raw {
+                self.entries.push((entry.name.to_string_lossy().into_owned(), entry.kind));
+            }
+        }
+        fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
+    }
+
+    let mut sink = CollectSink { entries: Vec::new() };
+    backend.list(source, &mut sink, &job.cancel_token)?;
+
+    // Copy each entry
+    for (name, kind) in sink.entries {
+        job.wait_while_paused();
+        if job.is_cancelled() {
+            return Err(OpError::Cancelled);
+        }
+
+        let child_source = child_location(source, std::ffi::OsStr::new(&name))?;
+        let child_dest = child_location(&final_dest, std::ffi::OsStr::new(&name))?;
+
+        match kind {
+            Kind::File => {
+                total_copied += copy_file(backend, &child_source, &child_dest, job, conflict_policy)?;
+            }
+            Kind::Dir => {
+                total_copied += copy_dir(backend, &child_source, &child_dest, job, conflict_policy, conflict_resolver)?;
+            }
+            _ => {} // Skip symlinks, etc.
+        }
+    }
+
+    Ok(total_copied)
+}
+
+/// Main copy operation.
+pub fn copy(
+    backend: &dyn FsBackend,
+    sources: Vec<Location>,
+    destination: Location,
+    conflict_policy: ConflictPolicy,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+) -> OpResult<u64> {
+    let mut conflict_resolver = ConflictResolver::new(conflict_policy);
+    let mut total_copied = 0u64;
+
+    // Calculate total size for progress
+    let total_size = calculate_total_size(backend, &sources)?;
+    job.set_total_bytes(total_size);
+
+    // Create journal entry if journal provided
+    let journal_entry = journal.map(|_j| {
+        let mut entry = JournalEntry::new(
+            OpType::Copy,
+            sources.iter().map(|s| PathBuf::from(&s.path)).collect(),
+            Some(PathBuf::from(&destination.path)),
+        );
+        entry.conflict_policy = Some(format!("{:?}", conflict_policy));
+        entry.total_bytes = total_size;
+        entry
+    });
+
+    let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+        Some(j.add(e.clone())?)
+    } else {
+        None
+    };
+
+    for source in sources {
+        job.wait_while_paused();
+        if job.is_cancelled() {
+            if let (Some(j), Some(id)) = (journal, entry_id.clone()) {
+                j.fail(&id, "Cancelled".into())?;
+            }
+            return Err(OpError::Cancelled);
+        }
+
+        let meta = backend.stat(&source)?;
+        match meta.kind {
+            Kind::File => {
+                total_copied += copy_file(backend, &source, &destination, job, conflict_policy)?;
+            }
+            Kind::Dir => {
+                total_copied += copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?;
+            }
+            _ => {}
+        }
+    }
+
+    if let (Some(j), Some(id)) = (journal, entry_id) {
+        j.commit(&id)?;
+    }
+
+    Ok(total_copied)
+}
+
+/// Move operation (same volume = rename, cross volume = copy + delete).
+pub fn move_op(
+    backend: &dyn FsBackend,
+    sources: Vec<Location>,
+    destination: Location,
+    conflict_policy: ConflictPolicy,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+    _trash: Option<&Trash>,
+) -> OpResult<u64> {
+    let mut total_moved = 0u64;
+    let mut conflict_resolver = ConflictResolver::new(conflict_policy);
+
+    // For each source, determine if same-volume or cross-volume
+    for source in sources {
+        job.wait_while_paused();
+        if job.is_cancelled() {
+            return Err(OpError::Cancelled);
+        }
+
+        let source_path = PathBuf::from(&source.path);
+        let dest_path = PathBuf::from(&destination.path);
+        let same_vol = same_volume(&source_path, &dest_path);
+
+        if same_vol {
+            // Same volume: use rename
+            let meta = backend.stat(&source)?;
+            let dest_meta = backend.stat(&destination);
+            let dest_exists = dest_meta.is_ok();
+
+            let final_dest = if dest_exists {
+                let resolved = conflict_resolver.resolve(&dest_path, meta.kind == Kind::Dir)?;
+                match resolved {
+                    Some(p) => Location::new(destination.backend, p.into_os_string()),
+                    None => continue, // Skipped
+                }
+            } else {
+                destination.clone()
+            };
+
+            // Journal entry
+            let journal_entry = journal.map(|_j| {
+                let mut entry = JournalEntry::new(
+                    OpType::Move,
+                    vec![source_path.clone()],
+                    Some(PathBuf::from(&final_dest.path)),
+                );
+                entry.conflict_policy = Some(format!("{:?}", conflict_policy));
+                entry
+            });
+
+            let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+                Some(j.add(e.clone())?)
+            } else {
+                None
+            };
+
+            backend.rename(&source, &final_dest)?;
+
+            if let (Some(j), Some(id)) = (journal, entry_id) {
+                j.commit(&id)?;
+            }
+
+            total_moved += meta.size;
+        } else {
+            // Cross volume: copy then delete source
+            let meta = backend.stat(&source)?;
+            job.set_total_bytes(meta.size);
+
+            let journal_entry = journal.map(|_j| {
+                let mut entry = JournalEntry::new(
+                    OpType::Move,
+                    vec![source_path.clone()],
+                    Some(dest_path.clone()),
+                );
+                entry.conflict_policy = Some(format!("{:?}", conflict_policy));
+                entry.total_bytes = meta.size;
+                entry
+            });
+
+            let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+                Some(j.add(e.clone())?)
+            } else {
+                None
+            };
+
+            // Copy
+            let copied = if meta.kind == Kind::Dir {
+                copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?
+            } else {
+                copy_file(backend, &source, &destination, job, conflict_policy)?
+            };
+
+            // Verify copy by comparing sizes
+            let dest_meta = backend.stat(&destination)?;
+            if dest_meta.size != meta.size {
+                if let (Some(j), Some(id)) = (journal, entry_id) {
+                    j.fail(&id, "Cross-volume move verification failed: size mismatch".into())?;
+                }
+                return Err(OpError::CrossVolumeVerificationFailed(
+                    "Destination size does not match source".into(),
+                ));
+            }
+
+            // Delete source
+            backend.remove(&source)?;
+
+            if let (Some(j), Some(id)) = (journal, entry_id) {
+                j.commit(&id)?;
+            }
+
+            total_moved += copied;
+        }
+    }
+
+    Ok(total_moved)
+}
+
+/// Delete operation (hard delete, not trash).
+pub fn delete(
+    backend: &dyn FsBackend,
+    sources: Vec<Location>,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+) -> OpResult<u64> {
+    let mut total_deleted = 0u64;
+
+    for source in sources {
+        job.wait_while_paused();
+        if job.is_cancelled() {
+            return Err(OpError::Cancelled);
+        }
+
+        let meta = backend.stat(&source)?;
+        let source_path = PathBuf::from(&source.path);
+
+        let journal_entry = journal.map(|_j| {
+            let mut entry = JournalEntry::new(OpType::Delete, vec![source_path.clone()], None);
+            entry.total_bytes = meta.size;
+            entry
+        });
+
+        let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+            Some(j.add(e.clone())?)
+        } else {
+            None
+        };
+
+        backend.remove(&source)?;
+
+        if let (Some(j), Some(id)) = (journal, entry_id) {
+            j.commit(&id)?;
+        }
+
+        total_deleted += meta.size;
+    }
+
+    Ok(total_deleted)
+}
+
+/// Trash operation (move to trash with restore metadata).
+pub fn trash_op(
+    backend: &dyn FsBackend,
+    sources: Vec<Location>,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+    trash: &Trash,
+) -> OpResult<u64> {
+    let mut total_trashed = 0u64;
+
+    for source in sources {
+        job.wait_while_paused();
+        if job.is_cancelled() {
+            return Err(OpError::Cancelled);
+        }
+
+        let meta = backend.stat(&source)?;
+        let source_path = PathBuf::from(&source.path);
+
+        // Move to trash using the backend's remove (but we need to move to trash folder)
+        // For now, we use the Trash struct directly which uses std::fs::rename
+        // This works for direct backend; for SAF we'd need a different approach
+        let trash_entry = trash.trash(&source_path, meta.mime.map(|s| s.to_string()))?;
+
+        let journal_entry = journal.map(|_j| {
+            let mut entry = JournalEntry::new(OpType::Trash, vec![source_path.clone()], None);
+            entry.trash_id = Some(trash_entry.id.clone());
+            entry.total_bytes = meta.size;
+            entry
+        });
+
+        let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+            Some(j.add(e.clone())?)
+        } else {
+            None
+        };
+
+        // Actually remove from source (trash already moved it)
+        backend.remove(&source)?;
+
+        if let (Some(j), Some(id)) = (journal, entry_id) {
+            j.commit(&id)?;
+        }
+
+        total_trashed += meta.size;
+    }
+
+    Ok(total_trashed)
+}
+
+/// Rename operation.
+pub fn rename(
+    backend: &dyn FsBackend,
+    source: Location,
+    new_name: &str,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+) -> OpResult<()> {
+    job.wait_while_paused();
+    if job.is_cancelled() {
+        return Err(OpError::Cancelled);
+    }
+
+    let _meta = backend.stat(&source)?;
+    let old_name = source.path.to_string_lossy().to_string();
+    let parent = PathBuf::from(&source.path).parent().unwrap_or(Path::new("")).to_path_buf();
+    let new_path = parent.join(new_name);
+    let dest = Location::new(source.backend, new_path.into_os_string());
+
+    let journal_entry = journal.map(|_j| {
+        JournalEntry::rename_op(
+            PathBuf::from(&source.path),
+            PathBuf::from(&dest.path),
+            old_name,
+        )
+    });
+
+    let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+        Some(j.add(e.clone())?)
+    } else {
+        None
+    };
+
+    backend.rename(&source, &dest)?;
+
+    if let (Some(j), Some(id)) = (journal, entry_id) {
+        j.commit(&id)?;
+    }
+
+    Ok(())
+}
+
+/// Mkdir operation.
+pub fn mkdir(
+    backend: &dyn FsBackend,
+    parent: Location,
+    name: &str,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+) -> OpResult<Location> {
+    job.wait_while_paused();
+    if job.is_cancelled() {
+        return Err(OpError::Cancelled);
+    }
+
+    let new_path = PathBuf::from(&parent.path).join(name);
+    let dest = Location::new(parent.backend, new_path.clone().into_os_string());
+
+    let journal_entry = journal.map(|_j| {
+        JournalEntry::mkdir_op(new_path.clone())
+    });
+
+    let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
+        Some(j.add(e.clone())?)
+    } else {
+        None
+    };
+
+    backend.create(&dest, Kind::Dir)?;
+
+    if let (Some(j), Some(id)) = (journal, entry_id) {
+        j.commit(&id)?;
+    }
+
+    Ok(dest)
+}
+
+/// Creates an undo action from a journal entry.
+#[allow(dead_code)]
+pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
+    match entry.op_type {
+        OpType::Copy => {
+            // Undo copy = delete the destination
+            Ok(UndoAction::Delete {
+                paths: vec![entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("copy has no destination".into())))?.clone()],
+            })
+        }
+        OpType::Move => {
+            // Undo move = move back from destination to source
+            Ok(UndoAction::MoveBack {
+                from: entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("move has no destination".into())))?.clone(),
+                to: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("move has no source".into())))?.clone(),
+            })
+        }
+        OpType::Delete => {
+            // Undo delete = restore from trash (need trash ID)
+            Ok(UndoAction::RestoreFromTrash {
+                trash_id: entry.trash_id.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("delete has no trash ID".into())))?,
+                original_path: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("delete has no source".into())))?.clone(),
+            })
+        }
+        OpType::Trash => {
+            // Undo trash = restore from trash
+            Ok(UndoAction::RestoreFromTrash {
+                trash_id: entry.trash_id.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("trash has no trash ID".into())))?,
+                original_path: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("trash has no source".into())))?.clone(),
+            })
+        }
+        OpType::Rename => {
+            // Undo rename = rename back to old name
+            Ok(UndoAction::RenameBack {
+                path: entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no destination".into())))?.clone(),
+                old_name: entry.old_name.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no old name".into())))?,
+            })
+        }
+        OpType::Mkdir => {
+            // Undo mkdir = remove directory
+            Ok(UndoAction::Delete {
+                paths: vec![entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("mkdir has no destination".into())))?.clone()],
+            })
+        }
+    }
+}
+
+/// Creates a redo action from a journal entry (re-applies the original operation).
+#[allow(dead_code)]
+pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
+    match entry.op_type {
+        OpType::Copy => Ok(RedoAction::Copy {
+            sources: entry.sources.clone(),
+            destination: entry.destination.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("copy has no destination".into())))?,
+            conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
+        }),
+        OpType::Move => Ok(RedoAction::Move {
+            sources: entry.sources.clone(),
+            destination: entry.destination.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("move has no destination".into())))?,
+            conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
+        }),
+        OpType::Delete => Ok(RedoAction::Delete {
+            paths: entry.sources.clone(),
+        }),
+        OpType::Trash => Ok(RedoAction::Trash {
+            paths: entry.sources.clone(),
+        }),
+        OpType::Rename => Ok(RedoAction::Rename {
+            path: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no source".into())))?.clone(),
+            new_name: entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no destination".into())))?
+                .file_name()
+                .ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename destination has no filename".into())))?
+                .to_string_lossy()
+                .into_owned(),
+        }),
+        OpType::Mkdir => Ok(RedoAction::Mkdir {
+            path: entry.destination.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("mkdir has no destination".into())))?,
+        }),
+    }
+}
+
+/// Executes an undo action.
+pub fn execute_undo(
+    backend: &dyn FsBackend,
+    action: UndoAction,
+    job: &JobHandle,
+    _journal: Option<&Journal>,
+    trash: Option<&Trash>,
+) -> OpResult<()> {
+    match action {
+        UndoAction::Delete { paths } => {
+            for path in paths {
+                job.wait_while_paused();
+                if job.is_cancelled() {
+                    return Err(OpError::Cancelled);
+                }
+                let loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
+                backend.remove(&loc)?;
+            }
+        }
+        UndoAction::MoveBack { from, to } => {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                return Err(OpError::Cancelled);
+            }
+            let from_loc = Location::new(rfa_api::BackendId(1), from.into_os_string());
+            let to_loc = Location::new(rfa_api::BackendId(1), to.into_os_string());
+            backend.rename(&from_loc, &to_loc)?;
+        }
+        UndoAction::RestoreFromTrash { trash_id, original_path: _ } => {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                return Err(OpError::Cancelled);
+            }
+            if let Some(t) = trash {
+                t.restore(&trash_id)?;
+            }
+        }
+        UndoAction::RenameBack { path, old_name } => {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                return Err(OpError::Cancelled);
+            }
+            let parent = path.parent().unwrap_or(Path::new(""));
+            let old_path = parent.join(old_name);
+            let from_loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
+            let to_loc = Location::new(rfa_api::BackendId(1), old_path.into_os_string());
+            backend.rename(&from_loc, &to_loc)?;
+        }
+    }
+    Ok(())
+}
+
+/// Executes a redo action.
+pub fn execute_redo(
+    backend: &dyn FsBackend,
+    action: RedoAction,
+    job: &JobHandle,
+    journal: Option<&Journal>,
+    conflict_policy: ConflictPolicy,
+    trash: Option<&Trash>,
+) -> OpResult<()> {
+    match action {
+        RedoAction::Copy { sources, destination, conflict_policy: cp } => {
+            let policy = ConflictPolicy::from_str(&cp).unwrap_or(conflict_policy);
+            let locs: Vec<Location> = sources.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            let dest_loc = Location::new(rfa_api::BackendId(1), destination.into_os_string());
+            copy(backend, locs, dest_loc, policy, job, journal)?;
+        }
+        RedoAction::Move { sources, destination, conflict_policy: cp } => {
+            let policy = ConflictPolicy::from_str(&cp).unwrap_or(conflict_policy);
+            let locs: Vec<Location> = sources.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            let dest_loc = Location::new(rfa_api::BackendId(1), destination.into_os_string());
+            move_op(backend, locs, dest_loc, policy, job, journal, trash)?;
+        }
+        RedoAction::Delete { paths } => {
+            let locs: Vec<Location> = paths.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            delete(backend, locs, job, journal)?;
+        }
+        RedoAction::Trash { paths } => {
+            let locs: Vec<Location> = paths.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            trash_op(backend, locs, job, journal, trash.unwrap())?;
+        }
+        RedoAction::Rename { path, new_name } => {
+            let loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
+            rename(backend, loc, &new_name, job, journal)?;
+        }
+        RedoAction::Mkdir { path } => {
+            let parent = path.parent().unwrap_or(Path::new("")).to_path_buf();
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            let parent_loc = Location::new(rfa_api::BackendId(1), parent.into_os_string());
+            mkdir(backend, parent_loc, &name, job, journal)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rfa_api::{BackendId, CancelToken, Location};
+    use rfa_fs::DirectFs;
+    use crossbeam_channel::bounded;
+    use tempfile::tempdir;
+
+    fn setup_test() -> (DirectFs, JobHandle, Journal, Trash, tempfile::TempDir) {
+        let dir = tempdir().unwrap();
+        let fs = DirectFs::new(BackendId(1));
+        let (progress_tx, _progress_rx) = bounded(100);
+        let cancel = CancelToken::new();
+        let job = JobHandle::new(cancel, progress_tx);
+        let journal = Journal::new(dir.path()).unwrap();
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        (fs, job, journal, trash, dir)
+    }
+
+    fn create_test_file(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, b"test content").unwrap();
+        path
+    }
+
+    fn create_test_dir(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::create_dir(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn test_copy_file() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        create_test_file(dir.path(), "file1.txt");
+        let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
+        let dest = Location::new(BackendId(1), dir.path().join("copy_file1.txt"));
+
+        let result = copy(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_copy_dir() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        create_test_dir(dir.path(), "subdir");
+        create_test_file(&dir.path().join("subdir"), "file.txt");
+        let source = Location::new(BackendId(1), dir.path().join("subdir"));
+        let dest = Location::new(BackendId(1), dir.path().join("copy_subdir"));
+
+        let result = copy(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_move_same_volume() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        create_test_file(dir.path(), "file1.txt");
+        let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
+        let dest = Location::new(BackendId(1), dir.path().join("moved_file1.txt"));
+
+        let result = move_op(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal), None);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_delete() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        create_test_file(dir.path(), "file1.txt");
+        let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
+
+        let result = delete(&fs, vec![source], &job, Some(&journal));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_rename() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        create_test_file(dir.path(), "file1.txt");
+        let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
+
+        let result = rename(&fs, source, "renamed.txt", &job, Some(&journal));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_mkdir() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        let parent = Location::new(BackendId(1), dir.path());
+
+        let result = mkdir(&fs, parent, "newdir", &job, Some(&journal));
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_job_cancel() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        create_test_file(dir.path(), "file1.txt");
+        job.cancel();
+
+        let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
+        let dest = Location::new(BackendId(1), dir.path().join("copy_file1.txt"));
+
+        let result = copy(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        assert!(matches!(result, Err(OpError::Cancelled)));
+    }
+
+    #[test]
+    fn test_job_pause_resume() {
+        let (_fs, job, _journal, _trash, _dir) = setup_test();
+        let _ = job.pause();
+        assert_eq!(job.state(), JobState::Paused);
+
+        let _ = job.resume();
+        assert_eq!(job.state(), JobState::Running);
+    }
+}
