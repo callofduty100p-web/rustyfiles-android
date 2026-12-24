@@ -1,0 +1,178 @@
+================================================================================
+RUSTYFILES-ANDROID — CONTEXT FILE FOR NEXT AI AGENT
+================================================================================
+This file summarizes the project state, the CI failures, and exactly what needs
+to be fixed. It is intended to be readable by a file manager and by the next
+agent that continues this work.
+
+--------------------------------------------------------------------------------
+1. REPO / BRANCH STATE
+--------------------------------------------------------------------------------
+Repo: /data/data/com.termux/files/home/rustyfiles-android
+Branch: rust-rewrite (do NOT touch main)
+Last local commit: 908c116 — "rfa-ops: fix misplaced allow attribute and clippy in trash.rs"
+Previous commit: 965c41a — "rfa-ops: fix clippy warnings revealed once watch.rs let-chain unblocks workspace check"
+Previous commit: 95614bd — "rfa-ui: fix Slint 1.19 syntax/semantics; rfa-fs: fix clippy collapsible_if in watch"
+
+Remote: https://github.com/callofduty100p-web/rustyfiles-android (pushed on rust-rewrite)
+
+Working tree: clean (all pending changes committed and pushed).
+
+--------------------------------------------------------------------------------
+2. CONSTRAINTS (USER)
+--------------------------------------------------------------------------------
+- NO local Rust/Slint toolchain, builds, or tests on this Termux host.
+- All compile/test validation must run in GitHub Actions by committing/pushing
+  on branch `rust-rewrite`. Workflows trigger on push to `rust-rewrite`.
+- Remove any locally installed packages/artifacts (already done — no cargo/rustc,
+  no toolchain/cache, no target/ present).
+- Preserve pre-existing uncommitted work (already committed).
+- Do not edit root build files, docs/AGENT_GUIDANCE.md, docs/CONTRACTS.md, plan/,
+  or another WP's crate/module. Only WP-owned paths.
+- Rust-only UI logic; UI thread never blocks/does disk/network/image decode.
+- Never report a number you did not measure.
+
+--------------------------------------------------------------------------------
+3. CI STATUS (as of last check)
+--------------------------------------------------------------------------------
+Two workflows run on push to `rust-rewrite`:
+- `.github/workflows/host-tests.yml` — "Host checks (clippy, test, cargo-deny, fmt)"
+- `.github/workflows/android-build.yml` — "Android cross-compile check (aarch64-linux-android)"
+
+LAST RESULTS (commit 908c116):
+- Host Tests (run 51649742439): FAILED
+- Android Build (run 51649742338): FAILED
+
+Rust side: clippy NOW PASSES (rfa-ops clippy warnings fixed).
+Remaining blocker: Slint compilation in rfa-ui's build.rs fails — all 14 view
+.slint files contain `else :` / `else if :` conditional element chains, which
+Slint 1.19 does NOT support.
+
+--------------------------------------------------------------------------------
+4. THE CORE PROBLEM — SLINT 1.19 CONDITIONAL ELEMENTS
+--------------------------------------------------------------------------------
+Slint 1.19 conditional elements only support this single form
+(see slint-ui/slint v1.19.1 docs "Repetition and Conditional Elements"):
+
+    if condition : id := Element { }
+
+There is NO `else` and NO `else if` for conditional elements. Each
+`if cond : Element { } ... else : ... / else if : ...` chain must be rewritten
+as separate `if` statements with negated guards.
+
+View-level pattern (the `else`/`else if` are at Slint element level, as a
+child of a component body):
+
+    BEFORE (INVALID in Slint 1.19):
+        if condA : ElementA { ... }
+        } else if condB : ElementB { ... }   // invalid
+        } else : ElementC { ... }            // invalid
+
+    AFTER (VALID):
+        if condA : ElementA { ... }
+        if !condA && condB : ElementB { ... }
+        if !condA && !condB : ElementC { ... }
+
+IMPORTANT: `else {}` inside `clicked => { ... }` Rust closures (inside
+`=> { ... }`) is valid Rust/Slint expression syntax and must be LEFT ALONE.
+Only `else :` / `else if :` at Slint element level (child of a component body)
+is invalid.
+
+--------------------------------------------------------------------------------
+5. FILES / LINES TO FIX (from CI logs)
+--------------------------------------------------------------------------------
+Run: gh run view <run-id> --log-failed | sed 's/\x1b\[[0-9;]*m//g'
+then grep for `ui/[a-z-]+\.slint:[0-9]+:[0-9]+`
+
+browser.slint:
+  174: } else : Rectangle {          <- matches if at line 56: if pane.selected-count > 0
+  410: } else if pane.view-mode == "list" : ScrollView {   <- matches if at line 392: if pane.empty
+  502: } else : ScrollView {         <- matches if at line 392: if pane.empty
+  553: } else : VerticalLayout {     <- matches if at line 533: if pane.selected-count > 0
+  684: } else : Rectangle {          <- matches if at line 645: if pane.selected-count > 0
+  940: } else if pane.view-mode == "list" : VerticalLayout { <- matches if at line 922: if pane.empty
+ 1026: } else : ScrollView {         <- matches if at line 922: if pane.empty
+ 1387: } else : FileChip {           <- matches if at line 837: if !pane.in-archive
+ 1499: } else : FileChip {           <- matches if at line 837: if !pane.in-archive
+
+ferry.slint:
+  92:  } else : VerticalLayout {     <- NO matching if found (investigate context)
+  198: } else : VerticalLayout {     <- NO matching if found (investigate context)
+  301: } else if ... : Rectangle {   <- NO matching if found (investigate context)
+  475: } else : Text {               <- NO matching if found (investigate context)
+  592: } else : RfButton {           <- matches if at line 459: if incoming-data.pending
+
+inspector.slint:
+  31:  } else : ScrollView {         <- NO matching if found (investigate context)
+  82:  } else if ... : AppIcon {     <- NO matching if found (investigate context)
+  87:  } else : FileChip {           <- NO matching if found (investigate context)
+  261: } else if ... : Text {        <- NO matching if found (investigate context)
+  270: } else : TouchArea {          <- NO matching if found (investigate context)
+
+operations.slint:
+  150: } else : VerticalLayout {     <- NO matching if found
+  207: } else : VerticalLayout {     <- NO matching if found
+
+preview.slint:
+  163: else if ... : Rectangle {     <- investigate context
+  246: else if ... : Rectangle {     <- investigate context
+  361: else if ... : Rectangle {     <- investigate context
+  487: else if ... : Rectangle {     <- investigate context
+  514: else if ... : Rectangle {     <- investigate context
+  547: else : Rectangle {            <- investigate context
+
+remote.slint:
+  194: } else : VerticalLayout {     <- NO matching if found
+  302: } else : Badge {              <- matches if at line 187: if VmStore.vm.remote.empty
+  333: } else : RfButton {           <- matches if at line 298: if connection-data.connected
+
+topbar.slint:
+  119: else : Rectangle {            <- NO matching if found
+
+modals.slint:
+  216,226,239,299,309,730: } else : ... {  <- NO matching if found (likely inside closures — leave alone)
+
+settings.slint:
+  69,83,95,117,131,140: } else : ... {  <- NO matching if found (likely inside closures — leave alone)
+
+collections.slint:
+  No else: chains found (already clean). NodeVm import already added; items typed <[NodeVm]>.
+
+app.slint:
+  3: import { SidebarView, PhoneBottomBarView } from "sidebar.slint"  -> PhoneBottomBarView not exported
+  6: import { BrowserView } from "browser.slint"                        -> BrowserView not exported
+  66: Unknown element 'BrowserView'
+  119: Unknown element 'PhoneBottomBarView'
+  (These are cascading from sidebar/browser compile errors — fix the views first.)
+
+--------------------------------------------------------------------------------
+6. FIX VERIFICATION APPROACH
+--------------------------------------------------------------------------------
+Since no local compile is possible:
+1. Edit the .slint files (view-level else: chains only).
+2. git add -A && git commit -m "..." && git push origin rust-rewrite
+3. Wait for CI (~3-5 min), then:
+   gh run list --branch rust-rewrite --limit 4 --json databaseId,workflowName,status,conclusion,headSha
+   gh run view <run-id> --log-failed | sed 's/\x1b\[[0-9;]*m//g' | grep -oE 'ui/[a-z-]+\.slint:[0-9]+:[0-9]+' | sort -u
+4. Iterate until both workflows pass.
+
+IMPORTANT: After clippy passes and Slint compiles, remaining CI steps are:
+- cargo test --workspace
+- cargo test -p rfa-net --features net
+- cargo test --release -p rfa-core --test bench -- --ignored
+- cargo deny check
+- cargo fmt --all -- --check
+Run these via CI too; do not claim they pass until CI shows green.
+
+--------------------------------------------------------------------------------
+7. OTHER NOTES
+--------------------------------------------------------------------------------
+- rfa-fs/src/watch.rs: let-chain fix already committed (clippy::collapsible_if resolved).
+- types.slint exports: VmStore, AppActions, Assets globals; NodeVm struct exported.
+- collections.slint SimpleCollectionView uses `in property <[NodeVm]> items: [];` — NodeVm import added.
+- Slint 1.19.1 pinned (slint/slint-build = 1.19.1 with compat-1-18).
+- Mobile/desktop: no physical Android device; compile/host verification only.
+
+================================================================================
+END OF CONTEXT FILE
+================================================================================
