@@ -1,8 +1,8 @@
 // Reusable scrollable view component
 export component ScrollView inherits Rectangle {
-    in property <bool> clip: false;
+    in property <bool> is-clip: false;
     
     width: parent.width;
     height: parent.height;
-    clip: clip;
+    clip: is-clip;
 }
