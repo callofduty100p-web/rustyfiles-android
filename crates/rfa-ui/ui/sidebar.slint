@@ -274,7 +274,7 @@ export component SidebarView inherits Rectangle {
         Rectangle {
             width: 28px;
             height: 28px;
-            x: width - 44px;
+            x: parent.width - 44px;
             y: 14px;
             background: #3B82F6;
             border-radius: 6px;
@@ -526,7 +526,7 @@ export component SidebarView inherits Rectangle {
                             border-radius: 3px;
                             clip: true;
                             Rectangle {
-                                width: VmStore.vm.storage-percent * width / 100.0;
+                                width: VmStore.vm.storage-percent * parent.width / 100.0;
                                 height: 100%;
                                 background: #3B82F6;
                                 border-radius: 3px;
