@@ -86,10 +86,8 @@ impl ProgressReporter {
             state.last_report = Instant::now();
         }
 
-        if should_report && state.bytes_total > 0 {
-            if let Some(ref host) = self.host {
-                host.job_progress(self.job_id, state.bytes_done, state.bytes_total);
-            }
+        if should_report && state.bytes_total > 0 && let Some(ref host) = self.host {
+            host.job_progress(self.job_id, state.bytes_done, state.bytes_total);
         }
     }
 

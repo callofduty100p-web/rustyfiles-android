@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(unix)]
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use crate::error::{OpError, OpResult, TrashError};
@@ -68,6 +68,9 @@ impl Trash {
             // Fallback to a deterministic value if metadata unavailable
             let uid = fs::metadata(volume_root)
                 .ok()
+                #[allow(clippy::bind_instead_of_map)]
+                // `and_then` returns `None` on non-unix (no UID), so `.map` would change the
+                // fallback from 1000 to 0. Preserve that semantics.
                 .and_then(|m| {
                     #[cfg(unix)]
                     {
@@ -276,7 +279,7 @@ impl Trash {
         }
 
         // Sort by deletion time (newest first)
-        entries.sort_by(|a, b| b.deleted_at.cmp(&a.deleted_at));
+        entries.sort_by_key(|e| std::cmp::Reverse(e.deleted_at));
         Ok(entries)
     }
 

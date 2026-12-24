@@ -87,6 +87,8 @@ pub enum ConflictPolicy {
 }
 
 impl Default for ConflictPolicy {
+    #[allow(clippy::derivable_impls)]
+    // `Ask` is the safe default (prompt the user); `#[derive(Default)]` would pick `Replace`.
     fn default() -> Self {
         ConflictPolicy::Ask
     }
