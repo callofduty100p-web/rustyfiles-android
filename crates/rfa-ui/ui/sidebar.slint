@@ -50,7 +50,7 @@ export component SidebarView inherits Rectangle {
                 for side-item[i] in VmStore.vm.sidebar-locations : SidebarItem {
                     item-data: side-item;
                     is-active: side-item.active;
-                    on-clicked => {
+                    clicked => {
                         AppActions.action("navigate", side-item.route, side-item.id, false);
                     }
                 }
@@ -82,7 +82,7 @@ export component SidebarView inherits Rectangle {
                         item-data: pinned;
                         is-active: pinned.active;
                         icon-override: "folder";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "browser", pinned.id, false);
                         }
                     }
@@ -136,7 +136,7 @@ export component SidebarView inherits Rectangle {
                         label: "Home";
                         icon: "home";
                         route: "home";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "home", "", false);
                         }
                     }
@@ -145,7 +145,7 @@ export component SidebarView inherits Rectangle {
                         label: "Recent";
                         icon: "clock";
                         route: "recent";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "recent", "", false);
                         }
                     }
@@ -154,7 +154,7 @@ export component SidebarView inherits Rectangle {
                         label: "Favorites";
                         icon: "star";
                         route: "favorites";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "favorites", "", false);
                         }
                     }
@@ -163,7 +163,7 @@ export component SidebarView inherits Rectangle {
                         label: "Archives";
                         icon: "archive";
                         route: "archives";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "archives", "", false);
                         }
                     }
@@ -172,7 +172,7 @@ export component SidebarView inherits Rectangle {
                         label: "Large files";
                         icon: "database";
                         route: "large";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "large", "", false);
                         }
                     }
@@ -181,7 +181,7 @@ export component SidebarView inherits Rectangle {
                         label: "Search";
                         icon: "search";
                         route: "search";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "search", "", false);
                         }
                     }
@@ -190,7 +190,7 @@ export component SidebarView inherits Rectangle {
                         label: "Operations";
                         icon: "layout-grid";
                         route: "operations";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "operations", "", false);
                         }
                     }
@@ -201,7 +201,7 @@ export component SidebarView inherits Rectangle {
                         route: "ferry";
                         badge-text: VmStore.vm.pending-transfers > 0 ? VmStore.vm.pending-transfers : "";
                         show-badge: VmStore.vm.pending-transfers > 0;
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "ferry", "", false);
                         }
                     }
@@ -210,7 +210,7 @@ export component SidebarView inherits Rectangle {
                         label: "Cloud and network";
                         icon: "cloud";
                         route: "remote";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "remote", "", false);
                         }
                     }
@@ -219,7 +219,7 @@ export component SidebarView inherits Rectangle {
                         label: "Trash";
                         icon: "trash-2";
                         route: "trash";
-                        on-clicked => {
+                        clicked => {
                             AppActions.action("navigate", "trash", "", false);
                         }
                     }
@@ -447,7 +447,7 @@ export component PhoneBottomBarView inherits Rectangle {
         PhoneBottomTab {
             label: "Browse";
             icon: "folder";
-            on-clicked => {
+            clicked => {
                 AppActions.action("navigate", "home", "", false);
             }
         }
@@ -456,7 +456,7 @@ export component PhoneBottomBarView inherits Rectangle {
         PhoneBottomTab {
             label: "Recent";
             icon: "clock";
-            on-clicked => {
+            clicked => {
                 AppActions.action("navigate", "recent", "", false);
             }
         }
@@ -467,7 +467,7 @@ export component PhoneBottomBarView inherits Rectangle {
             icon: "arrow-left-right";
             badge-text: VmStore.vm.pending-transfers > 0 ? VmStore.vm.pending-transfers : "";
             show-badge: VmStore.vm.pending-transfers > 0;
-            on-clicked => {
+            clicked => {
                 AppActions.action("navigate", "ferry", "", false);
             }
         }
@@ -476,7 +476,7 @@ export component PhoneBottomBarView inherits Rectangle {
         PhoneBottomTab {
             label: "Settings";
             icon: VmStore.vm.route == "settings" ? "settings" : "sliders-horizontal";
-            on-clicked => {
+            clicked => {
                 AppActions.action("navigate", "settings", "", false);
             }
         }
