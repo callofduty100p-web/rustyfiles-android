@@ -21,7 +21,10 @@ pub mod viewport {
     pub const MOBILE_H: u32 = 915;
 }
 
-pub mod model;
-pub mod seed;
+pub mod app;
 pub mod logic;
+pub mod model;
 pub mod ops;
+pub mod seed;
+pub mod store;
+pub mod vm;

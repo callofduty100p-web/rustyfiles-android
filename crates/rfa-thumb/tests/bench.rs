@@ -147,7 +147,8 @@ fn bench_disk_cache() {
     let cache = DiskCache::new(DiskCacheConfig {
         root_dir: dir.path().to_path_buf(),
         max_bytes: 100 * 1024 * 1024,
-    }).unwrap();
+    })
+    .unwrap();
     let key = rfa_thumb::ThumbRequestKey::new("bench.jpg", 1000, 100, 256);
     let bitmap = Bitmap::new_rgba8(256, 256, vec![128; 256 * 256 * 4]).unwrap();
 
@@ -169,7 +170,8 @@ fn bench_disk_cache() {
     let cache2 = DiskCache::new(DiskCacheConfig {
         root_dir: dir2.path().to_path_buf(),
         max_bytes: 100 * 1024 * 1024,
-    }).unwrap();
+    })
+    .unwrap();
     for i in 0..1000 {
         let k = rfa_thumb::ThumbRequestKey::new(&format!("key{}", i), 1000, 100, 256);
         cache2.insert(&k, &bitmap).unwrap();
@@ -185,7 +187,8 @@ fn bench_disk_cache() {
         let _ = DiskCache::new(DiskCacheConfig {
             root_dir: dir3.path().to_path_buf(),
             max_bytes: 100 * 1024 * 1024,
-        }).unwrap();
+        })
+        .unwrap();
         start.elapsed()
     });
 }
@@ -209,11 +212,15 @@ fn bench_low_memory() {
     }));
 
     println!("\n=== Low-memory release benchmark (iterations=100) ===");
-    run_benchmark("Platform::trigger_low_memory (registry + 24MiB cache)", 100, || {
-        let start = Instant::now();
-        platform.trigger_low_memory();
-        start.elapsed()
-    });
+    run_benchmark(
+        "Platform::trigger_low_memory (registry + 24MiB cache)",
+        100,
+        || {
+            let start = Instant::now();
+            platform.trigger_low_memory();
+            start.elapsed()
+        },
+    );
 }
 
 #[test]

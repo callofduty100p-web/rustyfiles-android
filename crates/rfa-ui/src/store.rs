@@ -1,0 +1,1337 @@
+//! Stateful application store and action dispatcher for RustyFiles Pro (`rfa-ui`).
+
+use crate::logic;
+use crate::model::*;
+use crate::ops;
+use crate::seed;
+use std::collections::HashSet;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PromptKind {
+    NewFolder,
+    Rename,
+}
+
+#[derive(Clone, Debug)]
+pub struct PromptState {
+    pub visible: bool,
+    pub kind: PromptKind,
+    pub target_id: String,
+    pub title: String,
+    pub message: String,
+    pub value: String,
+    pub placeholder: String,
+    pub confirm_label: String,
+    pub error: Option<String>,
+}
+
+impl Default for PromptState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            kind: PromptKind::NewFolder,
+            target_id: String::new(),
+            title: String::new(),
+            message: String::new(),
+            value: String::new(),
+            placeholder: String::new(),
+            confirm_label: "Confirm".to_string(),
+            error: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BulkModalState {
+    pub visible: bool,
+    pub target_ids: Vec<String>,
+    pub options: BulkRenameOptions,
+    pub template: String,
+    pub start_number_text: String,
+    pub padding_text: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ConflictModalState {
+    pub visible: bool,
+    pub conflict: Option<PendingConflict>,
+    pub source_ids: Vec<String>,
+    pub policy: ConflictPolicy,
+    pub apply_to_all: bool,
+}
+
+impl Default for ConflictModalState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            conflict: None,
+            source_ids: Vec::new(),
+            policy: ConflictPolicy::Replace,
+            apply_to_all: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct PickerModalState {
+    pub visible: bool,
+    pub mode: TransferMode,
+    pub source_ids: Vec<String>,
+    pub selected_id: String,
+}
+
+impl Default for PickerModalState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            mode: TransferMode::Copy,
+            source_ids: Vec::new(),
+            selected_id: ROOT_INTERNAL_ID.to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct CompressModalState {
+    pub visible: bool,
+    pub source_ids: Vec<String>,
+    pub target_parent_id: String,
+    pub name: String,
+    pub format: ArchiveFormat,
+    pub error: Option<String>,
+}
+
+impl Default for CompressModalState {
+    fn default() -> Self {
+        Self {
+            visible: false,
+            source_ids: Vec::new(),
+            target_parent_id: ROOT_INTERNAL_ID.to_string(),
+            name: "archive.zip".to_string(),
+            format: ArchiveFormat::Zip,
+            error: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PreviewState {
+    pub visible: bool,
+    pub node_id: Option<String>,
+    pub zoom: f32,
+    pub rotation: i32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SnackbarState {
+    pub visible: bool,
+    pub message: String,
+    pub action_label: String,
+    pub undoable: bool,
+}
+
+/// Complete mutable UI state backing `AppVm`.
+#[derive(Clone, Debug)]
+pub struct AppState {
+    pub route: AppRoute,
+    pub nodes: Vec<FsNode>,
+    pub pinned_ids: Vec<String>,
+    pub settings: AppSettings,
+    pub tabs: Vec<TabState>,
+    pub active_tab_id: String,
+    pub primary_pane: PaneState,
+    pub secondary_pane: PaneState,
+    pub active_pane: u8,
+    pub dual_pane: bool,
+    pub view_mode: ViewMode,
+    pub sort_field: SortField,
+    pub sort_dir: SortDir,
+    pub inspector_open: bool,
+    pub focused_node_id: Option<String>,
+    pub checksum_value: Option<String>,
+    pub trash_selected_ids: Vec<String>,
+    pub search_query: String,
+    pub search_filter: SearchFilter,
+    pub bigfiles_threshold_id: String,
+    pub jobs: Vec<JobEntry>,
+    pub undo_stack: Vec<JournalEntry>,
+    pub redo_stack: Vec<JournalEntry>,
+    pub peers: Vec<FerryPeer>,
+    pub selected_peer_id: Option<String>,
+    pub pairing_peer_id: Option<String>,
+    pub incoming_transfers: Vec<IncomingTransfer>,
+    pub ferry_queued_ids: Vec<String>,
+    pub remotes: Vec<RemoteConnection>,
+    pub snackbar: SnackbarState,
+    pub prompt: PromptState,
+    pub bulk: BulkModalState,
+    pub conflict: ConflictModalState,
+    pub picker: PickerModalState,
+    pub compress: CompressModalState,
+    pub properties_node_id: Option<String>,
+    pub preview: PreviewState,
+    pub tick_ms: i64,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::seeded()
+    }
+}
+
+impl AppState {
+    pub fn seeded() -> Self {
+        let nodes = seed::initial_nodes();
+        let settings = seed::default_settings();
+        let tabs = seed::initial_tabs();
+        let active_tab_id = tabs.first().map_or_else(String::new, |t| t.id.clone());
+        let mut primary_pane = ops::make_pane(ROOT_INTERNAL_ID);
+        primary_pane.history = vec![(ROOT_INTERNAL_ID.to_string(), String::new())];
+        let mut secondary_pane = ops::make_pane("dir:download");
+        secondary_pane.history = vec![("dir:download".to_string(), String::new())];
+
+        Self {
+            route: AppRoute::Home,
+            nodes,
+            pinned_ids: seed::initial_pinned_ids(),
+            sort_field: settings.default_sort,
+            sort_dir: settings.default_sort_dir,
+            settings,
+            tabs,
+            active_tab_id,
+            primary_pane,
+            secondary_pane,
+            active_pane: 0,
+            dual_pane: false,
+            view_mode: ViewMode::List,
+            inspector_open: true,
+            focused_node_id: Some("doc:spec".to_string()),
+            checksum_value: None,
+            trash_selected_ids: Vec::new(),
+            search_query: String::new(),
+            search_filter: SearchFilter::All,
+            bigfiles_threshold_id: "100mb".to_string(),
+            jobs: seed::initial_jobs(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
+            peers: seed::initial_ferry_peers(),
+            selected_peer_id: None,
+            pairing_peer_id: None,
+            incoming_transfers: seed::initial_incoming_transfers(),
+            ferry_queued_ids: Vec::new(),
+            remotes: seed::initial_remotes(),
+            snackbar: SnackbarState::default(),
+            prompt: PromptState::default(),
+            bulk: BulkModalState::default(),
+            conflict: ConflictModalState::default(),
+            picker: PickerModalState::default(),
+            compress: CompressModalState::default(),
+            properties_node_id: None,
+            preview: PreviewState {
+                visible: false,
+                node_id: None,
+                zoom: 1.0,
+                rotation: 0,
+            },
+            tick_ms: seed::NOW_MS,
+        }
+    }
+
+    fn next_ms(&mut self) -> i64 {
+        self.tick_ms += 1000;
+        self.tick_ms
+    }
+
+    pub fn active_pane_mut(&mut self) -> &mut PaneState {
+        if self.active_pane == 1 && self.dual_pane {
+            &mut self.secondary_pane
+        } else {
+            &mut self.primary_pane
+        }
+    }
+
+    pub fn active_pane_ref(&self) -> &PaneState {
+        if self.active_pane == 1 && self.dual_pane {
+            &self.secondary_pane
+        } else {
+            &self.primary_pane
+        }
+    }
+
+    fn pane_ref(&self, pane_id: &str) -> &PaneState {
+        if pane_id == "secondary" {
+            &self.secondary_pane
+        } else {
+            &self.primary_pane
+        }
+    }
+
+    fn pane_mut(&mut self, pane_id: &str) -> &mut PaneState {
+        if pane_id == "secondary" {
+            &mut self.secondary_pane
+        } else {
+            &mut self.primary_pane
+        }
+    }
+
+    fn show_snack(&mut self, message: impl Into<String>, undoable: bool) {
+        self.snackbar = SnackbarState {
+            visible: true,
+            message: message.into(),
+            action_label: if undoable { "Undo".into() } else { String::new() },
+            undoable,
+        };
+    }
+
+    fn push_journal(&mut self, entry: JournalEntry) {
+        self.undo_stack.push(entry);
+        self.redo_stack.clear();
+    }
+
+    fn navigate_pane(&mut self, pane_id: &str, location_id: &str, archive_sub: &str) {
+        let pane = self.pane_mut(pane_id);
+        let next = (location_id.to_string(), archive_sub.to_string());
+        if pane.history.get(pane.history_index) != Some(&next) {
+            pane.history.truncate(pane.history_index + 1);
+            pane.history.push(next);
+            pane.history_index = pane.history.len().saturating_sub(1);
+        }
+        pane.location_id = location_id.to_string();
+        pane.archive_sub_path = archive_sub.to_string();
+        pane.selected_ids.clear();
+        if pane_id == "primary"
+            && let Some(tab) = self.tabs.iter_mut().find(|t| t.id == self.active_tab_id)
+        {
+            tab.location_id = location_id.to_string();
+            tab.archive_sub_path = archive_sub.to_string();
+            if let Some(n) = self.nodes.iter().find(|n| n.id == location_id) {
+                tab.label = n.name.clone();
+            }
+        }
+    }
+
+    fn parse_route(s: &str) -> Option<AppRoute> {
+        match s {
+            "" | "home" => Some(AppRoute::Home),
+            "favorites" => Some(AppRoute::Favorites),
+            "browser" => Some(AppRoute::Browser),
+            "trash" => Some(AppRoute::Trash),
+            "recent" => Some(AppRoute::Recent),
+            "archives" => Some(AppRoute::Archives),
+            "large" | "big-files" | "bigfiles" => Some(AppRoute::Large),
+            "search" => Some(AppRoute::Search),
+            "operations" => Some(AppRoute::Operations),
+            "ferry" => Some(AppRoute::Ferry),
+            "remote" => Some(AppRoute::Remote),
+            "settings" => Some(AppRoute::Settings),
+            _ => None,
+        }
+    }
+
+    /// Dispatch a UI action emitted by `AppActions.action(name, arg, arg2, flag)`.
+    pub fn dispatch(&mut self, name: &str, arg: &str, arg2: &str, flag: bool) {
+        match name {
+            "navigate" => {
+                if let Some(route) = Self::parse_route(arg) {
+                    self.route = route;
+                    if route == AppRoute::Browser && !arg2.is_empty() {
+                        self.navigate_pane("primary", arg2, "");
+                    }
+                } else if !arg2.is_empty() {
+                    self.route = AppRoute::Browser;
+                    self.navigate_pane("primary", arg2, "");
+                }
+            }
+            "open" => self.handle_open(arg),
+            "preview" => self.open_preview(arg),
+            "open-search" => self.route = AppRoute::Search,
+            "toggle-favorite" => {
+                ops::toggle_pinned(&mut self.pinned_ids, arg);
+            }
+
+            // Browser actions
+            "browser-back" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let target = {
+                    let p = self.pane_mut(pane_id);
+                    if p.history_index > 0 {
+                        p.history_index -= 1;
+                        p.history.get(p.history_index).cloned()
+                    } else {
+                        None
+                    }
+                };
+                if let Some((loc, sub)) = target {
+                    let p = self.pane_mut(pane_id);
+                    p.location_id = loc;
+                    p.archive_sub_path = sub;
+                    p.selected_ids.clear();
+                }
+            }
+            "browser-forward" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let target = {
+                    let p = self.pane_mut(pane_id);
+                    if p.history_index + 1 < p.history.len() {
+                        p.history_index += 1;
+                        p.history.get(p.history_index).cloned()
+                    } else {
+                        None
+                    }
+                };
+                if let Some((loc, sub)) = target {
+                    let p = self.pane_mut(pane_id);
+                    p.location_id = loc;
+                    p.archive_sub_path = sub;
+                    p.selected_ids.clear();
+                }
+            }
+            "browser-up" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let (loc, sub) = {
+                    let p = self.pane_ref(pane_id);
+                    (p.location_id.clone(), p.archive_sub_path.clone())
+                };
+                if !sub.is_empty() {
+                    let next_sub = sub
+                        .rsplit_once('/')
+                        .map_or_else(String::new, |(parent, _)| parent.to_string());
+                    self.navigate_pane(pane_id, &loc, &next_sub);
+                } else if let Some(parent) = self
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == loc)
+                    .and_then(|n| n.parent_id.clone())
+                {
+                    self.navigate_pane(pane_id, &parent, "");
+                }
+            }
+            "browser-crumb" => {
+                let pane_id = if arg2.is_empty() { "primary" } else { arg2 };
+                if let Some(sub) = arg.strip_prefix("archive:") {
+                    let loc = self.pane_ref(pane_id).location_id.clone();
+                    self.navigate_pane(pane_id, &loc, sub);
+                } else {
+                    self.navigate_pane(pane_id, arg, "");
+                }
+            }
+            "browser-tab" => {
+                if let Some(tab) = self.tabs.iter().find(|t| t.id == arg).cloned() {
+                    self.active_tab_id = tab.id;
+                    self.navigate_pane("primary", &tab.location_id, &tab.archive_sub_path);
+                }
+            }
+            "browser-new-tab" => {
+                let ms = self.next_ms();
+                let loc = self.primary_pane.location_id.clone();
+                let sub = self.primary_pane.archive_sub_path.clone();
+                let label = self
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == loc)
+                    .map_or_else(|| "Folder".into(), |n| n.name.clone());
+                let id = format!("tab:{ms}");
+                self.tabs.push(TabState {
+                    id: id.clone(),
+                    label,
+                    location_id: loc,
+                    archive_sub_path: sub,
+                });
+                self.active_tab_id = id;
+            }
+            "browser-close-tab" => {
+                if self.tabs.len() > 1 {
+                    self.tabs.retain(|t| t.id != arg);
+                    if self.active_tab_id == arg
+                        && let Some(first) = self.tabs.first().cloned()
+                    {
+                        self.active_tab_id = first.id;
+                        self.navigate_pane("primary", &first.location_id, &first.archive_sub_path);
+                    }
+                }
+            }
+            "browser-toggle-dual" => {
+                self.dual_pane = !self.dual_pane;
+                if !self.dual_pane {
+                    self.active_pane = 0;
+                }
+            }
+            "browser-set-view" => {
+                self.view_mode = if arg == "grid" {
+                    ViewMode::Grid
+                } else {
+                    ViewMode::List
+                };
+            }
+            "browser-set-sort" => {
+                let new_field = match arg {
+                    "size" => SortField::Size,
+                    "modifiedAt" => SortField::ModifiedAt,
+                    "type" => SortField::Type,
+                    _ => SortField::Name,
+                };
+                if self.sort_field == new_field {
+                    self.sort_dir = if self.sort_dir == SortDir::Asc {
+                        SortDir::Desc
+                    } else {
+                        SortDir::Asc
+                    };
+                } else {
+                    self.sort_field = new_field;
+                    self.sort_dir = SortDir::Asc;
+                }
+            }
+            "browser-toggle-hidden" => {
+                self.settings.show_hidden = !self.settings.show_hidden;
+            }
+            "browser-copy-path" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let path =
+                    ops::get_slash_path(&self.nodes, Some(&self.pane_ref(pane_id).location_id));
+                self.show_snack(format!("Copied path {path}"), false);
+            }
+            "browser-new-folder" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let parent_id = self.pane_ref(pane_id).location_id.clone();
+                self.prompt = PromptState {
+                    visible: true,
+                    kind: PromptKind::NewFolder,
+                    target_id: parent_id,
+                    title: "New folder".into(),
+                    message: "Create a new folder in the current directory.".into(),
+                    value: String::new(),
+                    placeholder: "Folder name".into(),
+                    confirm_label: "Create".into(),
+                    error: None,
+                };
+            }
+            "browser-refresh" => {
+                self.show_snack("Directory refreshed", false);
+            }
+            "browser-extract" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let loc = self.pane_ref(pane_id).location_id.clone();
+                self.extract_archive_by_id(&loc);
+            }
+
+            // Selection & batch actions
+            "select" => {
+                if self.route == AppRoute::Trash {
+                    Self::toggle_id(&mut self.trash_selected_ids, arg, true);
+                } else {
+                    self.focused_node_id = Some(arg.to_string());
+                    self.checksum_value = None;
+                    let pane = self.active_pane_mut();
+                    Self::toggle_id(&mut pane.selected_ids, arg, flag);
+                }
+            }
+            "toggle-select" => {
+                let pane = self.active_pane_mut();
+                Self::toggle_id(&mut pane.selected_ids, arg, true);
+            }
+            "clear-selection" => {
+                self.active_pane_mut().selected_ids.clear();
+                self.trash_selected_ids.clear();
+            }
+            "select-all" => {
+                let pane_loc = self.active_pane_ref().location_id.clone();
+                let ids: Vec<String> = ops::list_children(
+                    &self.nodes,
+                    &pane_loc,
+                    self.settings.show_hidden,
+                    self.sort_field,
+                    self.sort_dir,
+                )
+                .into_iter()
+                .map(|n| n.id)
+                .collect();
+                self.active_pane_mut().selected_ids = ids;
+            }
+            "sel-copy" => self.open_picker(TransferMode::Copy),
+            "sel-move" => self.open_picker(TransferMode::Move),
+            "sel-rename" => {
+                let ids = self.active_pane_ref().selected_ids.clone();
+                self.start_rename(&ids);
+            }
+            "sel-compress" => {
+                let ids = self.active_pane_ref().selected_ids.clone();
+                self.open_compress(ids);
+            }
+            "sel-send" => {
+                let ids = self.active_pane_ref().selected_ids.clone();
+                self.queue_ferry(&ids);
+            }
+            "sel-trash" => {
+                let ids = self.active_pane_ref().selected_ids.clone();
+                self.trash_ids(&ids);
+            }
+            "sel-extract" => {
+                let ids = self.active_pane_ref().selected_ids.clone();
+                if let Some(id) = ids.first() {
+                    self.extract_archive_by_id(id);
+                }
+            }
+            "sel-properties" => {
+                if let Some(id) = self.active_pane_ref().selected_ids.first().cloned() {
+                    self.properties_node_id = Some(id);
+                }
+            }
+            "sel-restore" | "trash-restore-selected" => self.restore_trash_selection(),
+            "sel-delete-forever" | "trash-delete-selected" => self.delete_trash_selection(),
+            "trash-empty" => {
+                let ids: Vec<String> = self
+                    .nodes
+                    .iter()
+                    .filter(|n| n.backend == BackendKind::Trash)
+                    .map(|n| n.id.clone())
+                    .collect();
+                if !ids.is_empty() {
+                    self.nodes = ops::delete_permanently(&self.nodes, &ids);
+                    self.trash_selected_ids.clear();
+                    self.show_snack(format!("Permanently deleted {} items", ids.len()), false);
+                }
+            }
+
+            // Single-node actions
+            "node-properties" => self.properties_node_id = Some(arg.to_string()),
+            "node-compress" => self.open_compress(vec![arg.to_string()]),
+            "node-send" => self.queue_ferry(&[arg.to_string()]),
+            "node-extract" => self.extract_archive_by_id(arg),
+            "node-trash" => self.trash_ids(&[arg.to_string()]),
+            "node-restore" => {
+                let ms = self.next_ms();
+                let (next, journal, count) =
+                    ops::restore_trashed_nodes(&self.nodes, &[arg.to_string()], ms);
+                self.nodes = next;
+                if let Some(j) = journal {
+                    self.push_journal(j);
+                    self.show_snack(format!("Restored {count} item"), true);
+                }
+            }
+            "node-delete-forever" => {
+                self.nodes = ops::delete_permanently(&self.nodes, &[arg.to_string()]);
+                self.trash_selected_ids.retain(|id| id != arg);
+                self.show_snack("Deleted permanently", false);
+            }
+
+            // Modals
+            "prompt-set" => {
+                self.prompt.value = arg.to_string();
+                self.prompt.error = None;
+            }
+            "prompt-cancel" => self.prompt.visible = false,
+            "prompt-confirm" => self.confirm_prompt(),
+            "bulk-set" => self.update_bulk_field(arg, arg2),
+            "bulk-toggle-regex" => self.bulk.options.use_regex = flag,
+            "bulk-cancel" => self.bulk.visible = false,
+            "bulk-confirm" => self.confirm_bulk_rename(),
+            "conflict-set-policy" => {
+                self.conflict.policy = match arg {
+                    "keep_both" => ConflictPolicy::KeepBoth,
+                    "skip" => ConflictPolicy::Skip,
+                    _ => ConflictPolicy::Replace,
+                };
+            }
+            "conflict-apply-all" => self.conflict.apply_to_all = flag,
+            "conflict-cancel" => self.conflict.visible = false,
+            "conflict-confirm" => self.confirm_conflict(),
+            "picker-select" => self.picker.selected_id = arg.to_string(),
+            "picker-cancel" => self.picker.visible = false,
+            "picker-confirm" => self.confirm_picker(),
+            "compress-set" => {
+                if arg == "name" {
+                    self.compress.name = arg2.to_string();
+                    self.compress.error = None;
+                } else if arg == "format" {
+                    self.compress.format = match arg2 {
+                        "tar.gz" => ArchiveFormat::TarGz,
+                        "7z" => ArchiveFormat::SevenZ,
+                        _ => ArchiveFormat::Zip,
+                    };
+                }
+            }
+            "compress-cancel" => self.compress.visible = false,
+            "compress-confirm" => self.confirm_compress(),
+            "props-close" => self.properties_node_id = None,
+
+            // Preview
+            "preview-close" => self.preview.visible = false,
+            "preview-zoom" => match arg {
+                "in" => self.preview.zoom = (self.preview.zoom + 0.25).min(4.0),
+                "out" => self.preview.zoom = (self.preview.zoom - 0.25).max(0.5),
+                _ => self.preview.zoom = 1.0,
+            },
+            "preview-rotate" => {
+                let delta = if arg == "ccw" { -90 } else { 90 };
+                self.preview.rotation = (self.preview.rotation + delta).rem_euclid(360);
+            }
+            "preview-next" => self.step_preview(1),
+            "preview-prev" => self.step_preview(-1),
+            "preview-extract" => {
+                if let Some(id) = self.preview.node_id.clone() {
+                    self.extract_archive_by_id(&id);
+                    self.preview.visible = false;
+                }
+            }
+            "preview-open-archive" => {
+                if let Some(id) = self.preview.node_id.clone() {
+                    self.preview.visible = false;
+                    self.route = AppRoute::Browser;
+                    self.navigate_pane("primary", &id, "");
+                }
+            }
+
+            // Search / BigFiles
+            "search-set-query" => self.search_query = arg.to_string(),
+            "search-set-filter" => {
+                self.search_filter = match arg {
+                    "folder" => SearchFilter::Folder,
+                    "image" => SearchFilter::Image,
+                    "document" => SearchFilter::Document,
+                    "code" => SearchFilter::Code,
+                    "archive" => SearchFilter::Archive,
+                    "media" => SearchFilter::Media,
+                    _ => SearchFilter::All,
+                };
+            }
+            "bigfiles-threshold" => self.bigfiles_threshold_id = arg.to_string(),
+
+            // Operations / Undo / Redo
+            "undo" | "snackbar-action" => self.undo(),
+            "redo" => self.redo(),
+            "snackbar-dismiss" => self.snackbar.visible = false,
+            "job-pause" => self.set_job_status(arg, JobStatus::Paused),
+            "job-resume" => self.set_job_status(arg, JobStatus::Running),
+            "job-cancel" => self.set_job_status(arg, JobStatus::Cancelled),
+            "job-retry" => self.set_job_status(arg, JobStatus::Running),
+            "job-clear-done" => {
+                self.jobs
+                    .retain(|j| !matches!(j.status, JobStatus::Done | JobStatus::Cancelled));
+            }
+
+            // Ferry
+            "ferry-select-peer" => {
+                let is_trusted = self
+                    .peers
+                    .iter()
+                    .find(|p| p.id == arg)
+                    .is_some_and(|p| p.trusted);
+                self.selected_peer_id = Some(arg.to_string());
+                if !is_trusted {
+                    self.pairing_peer_id = Some(arg.to_string());
+                }
+            }
+            "ferry-confirm-pair" => {
+                if let Some(pid) = self.pairing_peer_id.take()
+                    && let Some(peer) = self.peers.iter_mut().find(|p| p.id == pid)
+                {
+                    peer.trusted = true;
+                    self.show_snack(format!("Paired with {}", peer.name), false);
+                }
+            }
+            "ferry-cancel-pair" => self.pairing_peer_id = None,
+            "ferry-send" => {
+                let count = self.ferry_queued_ids.len().max(1);
+                let peer_name = self
+                    .peers
+                    .iter()
+                    .find(|p| p.id == arg)
+                    .map_or_else(|| "peer".into(), |p| p.name.clone());
+                let ms = self.next_ms();
+                self.jobs.insert(
+                    0,
+                    JobEntry {
+                        id: format!("job:ferry:{ms}"),
+                        kind: JobKind::Ferry,
+                        label: format!("Sending {count} item(s) to {peer_name}"),
+                        detail: "Nearby Wi-Fi transfer".into(),
+                        status: JobStatus::Done,
+                        progress: 100,
+                        bytes_done: 1024,
+                        bytes_total: 1024,
+                        item_count: count as u32,
+                        created_at: ms,
+                        error_message: None,
+                    },
+                );
+                self.ferry_queued_ids.clear();
+                self.show_snack(format!("Sent to {peer_name}"), false);
+            }
+            "ferry-accept" => {
+                logic::update_incoming_transfer(&mut self.incoming_transfers, arg, "done", 100);
+                self.show_snack("Transfer accepted", false);
+            }
+            "ferry-decline" => {
+                logic::update_incoming_transfer(&mut self.incoming_transfers, arg, "declined", 0);
+                self.show_snack("Transfer declined", false);
+            }
+            "ferry-set-visibility" => {
+                self.settings.ferry_visibility = match arg {
+                    "off" => FerryVisibility::Off,
+                    "everyone" => FerryVisibility::Everyone,
+                    _ => FerryVisibility::Trusted,
+                };
+            }
+            "ferry-clear-queued" => self.ferry_queued_ids.clear(),
+            "ferry-remove-queued" => self.ferry_queued_ids.retain(|id| id != arg),
+
+            // Remote
+            "remote-toggle" => self.settings.remote_enabled = flag,
+            "remote-add" => {
+                let ms = self.next_ms();
+                self.remotes.push(RemoteConnection {
+                    id: format!("rem:{ms}"),
+                    label: "New SFTP Host".into(),
+                    protocol: RemoteProtocol::Sftp,
+                    host: "files.local".into(),
+                    port: 22,
+                    username: "user".into(),
+                    auth_method: AuthMethod::Key,
+                    credential_stored_in_keystore: true,
+                    connected: false,
+                    root_node_id: ROOT_INTERNAL_ID.into(),
+                    last_connected_at: None,
+                });
+            }
+            "remote-connect" => {
+                let ms = self.next_ms();
+                if let Some(r) = self.remotes.iter_mut().find(|r| r.id == arg) {
+                    r.connected = true;
+                    r.last_connected_at = Some(ms);
+                }
+            }
+            "remote-disconnect" => {
+                if let Some(r) = self.remotes.iter_mut().find(|r| r.id == arg) {
+                    r.connected = false;
+                }
+            }
+            "remote-browse" => {
+                if let Some(r) = self.remotes.iter().find(|r| r.id == arg).cloned() {
+                    self.route = AppRoute::Browser;
+                    self.navigate_pane("primary", &r.root_node_id, "");
+                }
+            }
+            "remote-remove" => self.remotes.retain(|r| r.id != arg),
+
+            // Settings
+            "setting-toggle" => match arg {
+                "dynamicColor" => self.settings.dynamic_color = !self.settings.dynamic_color,
+                "showHidden" => self.settings.show_hidden = !self.settings.show_hidden,
+                "thumbnails" => self.settings.thumbnails_enabled = !self.settings.thumbnails_enabled,
+                "nameIndex" => self.settings.name_index_enabled = !self.settings.name_index_enabled,
+                "remoteEnabled" => self.settings.remote_enabled = !self.settings.remote_enabled,
+                _ => {}
+            },
+            "setting-set" => match arg {
+                "theme" => {
+                    self.settings.theme = match arg2 {
+                        "light" => ThemeMode::Light,
+                        "system" => ThemeMode::System,
+                        _ => ThemeMode::Dark,
+                    };
+                }
+                "density" => {
+                    self.settings.density = if arg2 == "compact" {
+                        Density::Compact
+                    } else {
+                        Density::Standard
+                    };
+                }
+                "defaultSort" => {
+                    self.settings.default_sort = match arg2 {
+                        "size" => SortField::Size,
+                        "modifiedAt" => SortField::ModifiedAt,
+                        "type" => SortField::Type,
+                        _ => SortField::Name,
+                    };
+                    self.sort_field = self.settings.default_sort;
+                }
+                "cacheBudget" => {
+                    if let Ok(mb) = arg2.parse::<u32>() {
+                        self.settings.cache_budget_mb = mb;
+                    }
+                }
+                "trashRetention" => {
+                    if let Ok(days) = arg2.parse::<u32>() {
+                        self.settings.trash_retention_days = days;
+                    }
+                }
+                "ferryVisibility" => {
+                    self.settings.ferry_visibility = match arg2 {
+                        "off" => FerryVisibility::Off,
+                        "everyone" => FerryVisibility::Everyone,
+                        _ => FerryVisibility::Trusted,
+                    };
+                }
+                _ => {}
+            },
+
+            // Inspector
+            "inspector-close" => self.inspector_open = false,
+            "inspector-checksum" => {
+                if let Some(id) = &self.focused_node_id
+                    && let Some(node) = self.nodes.iter().find(|n| &n.id == id)
+                {
+                    let input = format!("{}:{}:{}", node.name, node.size, node.modified_at);
+                    self.checksum_value = Some(logic::compute_sha256_hex(&input));
+                }
+            }
+            "inspector-open" => self.handle_open(arg),
+            "inspector-send" => self.queue_ferry(&[arg.to_string()]),
+            _ => {}
+        }
+    }
+
+    fn toggle_id(vec: &mut Vec<String>, id: &str, additive: bool) {
+        if id.is_empty() {
+            return;
+        }
+        if !additive {
+            if vec.len() == 1 && vec[0] == id {
+                vec.clear();
+            } else {
+                vec.clear();
+                vec.push(id.to_string());
+            }
+            return;
+        }
+        if let Some(pos) = vec.iter().position(|x| x == id) {
+            vec.remove(pos);
+        } else {
+            vec.push(id.to_string());
+        }
+    }
+
+    fn handle_open(&mut self, node_id: &str) {
+        if let Some(sub) = node_id.strip_prefix("archive:") {
+            let loc = self.active_pane_ref().location_id.clone();
+            let pane_id = if self.active_pane == 1 && self.dual_pane {
+                "secondary"
+            } else {
+                "primary"
+            };
+            self.navigate_pane(pane_id, &loc, sub);
+            return;
+        }
+        if let Some(node) = self.nodes.iter().find(|n| n.id == node_id).cloned() {
+            if node.kind == NodeKind::Dir || node.kind == NodeKind::Archive {
+                self.route = AppRoute::Browser;
+                let pane_id = if self.active_pane == 1 && self.dual_pane {
+                    "secondary"
+                } else {
+                    "primary"
+                };
+                self.navigate_pane(pane_id, &node.id, "");
+            } else {
+                self.open_preview(&node.id);
+            }
+        }
+    }
+
+    fn open_preview(&mut self, node_id: &str) {
+        if node_id.is_empty() {
+            return;
+        }
+        self.focused_node_id = Some(node_id.to_string());
+        self.preview = PreviewState {
+            visible: true,
+            node_id: Some(node_id.to_string()),
+            zoom: 1.0,
+            rotation: 0,
+        };
+    }
+
+    fn step_preview(&mut self, delta: isize) {
+        let loc = self.active_pane_ref().location_id.clone();
+        let items = ops::list_children(
+            &self.nodes,
+            &loc,
+            self.settings.show_hidden,
+            self.sort_field,
+            self.sort_dir,
+        );
+        if items.is_empty() {
+            return;
+        }
+        let cur = self
+            .preview
+            .node_id
+            .as_deref()
+            .and_then(|id| items.iter().position(|n| n.id == id))
+            .unwrap_or(0) as isize;
+        let next = (cur + delta).rem_euclid(items.len() as isize) as usize;
+        self.open_preview(&items[next].id);
+    }
+
+    fn start_rename(&mut self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        if ids.len() == 1 {
+            let id = &ids[0];
+            if let Some(node) = self.nodes.iter().find(|n| &n.id == id) {
+                self.prompt = PromptState {
+                    visible: true,
+                    kind: PromptKind::Rename,
+                    target_id: id.clone(),
+                    title: "Rename".into(),
+                    message: format!("Rename \"{}\"", node.name),
+                    value: node.name.clone(),
+                    placeholder: "New name".into(),
+                    confirm_label: "Rename".into(),
+                    error: None,
+                };
+            }
+        } else {
+            self.bulk = BulkModalState {
+                visible: true,
+                target_ids: ids.to_vec(),
+                options: BulkRenameOptions::default(),
+                template: String::new(),
+                start_number_text: "1".into(),
+                padding_text: "2".into(),
+            };
+        }
+    }
+
+    fn confirm_prompt(&mut self) {
+        let ms = self.next_ms();
+        let value = self.prompt.value.clone();
+        let target_id = self.prompt.target_id.clone();
+        match self.prompt.kind {
+            PromptKind::NewFolder => {
+                match ops::create_folder(&self.nodes, &target_id, &value, ms) {
+                    Ok((next, journal)) => {
+                        self.nodes = next;
+                        self.push_journal(journal);
+                        self.prompt.visible = false;
+                        self.show_snack(format!("Created folder \"{}\"", value.trim()), true);
+                    }
+                    Err(e) => self.prompt.error = Some(e),
+                }
+            }
+            PromptKind::Rename => match ops::rename_node(&self.nodes, &target_id, &value, ms) {
+                Ok((next, journal)) => {
+                    self.nodes = next;
+                    self.push_journal(journal);
+                    self.prompt.visible = false;
+                    self.show_snack(format!("Renamed to \"{}\"", value.trim()), true);
+                }
+                Err(e) => self.prompt.error = Some(e),
+            },
+        }
+    }
+
+    fn update_bulk_field(&mut self, field: &str, value: &str) {
+        match field {
+            "pattern" => self.bulk.options.find = value.to_string(),
+            "replacement" => self.bulk.options.replace = value.to_string(),
+            "template" => self.bulk.template = value.to_string(),
+            "transform" => {
+                self.bulk.options.case_transform = match value {
+                    "lower" => CaseTransform::Lower,
+                    "upper" => CaseTransform::Upper,
+                    "title" => CaseTransform::Title,
+                    "kebab" => CaseTransform::Kebab,
+                    "snake" => CaseTransform::Snake,
+                    _ => CaseTransform::None,
+                };
+            }
+            "number-position" => {
+                self.bulk.options.enable_numbering = true;
+                self.bulk.options.number_position = if value == "prefix" {
+                    NumberPosition::Prefix
+                } else {
+                    NumberPosition::Suffix
+                };
+            }
+            "start-number" => {
+                self.bulk.start_number_text = value.to_string();
+                if let Ok(n) = value.parse::<u32>() {
+                    self.bulk.options.enable_numbering = true;
+                    self.bulk.options.number_start = n;
+                }
+            }
+            "padding" => {
+                self.bulk.padding_text = value.to_string();
+                if let Ok(n) = value.parse::<u32>() {
+                    self.bulk.options.enable_numbering = true;
+                    self.bulk.options.number_pad = n;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn confirm_bulk_rename(&mut self) {
+        let targets: Vec<FsNode> = self
+            .nodes
+            .iter()
+            .filter(|n| self.bulk.target_ids.contains(&n.id))
+            .cloned()
+            .collect();
+        let parent_id = targets.first().and_then(|n| n.parent_id.clone());
+        let sibling_names: Vec<String> = self
+            .nodes
+            .iter()
+            .filter(|n| n.parent_id == parent_id && !self.bulk.target_ids.contains(&n.id))
+            .map(|n| n.name.clone())
+            .collect();
+        let preview = logic::bulk_rename_preview(&targets, &self.bulk.options, &sibling_names);
+        if preview.has_errors || preview.regex_error.is_some() {
+            return;
+        }
+        let renames: Vec<(String, String)> = preview
+            .rows
+            .into_iter()
+            .filter(|r| r.changed)
+            .map(|r| (r.id, r.new_name))
+            .collect();
+        if renames.is_empty() {
+            self.bulk.visible = false;
+            return;
+        }
+        let ms = self.next_ms();
+        if let Ok((next, journal)) = ops::bulk_rename_nodes(&self.nodes, &renames, ms) {
+            let label = journal.label.clone();
+            self.nodes = next;
+            self.push_journal(journal);
+            self.bulk.visible = false;
+            self.show_snack(label, true);
+        }
+    }
+
+    fn open_picker(&mut self, mode: TransferMode) {
+        let source_ids = self.active_pane_ref().selected_ids.clone();
+        if source_ids.is_empty() {
+            return;
+        }
+        self.picker = PickerModalState {
+            visible: true,
+            mode,
+            source_ids,
+            selected_id: ROOT_INTERNAL_ID.to_string(),
+        };
+    }
+
+    fn confirm_picker(&mut self) {
+        let source_ids = self.picker.source_ids.clone();
+        let target_id = self.picker.selected_id.clone();
+        let mode = self.picker.mode;
+        self.picker.visible = false;
+        if let Some(conflict) = ops::find_conflict(&self.nodes, &source_ids, &target_id, mode) {
+            self.conflict = ConflictModalState {
+                visible: true,
+                conflict: Some(conflict),
+                source_ids,
+                policy: ConflictPolicy::Replace,
+                apply_to_all: false,
+            };
+        } else {
+            self.execute_transfer(&source_ids, &target_id, mode, ConflictPolicy::Replace);
+        }
+    }
+
+    fn confirm_conflict(&mut self) {
+        let Some(conflict) = self.conflict.conflict.clone() else {
+            self.conflict.visible = false;
+            return;
+        };
+        let source_ids = self.conflict.source_ids.clone();
+        let policy = self.conflict.policy;
+        self.conflict.visible = false;
+        self.execute_transfer(
+            &source_ids,
+            &conflict.target_parent_id,
+            conflict.mode,
+            policy,
+        );
+    }
+
+    fn execute_transfer(
+        &mut self,
+        source_ids: &[String],
+        target_id: &str,
+        mode: TransferMode,
+        policy: ConflictPolicy,
+    ) {
+        let ms = self.next_ms();
+        let (next, journal, count) =
+            ops::apply_transfer_with_policy(&self.nodes, source_ids, target_id, mode, policy, ms);
+        self.nodes = next;
+        self.active_pane_mut().selected_ids.clear();
+        if let Some(j) = journal {
+            let verb = if mode == TransferMode::Copy {
+                "Copied"
+            } else {
+                "Moved"
+            };
+            self.push_journal(j);
+            self.show_snack(format!("{verb} {count} item(s)"), true);
+        }
+    }
+
+    fn open_compress(&mut self, ids: Vec<String>) {
+        if ids.is_empty() {
+            return;
+        }
+        let parent_id = self.active_pane_ref().location_id.clone();
+        self.compress = CompressModalState {
+            visible: true,
+            source_ids: ids,
+            target_parent_id: parent_id,
+            name: "archive.zip".into(),
+            format: ArchiveFormat::Zip,
+            error: None,
+        };
+    }
+
+    fn confirm_compress(&mut self) {
+        let ms = self.next_ms();
+        let name = self.compress.name.clone();
+        let format = self.compress.format;
+        let ids = self.compress.source_ids.clone();
+        let parent = self.compress.target_parent_id.clone();
+        match ops::compress_nodes(&self.nodes, &ids, &parent, &name, format, ms) {
+            Ok((next, journal)) => {
+                let label = journal.label.clone();
+                self.nodes = next;
+                self.push_journal(journal);
+                self.compress.visible = false;
+                self.active_pane_mut().selected_ids.clear();
+                self.show_snack(label, true);
+            }
+            Err(e) => self.compress.error = Some(e),
+        }
+    }
+
+    fn extract_archive_by_id(&mut self, archive_id: &str) {
+        let ms = self.next_ms();
+        let target_parent = self
+            .nodes
+            .iter()
+            .find(|n| n.id == archive_id)
+            .and_then(|n| n.parent_id.clone())
+            .unwrap_or_else(|| ROOT_INTERNAL_ID.to_string());
+        match ops::extract_archive(&self.nodes, archive_id, &target_parent, ms) {
+            Ok((next, journal, count)) => {
+                self.nodes = next;
+                self.push_journal(journal);
+                self.show_snack(format!("Extracted {count} entries"), true);
+            }
+            Err(e) => self.show_snack(e, false),
+        }
+    }
+
+    fn trash_ids(&mut self, ids: &[String]) {
+        if ids.is_empty() {
+            return;
+        }
+        let ms = self.next_ms();
+        match ops::trash_nodes(&self.nodes, ids, ms) {
+            Ok((next, journal)) => {
+                let label = journal.label.clone();
+                self.nodes = next;
+                self.push_journal(journal);
+                self.active_pane_mut().selected_ids.clear();
+                self.show_snack(label, true);
+            }
+            Err(e) => self.show_snack(e, false),
+        }
+    }
+
+    fn restore_trash_selection(&mut self) {
+        let ids = if self.trash_selected_ids.is_empty() {
+            self.nodes
+                .iter()
+                .filter(|n| n.backend == BackendKind::Trash)
+                .map(|n| n.id.clone())
+                .collect()
+        } else {
+            self.trash_selected_ids.clone()
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let ms = self.next_ms();
+        let (next, journal, count) = ops::restore_trashed_nodes(&self.nodes, &ids, ms);
+        self.nodes = next;
+        self.trash_selected_ids.clear();
+        if let Some(j) = journal {
+            self.push_journal(j);
+            self.show_snack(format!("Restored {count} item(s)"), true);
+        }
+    }
+
+    fn delete_trash_selection(&mut self) {
+        if self.trash_selected_ids.is_empty() {
+            return;
+        }
+        let ids = self.trash_selected_ids.clone();
+        self.nodes = ops::delete_permanently(&self.nodes, &ids);
+        self.trash_selected_ids.clear();
+        self.show_snack(format!("Deleted {} item(s) permanently", ids.len()), false);
+    }
+
+    fn queue_ferry(&mut self, ids: &[String]) {
+        let set: HashSet<&str> = self.ferry_queued_ids.iter().map(String::as_str).collect();
+        let mut added = 0;
+        for id in ids {
+            if !set.contains(id.as_str()) {
+                self.ferry_queued_ids.push(id.clone());
+                added += 1;
+            }
+        }
+        if added > 0 {
+            self.route = AppRoute::Ferry;
+            self.show_snack(format!("Queued {added} item(s) for Ferry"), false);
+        }
+    }
+
+    fn undo(&mut self) {
+        if let Some(entry) = self.undo_stack.pop() {
+            self.nodes = ops::apply_undo(&self.nodes, &entry);
+            self.show_snack(format!("Undid {}", entry.label), false);
+            self.redo_stack.push(entry);
+        }
+    }
+
+    fn redo(&mut self) {
+        if let Some(entry) = self.redo_stack.pop() {
+            self.nodes = ops::apply_redo(&self.nodes, &entry);
+            self.show_snack(format!("Redid {}", entry.label), false);
+            self.undo_stack.push(entry);
+        }
+    }
+
+    fn set_job_status(&mut self, job_id: &str, status: JobStatus) {
+        if let Some(job) = self.jobs.iter_mut().find(|j| j.id == job_id) {
+            job.status = status;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seeded_state_navigates_and_creates_folder_with_undo() {
+        let mut state = AppState::seeded();
+        state.dispatch("navigate", "browser", ROOT_INTERNAL_ID, false);
+        assert_eq!(state.route, AppRoute::Browser);
+
+        let before = state.nodes.len();
+        state.dispatch("browser-new-folder", "primary", "", false);
+        assert!(state.prompt.visible);
+        state.dispatch("prompt-set", "TestDir", "", false);
+        state.dispatch("prompt-confirm", "", "", false);
+        assert!(!state.prompt.visible);
+        assert_eq!(state.nodes.len(), before + 1);
+
+        state.dispatch("undo", "", "", false);
+        assert_eq!(state.nodes.len(), before);
+        state.dispatch("redo", "", "", false);
+        assert_eq!(state.nodes.len(), before + 1);
+    }
+}

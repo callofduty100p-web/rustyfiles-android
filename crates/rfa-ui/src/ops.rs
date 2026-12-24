@@ -62,8 +62,8 @@ fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
                 let ext_b = get_extension(&b.name);
                 let kind_a = if ext_a.is_empty() { format!("{:?}", a.kind) } else { ext_a };
                 let kind_b = if ext_b.is_empty() { format!("{:?}", b.kind) } else { ext_b };
-                natural_compare(&kind_a, &kind_b) as i32
-                    .then_with(|| natural_compare(&a.name, &b.name) as i32)
+                (natural_compare(&kind_a, &kind_b)
+                    .then_with(|| natural_compare(&a.name, &b.name))) as i32
             }
         };
         cmp * mult
