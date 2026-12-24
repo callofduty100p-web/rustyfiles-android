@@ -16,7 +16,7 @@ component LibraryItem inherits Rectangle {
 
     width: 100%;
     height: 36px;
-    background: active ? Theme.accentSubtle() : transparent;
+    background: active ? #E0E7FF : transparent;
     border-radius: 8px;
     padding-top: 0;
     padding-bottom: 0;
@@ -39,14 +39,14 @@ component LibraryItem inherits Rectangle {
         AppIcon {
             name: icon;
             size: 18px;
-            color: active ? Theme.onAccentSubtle() : Theme.inkMuted();
+            color: active ? #111827 : #6B7280;
         }
 
         Text {
             text: label;
             font-size: 14px;
             font-weight: active ? 500 : 400;
-            color: active ? Theme.onAccentSubtle() : Theme.ink();
+            color: active ? #111827 : #111827;
             overflow: elide;
             wrap: no-wrap;
         }
@@ -56,7 +56,7 @@ component LibraryItem inherits Rectangle {
         if show-badge : Rectangle {
             min-width: 20px;
             height: 20px;
-            background: Theme.accent();
+            background: #3B82F6;
             border-radius: 10px;
             Text {
                 horizontal-alignment: center;
@@ -64,7 +64,7 @@ component LibraryItem inherits Rectangle {
                 text: badge-text;
                 font-size: 11px;
                 font-weight: 600;
-                color: Theme.onAccent();
+                color: #111827;
             }
         }
     }
@@ -79,7 +79,7 @@ component SidebarItem inherits Rectangle {
 
     width: 100%;
     height: 36px;
-    background: is-active ? Theme.accentSubtle() : transparent;
+    background: is-active ? #E0E7FF : transparent;
     border-radius: 8px;
     padding-top: 0;
     padding-bottom: 0;
@@ -102,14 +102,14 @@ component SidebarItem inherits Rectangle {
         AppIcon {
             name: icon-override != "" ? icon-override : item-data.icon;
             size: 18px;
-            color: is-active ? Theme.onAccentSubtle() : (item-data.icon == "smartphone" ? Theme.inkMuted() : Theme.inkMuted());
+            color: is-active ? #111827 : (item-data.icon == "smartphone" ? #6B7280 : #6B7280);
         }
 
         Text {
             text: item-data.label;
             font-size: 14px;
             font-weight: is-active ? 500 : 400;
-            color: is-active ? Theme.onAccentSubtle() : Theme.ink();
+            color: is-active ? #111827 : #111827;
             overflow: elide;
             wrap: no-wrap;
         }
@@ -120,7 +120,7 @@ component SidebarItem inherits Rectangle {
         if item-data.show-badge : Rectangle {
             min-width: 20px;
             height: 20px;
-            background: Theme.accent();
+            background: #3B82F6;
             border-radius: 10px;
             Text {
                 horizontal-alignment: center;
@@ -128,7 +128,7 @@ component SidebarItem inherits Rectangle {
                 text: item-data.badge;
                 font-size: 11px;
                 font-weight: 600;
-                color: Theme.onAccent();
+                color: #111827;
             }
         }
     }
@@ -169,7 +169,7 @@ component PhoneBottomTab inherits Rectangle {
                 y: (parent.height - 24px) / 2;
                 name: icon;
                 size: 24px;
-                color: active ? Theme.onAccentSubtle() : Theme.inkMuted();
+                color: active ? #111827 : #6B7280;
                 stroke-width: active ? 2px : 1.75px;
             }
 
@@ -178,7 +178,7 @@ component PhoneBottomTab inherits Rectangle {
                 y: -2px;
                 min-width: 18px;
                 height: 18px;
-                background: Theme.accent();
+                background: #3B82F6;
                 border-radius: 9px;
                 Text {
                     horizontal-alignment: center;
@@ -186,7 +186,7 @@ component PhoneBottomTab inherits Rectangle {
                     text: badge-text;
                     font-size: 10px;
                     font-weight: 600;
-                    color: Theme.onAccent();
+                    color: #111827;
                 }
             }
         }
@@ -195,7 +195,7 @@ component PhoneBottomTab inherits Rectangle {
             text: label;
             font-size: 11px;
             font-weight: active ? 600 : 500;
-            color: active ? Theme.onAccentSubtle() : Theme.inkMuted();
+            color: active ? #111827 : #6B7280;
         }
     }
 }
@@ -204,7 +204,7 @@ component PhoneBottomTab inherits Rectangle {
 export component PhoneBottomBarView inherits Rectangle {
     width: 100%;
     height: 64px;
-    background: Theme.surface();
+    background: #FFFFFF;
     clip: true;
 
     HorizontalLayout {
@@ -256,27 +256,27 @@ export component PhoneBottomBarView inherits Rectangle {
 export component SidebarView inherits Rectangle {
     width: 220px;
     height: 100%;
-    background: Theme.surface();
+    background: #FFFFFF;
     clip: true;
 
     // Brand row
     Rectangle {
         width: 100%;
         height: 56px;
-        background: Theme.surface();
+        background: #FFFFFF;
         Text {
             y: 8px;
             text: "RustyFiles";
             font-size: 18px;
             font-weight: 600;
-            color: Theme.ink();
+            color: #111827;
         }
         Rectangle {
             width: 28px;
             height: 28px;
             x: width - 44px;
             y: 14px;
-            background: Theme.accent();
+            background: #3B82F6;
             border-radius: 6px;
         }
     }
@@ -320,7 +320,7 @@ export component SidebarView inherits Rectangle {
                         text: "Pinned";
                         font-size: 11px;
                         font-weight: 600;
-                        color: Theme.inkMuted();
+                        color: #6B7280;
                     }
                 }
 
@@ -352,7 +352,7 @@ export component SidebarView inherits Rectangle {
                             vertical-alignment: center;
                             text: "Manage pinned folders";
                             font-size: 12px;
-                            color: Theme.inkMuted();
+                            color: #6B7280;
                         }
                     }
                 }
@@ -371,7 +371,7 @@ export component SidebarView inherits Rectangle {
                         text: "Library";
                         font-size: 11px;
                         font-weight: 600;
-                        color: Theme.inkMuted();
+                        color: #6B7280;
                     }
                 }
 
@@ -482,7 +482,7 @@ export component SidebarView inherits Rectangle {
             width: 100%;
             height: 120px;
             y: parent.height - 120px;
-            background: Theme.surface();
+            background: #FFFFFF;
             VerticalLayout {
                 spacing: 12px;
 
@@ -490,10 +490,10 @@ export component SidebarView inherits Rectangle {
                 Rectangle {
                     width: 100%;
                     height: 56px;
-                    background: Theme.surfaceRaised();
+                    background: #F9FAFB;
                     border-radius: 12px;
                     border-width: 1px;
-                    border-color: Theme.divider();
+                    border-color: #E5E7EB;
                     TouchArea {
                         width: 100%;
                         height: 100%;
@@ -509,26 +509,26 @@ export component SidebarView inherits Rectangle {
                             Text {
                                 text: VmStore.vm.storage-side-title;
                                 font-size: 12px;
-                                color: Theme.inkMuted();
+                                color: #6B7280;
                             }
                             HorizontalLayout { spacing: 0; }
                             Text {
                                 text: VmStore.vm.storage-label;
                                 font-size: 12px;
-                                color: Theme.inkMuted();
+                                color: #6B7280;
                             }
                         }
                         // Progress bar
                         Rectangle {
                             width: 100%;
                             height: 6px;
-                            background: Theme.divider();
+                            background: #E5E7EB;
                             border-radius: 3px;
                             clip: true;
                             Rectangle {
                                 width: VmStore.vm.storage-percent * width / 100.0;
                                 height: 100%;
-                                background: Theme.accent();
+                                background: #3B82F6;
                                 border-radius: 3px;
                             }
                         }
