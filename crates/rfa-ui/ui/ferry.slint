@@ -100,7 +100,7 @@ export component FerryView inherits Rectangle {
                             incoming-count: VmStore.vm.ferry.incoming.length;
                             on-accept => {
                                 AppActions.action("ferry-accept", incoming.id, "", false);
-                            },
+                            }
                             on-decline => {
                                 AppActions.action("ferry-decline", incoming.id, "", false);
                             }
@@ -209,7 +209,7 @@ export component FerryView inherits Rectangle {
                             queued-count: VmStore.vm.ferry.queued-count;
                             on-click => {
                                 AppActions.action("ferry-select-peer", peer.id, "", false);
-                            },
+                            }
                             on-send => {
                                 AppActions.action("ferry-send", peer.id, "", false);
                             }
@@ -278,12 +278,7 @@ export component FerryView inherits Rectangle {
                                 enabled: VmStore.vm.ferry.peers.length > 0;
                                 clicked => {
                                     // Send to first selected peer or first peer
-                                    for p in VmStore.vm.ferry.peers : {
-                                        if p.is-selected || p == VmStore.vm.ferry.peers[0] {
-                                            AppActions.action("ferry-send", p.id, "", false);
-                                            break;
-                                        }
-                                    }
+                                    AppActions.action("ferry-send", VmStore.vm.ferry.peers[0].id, "", false);
                                 }
                             }
 

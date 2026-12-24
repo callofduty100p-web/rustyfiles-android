@@ -202,13 +202,13 @@ export component RemoteView inherits Rectangle {
                             connections-count: VmStore.vm.remote.connections.length;
                             on-browse => {
                                 AppActions.action("remote-browse", conn.id, "", false);
-                            },
+                            }
                             on-connect => {
                                 AppActions.action("remote-connect", conn.id, "", false);
-                            },
+                            }
                             on-disconnect => {
                                 AppActions.action("remote-disconnect", conn.id, "", false);
-                            },
+                            }
                             on-remove => {
                                 AppActions.action("remote-remove", conn.id, "", false);
                             }

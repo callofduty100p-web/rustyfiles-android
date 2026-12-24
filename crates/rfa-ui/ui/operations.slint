@@ -157,10 +157,10 @@ export component OperationsView inherits Rectangle {
                             row-index: i;
                             on-pause => {
                                 AppActions.action("job-pause", job.id, "", false);
-                            },
+                            }
                             on-resume => {
                                 AppActions.action("job-resume", job.id, "", false);
-                            },
+                            }
                             on-cancel => {
                                 AppActions.action("job-cancel", job.id, "", false);
                             }
