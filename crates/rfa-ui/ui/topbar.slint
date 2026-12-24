@@ -5,7 +5,7 @@ import { VmStore, AppActions } from "types.slint";
 export component TopBarView inherits Rectangle {
     width: 100%;
     height: 56px;
-    background: Theme.bg();
+    background: #FFFFFF;
     clip: true;
 
     // Desktop variant (width >= 768px)
@@ -37,13 +37,13 @@ export component TopBarView inherits Rectangle {
                             AppActions.action("navigate", "home", "", false);
                         }
                     }
-                    background: ta.has-hover ? Theme.hover() : transparent;
+                    background: ta.has-hover ? #F3F4F6 : transparent;
                     AppIcon {
                         x: (parent.width - 20px) / 2;
                         y: (parent.height - 20px) / 2;
                         name: "arrow-left";
                         size: 20px;
-                        color: Theme.inkMuted();
+                        color: #6B7280;
                     }
                 }
 
@@ -52,7 +52,7 @@ export component TopBarView inherits Rectangle {
                     text: VmStore.vm.title;
                     font-size: 18px;
                     font-weight: 600;
-                    color: Theme.ink();
+                    color: #111827;
                     overflow: elide;
                     wrap: no-wrap;
                 }
@@ -65,7 +65,7 @@ export component TopBarView inherits Rectangle {
                 height: 36px;
                 min-width: 100px;
                 border-radius: 18px;
-                background: ta.has-hover ? Theme.hover() : transparent;
+                background: ta.has-hover ? #F3F4F6 : transparent;
                 ta := TouchArea {
                     width: 100%;
                     height: 100%;
@@ -81,14 +81,14 @@ export component TopBarView inherits Rectangle {
                     AppIcon {
                         name: "search";
                         size: 18px;
-                        color: Theme.inkMuted();
+                        color: #6B7280;
                     }
 
                     Text {
                         text: "Search";
                         font-size: 14px;
                         font-weight: 500;
-                        color: Theme.inkMuted();
+                        color: #6B7280;
                     }
                 }
             }
@@ -98,7 +98,7 @@ export component TopBarView inherits Rectangle {
             //     width: 40px;
             //     height: 40px;
             //     border-radius: 20px;
-            //     background: ta.has-hover ? Theme.hover() : "transparent";
+            //     background: ta.has-hover ? #F3F4F6 : "transparent";
             //     ta := TouchArea {
             //         width: 100%;
             //         height: 100%;
@@ -109,7 +109,7 @@ export component TopBarView inherits Rectangle {
             //         y: (parent.height - 20px) / 2;
             //         name: "more-vertical";
             //         size: 20px;
-            //         color: Theme.inkMuted();
+            //         color: #6B7280;
             //     }
             // }
         }
@@ -139,13 +139,13 @@ export component TopBarView inherits Rectangle {
                         AppActions.action("navigate", "home", "", false);
                     }
                 }
-                background: ta.has-hover ? Theme.hover() : transparent;
+                background: ta.has-hover ? #F3F4F6 : transparent;
                 AppIcon {
                     x: (parent.width - 20px) / 2;
                     y: (parent.height - 20px) / 2;
                     name: "arrow-left";
                     size: 20px;
-                    color: Theme.inkMuted();
+                    color: #6B7280;
                 }
             }
 
@@ -154,7 +154,7 @@ export component TopBarView inherits Rectangle {
                 text: VmStore.vm.title;
                 font-size: 18px;
                 font-weight: 600;
-                color: Theme.ink();
+                color: #111827;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -166,7 +166,7 @@ export component TopBarView inherits Rectangle {
                 width: 40px;
                 height: 40px;
                 border-radius: 20px;
-                background: ta.has-hover ? Theme.hover() : transparent;
+                background: ta.has-hover ? #F3F4F6 : transparent;
                 ta := TouchArea {
                     width: 100%;
                     height: 100%;
@@ -180,7 +180,7 @@ export component TopBarView inherits Rectangle {
                     y: (parent.height - 20px) / 2;
                     name: "search";
                     size: 20px;
-                    color: Theme.inkMuted();
+                    color: #6B7280;
                 }
             }
         }
