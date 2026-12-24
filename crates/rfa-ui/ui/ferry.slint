@@ -279,7 +279,7 @@ export component FerryView inherits Rectangle {
                                 clicked => {
                                     // Send to first selected peer or first peer
                                     for p in VmStore.vm.ferry.peers : {
-                                        if p.is-selected || p == VmStore.vm.ferry.peers[0] : {
+                                        if p.is-selected || p == VmStore.vm.ferry.peers[0] {
                                             AppActions.action("ferry-send", p.id, "", false);
                                             break;
                                         }

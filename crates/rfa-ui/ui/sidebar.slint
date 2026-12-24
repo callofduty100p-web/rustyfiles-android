@@ -307,7 +307,7 @@ export component SidebarView inherits Rectangle {
                     badge: "",
                     show-badge: false,
                 }
-                is-active: VmStore.vm.route == "settings";
+                is-active: (VmStore.vm.route == "settings");
                 on-clicked => {
                     AppActions.action("navigate", "settings", "", false);
                 }

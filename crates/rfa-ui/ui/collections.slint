@@ -206,7 +206,8 @@ export component FavoritesView inherits Rectangle {
 
                                     // Note: favorites view doesn't have folders in VM; using browser items as placeholder
                                     for folder[i] in VmStore.vm.browser.primary.items :
-                                        if folder.is-dir && folder.backend == "local" && !folder.id.starts-with("root:") : TouchArea {
+                                        TouchArea {
+                                            visible: folder.is-dir && folder.backend == "local" && !folder.id.starts-with("root:");
                                             property <string> node-id: folder.id;
                                             property <bool> pinned: folder.favorite;
 

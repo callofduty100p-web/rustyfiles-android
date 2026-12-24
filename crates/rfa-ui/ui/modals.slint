@@ -212,7 +212,7 @@ export component ModalsView inherits Rectangle {
                         spacing-vertical: 12px;
                         alignment: center;
 
-                        VerticalLayout { spacing: 4px
+                        VerticalLayout { spacing: 4px;
                             Text { text: "Find"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
                             RfTextField {
                                 text: VmStore.vm.bulk.pattern;
@@ -222,7 +222,7 @@ export component ModalsView inherits Rectangle {
                                 width: parent.width;
                             }
                         }
-                        VerticalLayout { spacing: 4px
+                        VerticalLayout { spacing: 4px;
                             Text { text: "Replace"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
                             RfTextField {
                                 text: VmStore.vm.bulk.replacement;
@@ -235,7 +235,7 @@ export component ModalsView inherits Rectangle {
                     }
 
                     // Template (full width)
-                    VerticalLayout { spacing: 4px; width: parent.width
+                    VerticalLayout { spacing: 4px; width: parent.width;
                         Text { text: "Template"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
                         RfTextField {
                             text: VmStore.vm.bulk.template;
@@ -295,7 +295,7 @@ export component ModalsView inherits Rectangle {
                         spacing-horizontal: 12px;
                         spacing-vertical: 12px;
 
-                        VerticalLayout { spacing: 4px
+                        VerticalLayout { spacing: 4px;
                             Text { text: "Start number"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.start-number;
@@ -305,7 +305,7 @@ export component ModalsView inherits Rectangle {
                                 width: parent.width;
                             }
                         }
-                        VerticalLayout { spacing: 4px
+                        VerticalLayout { spacing: 4px;
                             Text { text: "Padding (digits)"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.padding;
@@ -727,8 +727,8 @@ export component ModalsView inherits Rectangle {
                                     padding-right: 12px;
                                     spacing: 10px;
                                     alignment: center;
-                                    Rectangle { width: opt.depth * 16px }
-                                    AppIcon { name: "folder"; size: 20px; color: Theme.accentText(); }
+                                    Rectangle { width: opt.depth * 16px };
+                                    AppIcon { name: "folder"; size: 20px; color: Theme.accentText(); };
                                     VerticalLayout {
                                         spacing: 0;
                                         Text {
