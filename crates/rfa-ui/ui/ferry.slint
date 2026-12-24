@@ -192,9 +192,7 @@ export component FerryView inherits Rectangle {
                         EmptyState {
                             icon: "radio";
                             title: VmStore.vm.ferry.visibility == "off" ? "Ferry discovery is off" : "Listening for nearby devices";
-                            detail: VmStore.vm.ferry.visibility == "off";
-                                ? "Switch visibility to Trusted or Everyone to discover peers."
-                                : "Keep both devices on the same Wi-Fi network.";
+                            detail: VmStore.vm.ferry.visibility == "off" ? "Switch visibility to Trusted or Everyone to discover peers." : "Keep both devices on the same Wi-Fi network.";
                         }
                     }
                     if !(VmStore.vm.ferry.peers-empty) : VerticalLayout {
@@ -363,7 +361,7 @@ export component FerryView inherits Rectangle {
                     text: VmStore.vm.ferry.pairing-pin;
                     font-size: 36px;
                     font-weight: 700;
-                    font-family: "JetBrains Mono", monospace;
+                    font-family: "JetBrains Mono";
                     color: Theme.accentText();
                 }
 

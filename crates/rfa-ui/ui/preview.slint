@@ -434,7 +434,6 @@ export component PreviewView inherits Rectangle {
                                             padding-right: 12px;
                                             spacing: 12px;
                                             alignment: center;
-                                            Rectangle { width: entry.depth * 16px }
                                             AppIcon {
                                                 name: entry.is-dir ? "folder" : "file";
                                                 size: 16px;
@@ -621,8 +620,6 @@ export component PreviewView inherits Rectangle {
                     }
                 }
 
-                Rectangle { width: 1px; background: Theme.outline() }
-
                 HorizontalLayout {
                     spacing: 16px;
                     Text { text: VmStore.vm.preview.zoom-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
@@ -630,7 +627,7 @@ export component PreviewView inherits Rectangle {
                     if VmStore.vm.preview.digest-label != "" : Text { text: VmStore.vm.preview.digest-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
                 }
 
-                Rectangle { width: 1px; background: Theme.outline() }
+                }
 
                 if VmStore.vm.preview.error-label != "" : Text {
                     text: VmStore.vm.preview.error-label;
