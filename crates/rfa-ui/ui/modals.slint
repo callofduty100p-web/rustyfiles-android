@@ -1,4 +1,3 @@
-import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
@@ -73,7 +72,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.prompt.visible;
         width: parent.width;
         height: parent.height;
-        color: #2B2B2B;
+        background: #2B2B2B;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -164,7 +163,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.bulk.visible;
         width: parent.width;
         height: parent.height;
-        color: #2B2B2B;
+        background: #2B2B2B;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -185,7 +184,6 @@ export component ModalsView inherits Rectangle {
             ScrollView {
                 width: parent.width;
                 height: parent.height;
-                clip: true;
                 VerticalLayout {
                     width: parent.width;
                     padding-top: 20px;
@@ -205,11 +203,9 @@ export component ModalsView inherits Rectangle {
                     }
 
                     // Form grid: Find / Replace (2 columns)
-                    GridLayout {
+                    HorizontalLayout {
                         width: parent.width;
-                        columns: 2;
-                        spacing-horizontal: 12px;
-                        spacing-vertical: 12px;
+                        spacing: 12px;
                         alignment: center;
 
                         VerticalLayout { spacing: 4px;
@@ -288,12 +284,11 @@ export component ModalsView inherits Rectangle {
                         }
                     }
 
-                    // Start number & padding (inline grid) - show if start-number or padding has value
-                    if VmStore.vm.bulk.start-number != "" || VmStore.vm.bulk.padding != "" : GridLayout {
+                    // Start number & padding (inline row) - show if start-number or padding has value
+                    if VmStore.vm.bulk.start-number != "" || VmStore.vm.bulk.padding != "" : HorizontalLayout {
                         width: parent.width;
-                        columns: 2;
-                        spacing-horizontal: 12px;
-                        spacing-vertical: 12px;
+                        spacing: 12px;
+                        alignment: start;
 
                         VerticalLayout { spacing: 4px;
                             Text { text: "Start number"; color: #55525A; font-size: 12px; font-weight: 500; }
@@ -367,7 +362,6 @@ export component ModalsView inherits Rectangle {
                             ScrollView {
                                 width: parent.width;
                                 height: parent.height - 36px;
-                                clip: true;
                                 VerticalLayout {
                                     width: parent.width;
                                     spacing: 0;
@@ -376,7 +370,7 @@ export component ModalsView inherits Rectangle {
                                         height: 40px;
                                         border-color: #E0DCE4;
                                         border-width: i > 0 ? 0.5px : 0;
-                                        color: transparent;
+                                        background: transparent;
                                         HorizontalLayout {
                                             width: parent.width;
                                             padding-top: 0;
@@ -457,7 +451,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.conflict.visible;
         width: parent.width;
         height: parent.height;
-        color: #2B2B2B;
+        background: #2B2B2B;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -646,7 +640,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.picker.visible;
         width: parent.width;
         height: parent.height;
-        color: #2B2B2B;
+        background: #2B2B2B;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -703,7 +697,6 @@ export component ModalsView inherits Rectangle {
                     ScrollView {
                         width: parent.width;
                         height: parent.height;
-                        clip: true;
                         VerticalLayout {
                             width: parent.width;
                             spacing: 0;
@@ -713,7 +706,7 @@ export component ModalsView inherits Rectangle {
                                 background: opt.selected ? #FFE0B2 : transparent;
                                 border-color: #E0DCE4;
                                 border-width: 0.5px;
-                                color: transparent;
+                                background: transparent;
                                 TouchArea {
                                     width: parent.width;
                                     height: parent.height;
@@ -796,7 +789,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.compress.visible;
         width: parent.width;
         height: parent.height;
-        color: #2B2B2B;
+        background: #2B2B2B;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -907,7 +900,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.properties.visible;
         width: parent.width;
         height: parent.height;
-        color: #2B2B2B;
+        background: #2B2B2B;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -928,7 +921,6 @@ export component ModalsView inherits Rectangle {
             ScrollView {
                 width: parent.width;
                 height: parent.height;
-                clip: true;
                 VerticalLayout {
                     width: parent.width;
                     padding-top: 20px;
