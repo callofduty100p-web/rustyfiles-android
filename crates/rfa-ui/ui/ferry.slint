@@ -1,656 +1,435 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, IncomingVm, PeerVm, NodeVm } from "types.slint";
-import { RfButton, IconButton, Badge, EmptyState, FileChip, Segmented } from "widgets.slint";
+import { RfButton, Segmented, FileChip } from "widgets.slint";
 
-// ============================================================
-// Incoming transfer row (defined before FerryView)
-// ============================================================
+component SectionTitle inherits Text {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6B7280;
+}
+
 component IncomingRow inherits Rectangle {
-    in property <IncomingVm> incoming-data;
-    in property <int> row-index;
-    in property <int> incoming-count;
-    callback on-accept;
-    callback on-decline;
+    in property <IncomingVm> incoming;
+    in property <bool> show-divider: true;
 
     width: 100%;
-    background: #F5F5F5;
+    height: 104px;
+    background: transparent;
 
     VerticalLayout {
-        width: 100%;
-        padding: 16px;
-        spacing: 12px;
+        x: 14px;
+        y: 12px;
+        width: parent.width - 28px;
+        height: parent.height - 24px;
+        spacing: 6px;
 
-        HorizontalLayout {
+        Text {
+            text: root.incoming.file-name;
+            font-size: 14px;
+            font-weight: 500;
+            color: #111827;
+            overflow: elide;
+        }
+
+        Text {
+            text: "From " + root.incoming.sender + " · " + root.incoming.size-label;
+            font-size: 12px;
+            color: #6B7280;
+            overflow: elide;
+        }
+
+        if root.incoming.pending : HorizontalLayout {
             width: 100%;
-            spacing: 12px;
+            spacing: 8px;
 
-            // File info
-            VerticalLayout {
-                width: 100%;
-                spacing: 4px;
-
-                Text {
-                    text: incoming-data.file-name;
-                    font-size: 15px;
-                    font-weight: 500;
-                    color: #1C1B1F;
-                    overflow: elide;
-                    wrap: no-wrap;
-                }
-
-                Text {
-                    text: "From " + incoming-data.sender + " · " + incoming-data.device + " · " + incoming-data.size-label;
-                    font-size: 12px;
-                    color: #55525A;
-                    overflow: elide;
-                    wrap: no-wrap;
-                }
+            RfButton {
+                text: "Decline";
+                kind: "outline";
+                compact: true;
+                clicked => { AppActions.action("ferry-decline", root.incoming.id, "", false); }
             }
 
-            // Actions
-            if incoming-data.pending : HorizontalLayout {
-                spacing: 8px;
-
-                RfButton {
-                    text: "Decline";
-                    kind: "outline";
-                    compact: true;
-                    clicked => { root.on-decline(); }
-                }
-
-                RfButton {
-                    text: "Accept";
-                    kind: "primary";
-                    compact: true;
-                    clicked => { root.on-accept(); }
-                }
-            }
-            if !incoming-data.pending : Text {
-                vertical-alignment: center;
-                text: incoming-data.status-label;
-                font-size: 12px;
-                font-weight: 600;
-                color: #007A33;
+            RfButton {
+                text: "Accept";
+                kind: "primary";
+                compact: true;
+                clicked => { AppActions.action("ferry-accept", root.incoming.id, "", false); }
             }
         }
 
-        // Progress bar for active transfers
-        if (incoming-data.status-label == "Receiving" || incoming-data.status-label == "Completed") && incoming-data.progress > 0 : Rectangle {
-            width: 100%;
-            height: 4px;
-            background: #D3F7E1;
-            border-radius: 2px;
-            clip: true;
-
-            Rectangle {
-                width: incoming-data.progress * parent.width / 100.0;
-                height: 100%;
-                background: #00C853;
-                border-radius: 2px;
-            }
+        if !root.incoming.pending : Text {
+            text: root.incoming.status-label;
+            font-size: 12px;
+            font-weight: 600;
+            color: #0F7A48;
         }
+    }
+
+    if root.show-divider : Rectangle {
+        x: 14px;
+        y: parent.height - 1px;
+        width: parent.width - 28px;
+        height: 1px;
+        background: #E5E7EB;
     }
 }
 
-// ============================================================
-// Peer row (defined before FerryView)
-// ============================================================
 component PeerRow inherits Rectangle {
-    in property <PeerVm> peer-data;
-    in property <int> row-index;
-    in property <int> peers-count;
-    in property <bool> is-selected;
-    in property <int> queued-count;
-    callback on-click;
-    callback on-send;
+    in property <PeerVm> peer;
+    in property <bool> show-divider: true;
 
     width: 100%;
-    height: 56px;
-    background: #F5F5F5;
+    height: 84px;
+    background: transparent;
+
+    Rectangle {
+        x: 14px;
+        y: 18px;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: #E0E7FF;
+
+        Text {
+            text: root.peer.initials;
+            font-size: 15px;
+            font-weight: 600;
+            color: #1F2937;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    VerticalLayout {
+        x: 70px;
+        y: 15px;
+        width: parent.width - 88px;
+        height: 54px;
+        spacing: 3px;
+
+        HorizontalLayout {
+            width: 100%;
+            spacing: 8px;
+
+            Text {
+                text: root.peer.name;
+                font-size: 14px;
+                font-weight: 600;
+                color: #111827;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+
+            Text {
+                text: root.peer.trusted ? "Trusted" : "Pair";
+                font-size: 11px;
+                font-weight: 600;
+                color: root.peer.trusted ? #0F7A48 : #8A5100;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.peer.device + " · " + root.peer.distance-label;
+            font-size: 12px;
+            color: #6B7280;
+            overflow: elide;
+        }
+    }
+
+    if root.show-divider : Rectangle {
+        x: 70px;
+        y: parent.height - 1px;
+        width: parent.width - 70px;
+        height: 1px;
+        background: #E5E7EB;
+    }
 
     TouchArea {
         width: 100%;
         height: 100%;
         mouse-cursor: pointer;
-        clicked => { root.on-click(); }
-    }
-
-    HorizontalLayout {
-        width: 100%;
-        padding-left: 16px;
-        padding-right: 16px;
-        alignment: center;
-        spacing: 12px;
-
-        // Avatar with initials
-        Rectangle {
-            width: 40px;
-            height: 40px;
-            border-radius: 20px;
-            background: #FFE0B2;
-
-            Text {
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: peer-data.initials;
-                font-size: 14px;
-                font-weight: 600;
-                color: #4A2500;
-            }
-        }
-
-        // Peer info
-        VerticalLayout {
-            width: 100%;
-            spacing: 2px;
-
-            Text {
-                text: peer-data.name;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-
-                Text {
-                    text: peer-data.device + " · " + peer-data.distance-label;
-                    font-size: 12px;
-                    color: #55525A;
-                }
-
-                if peer-data.trusted : Badge {
-                    text: "Trusted";
-                    bg: #D3F7E1;
-                    fg: #003915;
-                }
-
-                Text {
-                    text: peer-data.status-label;
-                    font-size: 12px;
-                    color: #55525A;
-                }
-            }
-        }
-
-        // Send/Pair button
-        if queued-count > 0 : RfButton {
-            text: "Send " + queued-count + " items";
-            kind: "primary";
-            compact: true;
-            clicked => { root.on-send(); }
-        }
-        if !(queued-count > 0) : RfButton {
-            text: "Pair";
-            kind: "tonal";
-            compact: true;
-            clicked => { root.on-send(); }
-        }
+        clicked => { AppActions.action("ferry-select-peer", root.peer.id, "", false); }
     }
 }
 
-// ============================================================
-// Queued file row (defined before FerryView)
-// ============================================================
 component QueuedRow inherits Rectangle {
-    in property <NodeVm> node-data;
-    in property <int> row-index;
-    in property <int> queued-count;
-    callback on-remove;
+    in property <NodeVm> node;
+    in property <bool> show-divider: true;
 
     width: 100%;
-    height: 56px;
-    background: #F5F5F5;
+    height: 64px;
+    background: transparent;
 
-    HorizontalLayout {
-        width: 100%;
-        padding-left: 16px;
-        padding-right: 16px;
-        alignment: center;
-        spacing: 12px;
+    FileChip {
+        node: root.node;
+        size: "md";
+        x: 14px;
+        y: (parent.height - 36px) / 2;
+    }
 
-        FileChip {
-            node: node-data;
-            size: "md";
+    VerticalLayout {
+        x: 60px;
+        y: 11px;
+        width: parent.width - 100px;
+        height: 42px;
+        spacing: 2px;
+
+        Text {
+            text: root.node.name;
+            font-size: 14px;
+            font-weight: 500;
+            color: #111827;
+            overflow: elide;
         }
 
-        VerticalLayout {
-            width: 100%;
-            spacing: 2px;
-
-            Text {
-                text: node-data.name;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            Text {
-                text: node-data.size-label;
-                font-size: 12px;
-                color: #55525A;
-            }
-        }
-
-        IconButton {
-            icon: "x";
-            size: 32px;
-            icon-size: 16px;
-            enabled: true;
-            danger: true;
-            clicked => { root.on-remove(); }
+        Text {
+            text: root.node.detail-label;
+            font-size: 12px;
+            color: #6B7280;
+            overflow: elide;
         }
     }
-}
 
-// ============================================================
-// Ferry view
-// ============================================================
-export component FerryView inherits Rectangle {
-    width: 100%;
-    height: 100%;
-    background: #FFFFFF;
-
-    property <length> content-padding: root.width < 768px ? 16px : 24px;
-    property <length> card-radius: 12px;
-    property <length> header-height: 72px;
-
-    // Custom header area (NO outer topbar)
     Rectangle {
-        width: 100%;
-        height: header-height;
-        background: #F5F5F5;
+        x: parent.width - 36px;
+        y: (parent.height - 28px) / 2;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: #FEE2E2;
 
-        VerticalLayout {
-            width: 100%;
-            height: 100%;
-            alignment: center;
-            spacing: 4px;
-
-            Text {
-                text: VmStore.vm.ferry.title;
-                font-size: 20px;
-                font-weight: 600;
-                color: #1C1B1F;
-            }
-
-            Text {
-                text: VmStore.vm.ferry.subtitle;
-                font-size: 13px;
-                color: #55525A;
-            }
-        }
-    }
-
-    ScrollView {
-        width: 100%;
-        y: header-height;
-        height: parent.height - header-height - (root.width < 768px ? 80px : 0);
-
-        VerticalLayout {
-            width: 100%;
-            padding-top: 16px;
-            padding-bottom: 16px;
-            padding-left: content-padding;
-            padding-right: content-padding;
-            spacing: 16px;
-
-            // Incoming & active transfers section
-            Rectangle {
-                width: 100%;
-                background: #F5F5F5;
-                border-width: 1px;
-                border-color: #EBE7EF;
-                border-radius: card-radius;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    spacing: 0;
-
-                    // Section header
-                    Rectangle {
-                        width: 100%;
-                        height: 40px;
-                        background: #F5F5F5;
-
-                        Text {
-                            vertical-alignment: center;
-                            text: "Incoming & active";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: #55525A;
-                        }
-                    }
-
-                    // Incoming list
-                    if VmStore.vm.ferry.incoming-empty : Rectangle {
-                        width: 100%;
-                        EmptyState {
-                            icon: "arrow-down";
-                            title: "No incoming transfers";
-                            detail: "Accept incoming files from nearby devices here.";
-                        }
-                    }
-                    if !(VmStore.vm.ferry.incoming-empty) : VerticalLayout {
-                        width: 100%;
-                        spacing: 0;
-
-                        for incoming[i] in VmStore.vm.ferry.incoming : IncomingRow {
-                            incoming-data: incoming;
-                            row-index: i;
-                            incoming-count: VmStore.vm.ferry.incoming.length;
-                            on-accept => {
-                                AppActions.action("ferry-accept", incoming.id, "", false);
-                            }
-                            on-decline => {
-                                AppActions.action("ferry-decline", incoming.id, "", false);
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Nearby devices section
-            Rectangle {
-                width: 100%;
-                background: #F5F5F5;
-                border-width: 1px;
-                border-color: #EBE7EF;
-                border-radius: card-radius;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    spacing: 0;
-
-                    // Section header with visibility segmented control
-                    Rectangle {
-                        width: 100%;
-                        height: 48px;
-                        background: #F5F5F5;
-
-                        HorizontalLayout {
-                            width: 100%;
-                            alignment: center;
-                            spacing: 12px;
-
-                            Text {
-                                text: "Nearby devices";
-                                font-size: 12px;
-                                font-weight: 600;
-                                color: #55525A;
-                            }
-
-                            HorizontalLayout { spacing: 0; }
-
-                            // Visibility segmented control
-                            Segmented {
-                                options: VmStore.vm.ferry.visibility-options;
-                                selected: VmStore.vm.ferry.visibility;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("ferry-set-visibility", id, "", false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Queued items banner
-                    if VmStore.vm.ferry.queued-count > 0 : Rectangle {
-                        width: 100%;
-                        height: 48px;
-                        background: #FFE0B2;
-
-                        HorizontalLayout {
-                            width: 100%;
-                            alignment: center;
-                            spacing: 12px;
-
-                            Text {
-                                text: VmStore.vm.ferry.queued-label;
-                                font-size: 13px;
-                                font-weight: 500;
-                                color: #4A2500;
-                            }
-
-                            HorizontalLayout { spacing: 0; }
-
-                            RfButton {
-                                text: "Clear";
-                                kind: "ghost";
-                                compact: true;
-                                enabled: true;
-                                clicked => {
-                                    AppActions.action("ferry-clear-queued", "", "", false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Peers list
-                    if VmStore.vm.ferry.peers-empty : Rectangle {
-                        width: 100%;
-                        EmptyState {
-                            icon: "radio";
-                            title: "Ferry discovery is off";
-                            detail: "Switch visibility to Trusted or Everyone to discover peers.";
-                        }
-                    }
-                    if !(VmStore.vm.ferry.peers-empty) : VerticalLayout {
-                        width: 100%;
-                        spacing: 0;
-
-                        for peer[i] in VmStore.vm.ferry.peers : PeerRow {
-                            peer-data: peer;
-                            row-index: i;
-                            peers-count: VmStore.vm.ferry.peers.length;
-                            is-selected: peer.is-selected;
-                            queued-count: VmStore.vm.ferry.queued-count;
-                            on-click => {
-                                AppActions.action("ferry-select-peer", peer.id, "", false);
-                            }
-                            on-send => {
-                                AppActions.action("ferry-send", peer.id, "", false);
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Queued to send section
-            if VmStore.vm.ferry.queued-count > 0 : Rectangle {
-                width: 100%;
-                background: #F5F5F5;
-                border-width: 1px;
-                border-color: #EBE7EF;
-                border-radius: card-radius;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    spacing: 0;
-
-                    // Section header
-                    Rectangle {
-                        width: 100%;
-                        height: 40px;
-                        background: #F5F5F5;
-
-                        Text {
-                            vertical-alignment: center;
-                            text: "Queued to send";
-                            font-size: 12px;
-                            font-weight: 600;
-                            color: #55525A;
-                        }
-                    }
-
-                    // Queued items
-                    VerticalLayout {
-                        width: 100%;
-                        spacing: 0;
-
-                        for node[i] in VmStore.vm.ferry.queued : QueuedRow {
-                            node-data: node;
-                            row-index: i;
-                            queued-count: VmStore.vm.ferry.queued.length;
-                            on-remove => {
-                                AppActions.action("ferry-remove-queued", node.id, "", false);
-                            }
-                        }
-                    }
-
-                    // Send button
-                    Rectangle {
-                        width: 100%;
-                        height: 56px;
-                        background: #F5F5F5;
-
-                        HorizontalLayout {
-                            width: 100%;
-                            alignment: center;
-                            spacing: 12px;
-
-                            RfButton {
-                                text: VmStore.vm.ferry.send-label;
-                                kind: "primary";
-                                enabled: VmStore.vm.ferry.peers.length > 0;
-                                clicked => {
-                                    AppActions.action("ferry-send", VmStore.vm.ferry.peers[0].id, "", false);
-                                }
-                            }
-
-                            HorizontalLayout { spacing: 0; }
-
-                            RfButton {
-                                text: "Clear all";
-                                kind: "outline";
-                                compact: true;
-                                clicked => {
-                                    AppActions.action("ferry-clear-queued", "", "", false);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if !(VmStore.vm.ferry.queued-count > 0) && VmStore.vm.ferry.queued-empty && !VmStore.vm.ferry.peers-empty : Rectangle {
-                width: 100%;
-                background: #F5F5F5;
-                border-width: 1px;
-                border-color: #EBE7EF;
-                border-radius: card-radius;
-
-                EmptyState {
-                    icon: "send";
-                    title: "No files queued";
-                    detail: "Select files in the browser and use Send to add them here.";
-                }
-            }
-        }
-    }
-
-    // Pairing panel overlay
-    if VmStore.vm.ferry.pairing : Rectangle {
-        width: 100%;
-        height: 100%;
-        x: 0;
-        y: 0;
-        background: #2B2B2B;
-
-        Rectangle {
-            x: (parent.width - 320px) / 2;
-            y: (parent.height - 240px) / 2;
-            width: root.width < 768px ? parent.width - 32px : 320px;
-            background: #FFFFFF;
-            border-width: 1px;
-            border-color: #EBE7EF;
-            border-radius: 16px;
-            clip: true;
-
-            VerticalLayout {
-                width: 100%;
-                spacing: 16px;
-
-                HorizontalLayout {
-                    width: 100%;
-                    alignment: center;
-
-                    Text {
-                        text: "Confirm PIN for " + VmStore.vm.ferry.pairing-peer;
-                        font-size: 15px;
-                        font-weight: 600;
-                        color: #1C1B1F;
-                    }
-
-                    HorizontalLayout { spacing: 0; }
-
-                    IconButton {
-                        icon: "x";
-                        size: 32px;
-                        icon-size: 18px;
-                        enabled: true;
-                        clicked => {
-                            AppActions.action("ferry-cancel-pair", "", "", false);
-                        }
-                    }
-                }
-
-                Text {
-                    horizontal-alignment: center;
-                    text: VmStore.vm.ferry.pairing-pin;
-                    font-size: 36px;
-                    font-weight: 700;
-                    font-family: "JetBrains Mono";
-                    color: #B85100;
-                }
-
-                Text {
-                    horizontal-alignment: center;
-                    text: "Verify this code matches the receiving device before starting transfer.";
-                    font-size: 13px;
-                    color: #55525A;
-                    wrap: word-wrap;
-                }
-
-                HorizontalLayout {
-                    width: 100%;
-                    spacing: 12px;
-
-                    RfButton {
-                        width: 100%;
-                        text: "Cancel";
-                        kind: "outline";
-                        clicked => {
-                            AppActions.action("ferry-cancel-pair", "", "", false);
-                        }
-                    }
-
-                    RfButton {
-                        width: 100%;
-                        text: VmStore.vm.ferry.send-label;
-                        kind: "primary";
-                        clicked => {
-                            AppActions.action("ferry-confirm-pair", "", "", false);
-                        }
-                    }
-                }
-            }
+        AppIcon {
+            name: "x";
+            size: 14px;
+            x: 7px;
+            y: 7px;
+            color: #991B1B;
         }
 
         TouchArea {
             width: 100%;
             height: 100%;
-            clicked => {
-                AppActions.action("ferry-cancel-pair", "", "", false);
+            mouse-cursor: pointer;
+            clicked => { AppActions.action("ferry-remove-queued", root.node.id, "", false); }
+        }
+    }
+
+    if root.show-divider : Rectangle {
+        x: 60px;
+        y: parent.height - 1px;
+        width: parent.width - 60px;
+        height: 1px;
+        background: #E5E7EB;
+    }
+}
+
+component Card extends Rectangle {
+    width: 100%;
+    background: #FFFFFF;
+    border-width: 1px;
+    border-color: #E5E7EB;
+    border-radius: 12px;
+    clip: true;
+}
+
+component EmptyRow extends Rectangle {
+    in property <string> text;
+
+    width: 100%;
+    height: 64px;
+    background: transparent;
+
+    Text {
+        text: root.text;
+        font-size: 13px;
+        color: #6B7280;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component FerryView inherits Rectangle {
+    background: #F5F5F5;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 16px;
+            padding-bottom: 24px;
+            spacing: 12px;
+
+            Text {
+                text: VmStore.vm.ferry.title;
+                font-size: 24px;
+                font-weight: 600;
+                color: #111827;
+            }
+
+            Text {
+                text: VmStore.vm.ferry.subtitle;
+                font-size: 13px;
+                color: #6B7280;
+                wrap: word-wrap;
+            }
+
+            SectionTitle {
+                text: "INCOMING & ACTIVE";
+            }
+
+            Card {
+                VerticalLayout {
+                    width: 100%;
+
+                    if VmStore.vm.ferry.incoming-empty : EmptyRow {
+                        text: "No incoming transfers";
+                    }
+
+                    if !VmStore.vm.ferry.incoming-empty : VerticalLayout {
+                        width: 100%;
+
+                        for inc[i] in VmStore.vm.ferry.incoming : IncomingRow {
+                            incoming: inc;
+                            show-divider: i < VmStore.vm.ferry.incoming.length - 1;
+                        }
+                    }
+                }
+            }
+
+            SectionTitle {
+                text: "NEARBY DEVICES";
+            }
+
+            Card {
+                VerticalLayout {
+                    width: 100%;
+                    padding: 14px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        width: 100%;
+                        height: 30px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Visibility";
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: #111827;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+
+                        Segmented {
+                            width: 210px;
+                            height: 30px;
+                            options: VmStore.vm.ferry.visibility-options;
+                            selected: VmStore.vm.ferry.visibility;
+                            compact: true;
+                            picked(id) => { AppActions.action("ferry-set-visibility", id, "", false); }
+                        }
+                    }
+                }
+            }
+
+            if VmStore.vm.ferry.queued-count > 0 : Rectangle {
+                width: 100%;
+                height: 46px;
+                border-radius: 10px;
+                background: #FFE0B2;
+
+                HorizontalLayout {
+                    x: 12px;
+                    y: 0px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    spacing: 8px;
+                    alignment: center;
+
+                    Text {
+                        text: VmStore.vm.ferry.queued-label;
+                        font-size: 13px;
+                        font-weight: 500;
+                        color: #4A2500;
+                        horizontal-stretch: 1;
+                    }
+
+                    RfButton {
+                        text: "Clear";
+                        kind: "ghost";
+                        compact: true;
+                        clicked => { AppActions.action("ferry-clear-queued", "", "", false); }
+                    }
+                }
+            }
+
+            Card {
+                VerticalLayout {
+                    width: 100%;
+
+                    if VmStore.vm.ferry.peers-empty : EmptyRow {
+                        text: "Ferry discovery is off";
+                    }
+
+                    if !VmStore.vm.ferry.peers-empty : VerticalLayout {
+                        width: 100%;
+
+                        for peer[i] in VmStore.vm.ferry.peers : PeerRow {
+                            peer: peer;
+                            show-divider: i < VmStore.vm.ferry.peers.length - 1;
+                        }
+                    }
+                }
+            }
+
+            if VmStore.vm.ferry.queued-count > 0 : Rectangle {
+                width: 100%;
+                height: 46px;
+
+                HorizontalLayout {
+                    width: 100%;
+                    height: 100%;
+                    spacing: 8px;
+
+                    RfButton {
+                        text: VmStore.vm.ferry.send-label;
+                        kind: "primary";
+                        enabled: VmStore.vm.ferry.peers.length > 0;
+                        horizontal-stretch: 1;
+                        clicked => { AppActions.action("ferry-send", VmStore.vm.ferry.peers[0].id, "", false); }
+                    }
+
+                    RfButton {
+                        text: "Clear all";
+                        kind: "outline";
+                        clicked => { AppActions.action("ferry-clear-queued", "", "", false); }
+                    }
+                }
+            }
+
+            if VmStore.vm.ferry.queued-count == 0 : Card {
+                EmptyRow {
+                    text: "No files queued — use Send from the browser.";
+                }
+            }
+
+            if VmStore.vm.ferry.queued-count > 0 : Card {
+                VerticalLayout {
+                    width: 100%;
+
+                    for item[i] in VmStore.vm.ferry.queued : QueuedRow {
+                        node: item;
+                        show-divider: i < VmStore.vm.ferry.queued.length - 1;
+                    }
+                }
             }
         }
     }
