@@ -3630,7 +3630,7 @@ mod tests {
         fs::write(out.join("x.001"), b"0123").unwrap();
         fs::write(out.join("x.002"), b"").unwrap();
         fs::write(out.join("x.003"), b"456789").unwrap();
-        let set = volume_set(out.join("x.001"));
+        let set = volume_set(&out.join("x.001"));
         assert_eq!(set.len(), 3);
         let mut r = volume::VolumeReader::open(&set).unwrap();
         let mut all = Vec::new();
@@ -3814,7 +3814,7 @@ mod tests {
             let names: Vec<String> = list(&p).unwrap().into_iter().map(|e| e.path).collect();
             assert_eq!(names, ["bir.txt", "iki.txt"], "{open}");
         }
-        assert_eq!(volume_set(out.join("m.part2.rar")).len(), 2);
+        assert_eq!(volume_set(&out.join("m.part2.rar")).len(), 2);
         assert_eq!(smart_extract_dir(out.join("m.part1.rar")).file_name().unwrap(), "m");
         let dest = out.join("d");
         assert_eq!(extract(out.join("m.part2.rar"), &dest, &mut |_| {}, &|| false).unwrap().files, 2);
@@ -3828,8 +3828,8 @@ mod tests {
         let out = tmp("rarold");
         fs::write(out.join("o.rar"), volume(&[Item::File("a.txt", b"a")], 0, true)).unwrap();
         fs::write(out.join("o.r00"), volume(&[Item::File("b.txt", b"b")], 1, false)).unwrap();
-        assert_eq!(volume_set(out.join("o.r00")).len(), 2);
-        assert_eq!(volume_set(out.join("o.rar")).len(), 2);
+        assert_eq!(volume_set(&out.join("o.r00")).len(), 2);
+        assert_eq!(volume_set(&out.join("o.rar")).len(), 2);
         assert!(is_supported(out.join("o.r00")));
         let names: Vec<String> = list(out.join("o.r00")).unwrap().into_iter().map(|e| e.path).collect();
         assert_eq!(names, ["a.txt", "b.txt"]);
