@@ -1,534 +1,358 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme } from "theme.slint";
-import { AppIcon } from "icons.slint";
-import { VmStore, AppActions } from "types.slint";
-import { RfButton, Badge, ToggleSwitch, Segmented, EmptyState } from "widgets.slint";
+import { VmStore, AppActions, OptionVm } from "types.slint";
+import { RfButton, ToggleSwitch, Segmented } from "widgets.slint";
 
-// ============================================================
-// Section header component (defined before SettingsView)
-// ============================================================
-component SettingsSection inherits Rectangle {
-    in property <string> title;
-
-    width: 100%;
-
-    Text {
-        text: title;
-        font-size: 12px;
-        font-weight: 600;
-        color: #55525A;
-    }
-}
-
-// ============================================================
-// Row component (defined before SettingsView)
-// ============================================================
-component SettingsRow inherits Rectangle {
+component ToggleRow inherits Rectangle {
     in property <string> label;
     in property <string> description;
+    in property <bool> checked;
+    callback changed(bool);
 
     width: 100%;
-    height: 56px;
+    height: 54px;
+    background: transparent;
 
-    HorizontalLayout {
-        width: 100%;
-        x: 0;
-        y: 0;
-        padding-left: 16px;
-        padding-right: 16px;
-        alignment: center;
-        spacing: 16px;
-
-        // Label side
-        VerticalLayout {
-            width: root.width < 768px ? 100% : 45%;
-            spacing: 2px;
-
-            if label != "" : Text {
-                text: label;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            if description != "" : Text {
-                text: description;
-                font-size: 12px;
-                color: #55525A;
-                overflow: elide;
-                wrap: root.width < 768px ? word-wrap : no-wrap;
-            }
-        }
-    }
-}
-
-// ============================================================
-// Divider component (defined before SettingsView)
-// ============================================================
-component Divider inherits Rectangle {
-    width: 100%;
-    height: 1px;
-    background: #EBE7EF;
-}
-
-// ============================================================
-// Settings view
-// ============================================================
-export component SettingsView inherits Rectangle {
-    width: 100%;
-    height: 100%;
-    background: #FFFFFF;
-
-    property <length> content-padding: root.width < 768px ? 16px : 24px;
-    property <length> card-radius: 12px;
-    property <length> header-height: 64px;
-    property <length> max-content-width: 768px;
-
-    // Custom header (NO outer topbar)
-    Rectangle {
-        width: 100%;
-        height: header-height;
-        background: #F5F5F5;
+    VerticalLayout {
+        x: 0px;
+        y: 3px;
+        width: parent.width - 60px;
+        height: parent.height - 6px;
+        spacing: 2px;
 
         Text {
-            x: (parent.width - max-content-width) / 2;
-            width: max-content-width;
-            y: 20px;
-            text: "Settings";
-            font-size: 24px;
-            font-weight: 600;
+            text: root.label;
+            font-size: 14px;
+            font-weight: 500;
             color: #1C1B1F;
+            overflow: elide;
+        }
+
+        Text {
+            text: root.description;
+            font-size: 12px;
+            color: #55525A;
+            wrap: word-wrap;
         }
     }
 
-    ScrollView {
+    ToggleSwitch {
+        x: parent.width - 44px;
+        y: (parent.height - 24px) / 2;
+        checked: root.checked;
+        changed(enabled) => { root.changed(enabled); }
+    }
+}
+
+component SegmentedRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <[OptionVm]> options;
+    in property <string> selected;
+    callback picked(string);
+
+    width: 100%;
+    height: 96px;
+    background: transparent;
+
+    VerticalLayout {
+        x: 0px;
+        y: 0px;
         width: 100%;
-        y: header-height;
-        height: parent.height - header-height - (root.width < 768px ? 80px : 0);
+        height: parent.height;
+        spacing: 8px;
 
         VerticalLayout {
             width: 100%;
+            spacing: 2px;
+
+            Text {
+                text: root.label;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+            }
+
+            Text {
+                text: root.description;
+                font-size: 12px;
+                color: #55525A;
+                wrap: word-wrap;
+            }
+        }
+
+        Segmented {
+            width: 100%;
+            options: root.options;
+            selected: root.selected;
+            compact: true;
+            picked(id) => { root.picked(id); }
+        }
+    }
+}
+
+component SettingsSectionTitle inherits Text {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6B7280;
+}
+
+component SettingsCard inherits Rectangle {
+    width: 100%;
+    background: #FFFFFF;
+    border-width: 1px;
+    border-color: #E5E7EB;
+    border-radius: 12px;
+    clip: true;
+}
+
+export component SettingsView inherits Rectangle {
+    background: #F5F5F5;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: 100%;
+        height: 100%;
+
+        VerticalLayout {
+            width: 100%;
+            padding-left: 16px;
+            padding-right: 16px;
             padding-top: 16px;
-            padding-bottom: 16px;
-            padding-left: content-padding;
-            padding-right: content-padding;
-            spacing: 16px;
-            alignment: center;
+            padding-bottom: 24px;
+            spacing: 12px;
 
-            Rectangle {
-                width: root.width < 768px ? root.width : max-content-width;
-                background: #F5F5F5;
-                border-width: 1px;
-                border-color: #EBE7EF;
-                border-radius: card-radius;
-                clip: true;
+            Text {
+                text: "Settings";
+                font-size: 24px;
+                font-weight: 600;
+                color: #111827;
+            }
 
+            SettingsSectionTitle {
+                text: "APPEARANCE";
+            }
+
+            SettingsCard {
                 VerticalLayout {
                     width: 100%;
-                    spacing: 0;
+                    padding: 14px;
+                    spacing: 12px;
 
-                    // Appearance section
-                    SettingsSection {
-                        title: "Appearance";
+                    SegmentedRow {
+                        label: "Theme";
+                        description: "Choose color theme";
+                        options: VmStore.vm.settings.theme-options;
+                        selected: VmStore.vm.settings.theme;
+                        picked(id) => { AppActions.action("setting-set", "theme", id, false); }
                     }
 
-                    // Theme
-                    HorizontalLayout {
+                    ToggleRow {
+                        label: "Dynamic color";
+                        description: "Generate theme from wallpaper (Android 12+)";
+                        checked: VmStore.vm.settings.dynamic-color;
+                        changed(enabled) => { AppActions.action("setting-toggle", "dynamicColor", "", enabled); }
+                    }
+
+                    SegmentedRow {
+                        label: "Density";
+                        description: "Adjust spacing and touch targets";
+                        options: VmStore.vm.settings.density-options;
+                        selected: VmStore.vm.settings.density;
+                        picked(id) => { AppActions.action("setting-set", "density", id, false); }
+                    }
+                }
+            }
+
+            SettingsSectionTitle {
+                text: "FILES";
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    width: 100%;
+                    padding: 14px;
+                    spacing: 12px;
+
+                    SegmentedRow {
+                        label: "Default sort";
+                        description: "Default sort order in browser";
+                        options: VmStore.vm.settings.sort-options;
+                        selected: VmStore.vm.settings.default-sort;
+                        picked(id) => { AppActions.action("setting-set", "defaultSort", id, false); }
+                    }
+
+                    ToggleRow {
+                        label: "Show hidden files";
+                        description: "Display files starting with dot";
+                        checked: VmStore.vm.settings.show-hidden;
+                        changed(enabled) => { AppActions.action("setting-toggle", "showHidden", "", enabled); }
+                    }
+
+                    ToggleRow {
+                        label: "Thumbnails";
+                        description: "Generate and show image/video previews";
+                        checked: VmStore.vm.settings.thumbnails;
+                        changed(enabled) => { AppActions.action("setting-toggle", "thumbnails", "", enabled); }
+                    }
+
+                    ToggleRow {
+                        label: "Name index";
+                        description: "Enable instant search by filename";
+                        checked: VmStore.vm.settings.name-index;
+                        changed(enabled) => { AppActions.action("setting-toggle", "nameIndex", "", enabled); }
+                    }
+                }
+            }
+
+            SettingsSectionTitle {
+                text: "STORAGE & CACHE";
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    width: 100%;
+                    padding: 14px;
+                    spacing: 12px;
+
+                    VerticalLayout {
                         width: 100%;
-                        spacing: 16px;
+                        spacing: 8px;
 
-                        SettingsRow {
-                            label: "Theme";
-                            description: "Choose color theme";
+                        Text {
+                            text: "Cache usage";
+                            font-size: 14px;
+                            font-weight: 500;
+                            color: #1C1B1F;
                         }
 
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            Segmented {
-                                options: VmStore.vm.settings.theme-options;
-                                selected: VmStore.vm.settings.theme;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("setting-set", "theme", id, false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Dynamic color
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Dynamic color";
-                            description: "Generate theme from wallpaper (Android 12+)";
+                        Text {
+                            text: VmStore.vm.settings.cache-used-label + " / " + VmStore.vm.settings.cache-budget-label;
+                            font-size: 12px;
+                            color: #55525A;
                         }
 
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            ToggleSwitch {
-                                checked: VmStore.vm.settings.dynamic-color;
-                                changed(enabled) => {
-                                    AppActions.action("setting-toggle", "dynamicColor", "", enabled);
-                                }
-                            }
-                        }
-                    }
+                        Rectangle {
+                            width: 100%;
+                            height: 8px;
+                            background: #ECECEC;
+                            border-radius: 4px;
+                            clip: true;
 
-                    // Density
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Density";
-                            description: "Adjust spacing and touch targets";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            Segmented {
-                                options: VmStore.vm.settings.density-options;
-                                selected: VmStore.vm.settings.density;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("setting-set", "density", id, false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Divider
-                    Divider {}
-
-                    // Files section
-                    SettingsSection {
-                        title: "Files";
-                    }
-
-                    // Default sort
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Default sort";
-                            description: "Default sort order in browser";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            Segmented {
-                                options: VmStore.vm.settings.sort-options;
-                                selected: VmStore.vm.settings.default-sort;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("setting-set", "defaultSort", id, false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Show hidden
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Show hidden files";
-                            description: "Display files starting with dot";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            ToggleSwitch {
-                                checked: VmStore.vm.settings.show-hidden;
-                                changed(enabled) => {
-                                    AppActions.action("setting-toggle", "showHidden", "", enabled);
-                                }
-                            }
-                        }
-                    }
-
-                    // Thumbnails
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Thumbnails";
-                            description: "Generate and show image/video previews";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            ToggleSwitch {
-                                checked: VmStore.vm.settings.thumbnails;
-                                changed(enabled) => {
-                                    AppActions.action("setting-toggle", "thumbnails", "", enabled);
-                                }
-                            }
-                        }
-                    }
-
-                    // Name index
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Name index";
-                            description: "Enable instant search by filename";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            ToggleSwitch {
-                                checked: VmStore.vm.settings.name-index;
-                                changed(enabled) => {
-                                    AppActions.action("setting-toggle", "nameIndex", "", enabled);
-                                }
-                            }
-                        }
-                    }
-
-                    // Divider
-                    Divider {}
-
-                    // Storage & cache section
-                    SettingsSection {
-                        title: "Storage & cache";
-                    }
-
-                    // Cache usage bar
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Cache usage";
-                            description: VmStore.vm.settings.cache-used-label + " / " + VmStore.vm.settings.cache-budget-label;
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
                             Rectangle {
-                                width: 200px;
-                                height: 8px;
-                                background: #EBE7EF;
+                                width: VmStore.vm.settings.cache-percent * parent.width / 100.0;
+                                height: 100%;
+                                background: #FF9800;
                                 border-radius: 4px;
-                                clip: true;
-
-                                Rectangle {
-                                    width: VmStore.vm.settings.cache-percent * parent.width / 100.0;
-                                    height: 100%;
-                                    background: #FF9800;
-                                    border-radius: 4px;
-                                }
                             }
                         }
                     }
 
-                    // Cache budget
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Cache budget";
-                            description: "Maximum space for thumbnails and previews";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            Segmented {
-                                options: VmStore.vm.settings.cache-options;
-                                selected: VmStore.vm.settings.cache-budget-label;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("setting-set", "cacheBudget", id, false);
-                                }
-                            }
-                        }
+                    SegmentedRow {
+                        label: "Cache budget";
+                        description: "Maximum space for thumbnails and previews";
+                        options: VmStore.vm.settings.cache-options;
+                        selected: VmStore.vm.settings.cache-budget-label;
+                        picked(id) => { AppActions.action("setting-set", "cacheBudget", id, false); }
                     }
 
-                    // Trash retention
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
+                    SegmentedRow {
+                        label: "Trash retention";
+                        description: "Days before permanent deletion";
+                        options: VmStore.vm.settings.retention-options;
+                        selected: VmStore.vm.settings.trash-retention;
+                        picked(id) => { AppActions.action("setting-set", "trashRetention", id, false); }
+                    }
+                }
+            }
 
-                        SettingsRow {
-                            label: "Trash retention";
-                            description: "Days before permanent deletion";
-                        }
+            SettingsSectionTitle {
+                text: "NETWORK";
+            }
 
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            Segmented {
-                                options: VmStore.vm.settings.retention-options;
-                                selected: VmStore.vm.settings.trash-retention;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("setting-set", "trashRetention", id, false);
-                                }
-                            }
-                        }
+            SettingsCard {
+                VerticalLayout {
+                    width: 100%;
+                    padding: 14px;
+                    spacing: 12px;
+
+                    SegmentedRow {
+                        label: "Ferry visibility";
+                        description: "Who can discover this device for transfers";
+                        options: VmStore.vm.settings.ferry-options;
+                        selected: VmStore.vm.settings.ferry-visibility;
+                        picked(id) => { AppActions.action("setting-set", "ferryVisibility", id, false); }
                     }
 
-                    // Divider
-                    Divider {}
-
-                    // Network section
-                    SettingsSection {
-                        title: "Network";
-                    }
-
-                    // Ferry visibility
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Ferry visibility";
-                            description: "Who can discover this device for transfers";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            Segmented {
-                                options: VmStore.vm.settings.ferry-options;
-                                selected: VmStore.vm.settings.ferry-visibility;
-                                compact: true;
-                                picked(id) => {
-                                    AppActions.action("setting-set", "ferryVisibility", id, false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Remote connections
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Remote connections";
-                            description: "Enable SMB, WebDAV, SFTP, FTP connections";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            ToggleSwitch {
-                                checked: VmStore.vm.settings.remote-enabled;
-                                changed(enabled) => {
-                                    AppActions.action("setting-toggle", "remoteEnabled", "", enabled);
-                                }
-                            }
-                        }
-                    }
-
-                    // Navigate to remote
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "Manage connections";
-                            description: "Add, edit, or remove remote connections";
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
-                            RfButton {
-                                text: "Open";
-                                kind: "tonal";
-                                compact: true;
-                                icon: "chevron-right";
-                                clicked => {
-                                    AppActions.action("navigate", "remote", "", false);
-                                }
-                            }
-                        }
-                    }
-
-                    // Divider
-                    Divider {}
-
-                    // About section
-                    SettingsSection {
-                        title: "About";
+                    ToggleRow {
+                        label: "Remote connections";
+                        description: "Enable SMB, WebDAV, SFTP, FTP connections";
+                        checked: VmStore.vm.settings.remote-enabled;
+                        changed(enabled) => { AppActions.action("setting-toggle", "remoteEnabled", "", enabled); }
                     }
 
                     HorizontalLayout {
                         width: 100%;
-                        spacing: 16px;
+                        height: 52px;
 
-                        SettingsRow {
-                            label: "Version";
-                            description: VmStore.vm.settings.version-label;
-                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
 
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
                             Text {
-                                text: VmStore.vm.settings.version-label;
-                                font-size: 13px;
-                                color: #55525A;
+                                text: "Manage connections";
+                                font-size: 14px;
+                                font-weight: 500;
+                                color: #1C1B1F;
                             }
-                        }
-                    }
 
-                    HorizontalLayout {
-                        width: 100%;
-                        spacing: 16px;
-
-                        SettingsRow {
-                            label: "";
-                            description: VmStore.vm.settings.about-label;
-                        }
-
-                        HorizontalLayout {
-                            width: root.width < 768px ? 100% : 55%;
-                            alignment: end;
-                            spacing: 12px;
                             Text {
-                                text: VmStore.vm.settings.about-label;
+                                text: "Add, edit, or remove remote connections";
                                 font-size: 12px;
                                 color: #55525A;
                                 wrap: word-wrap;
                             }
                         }
+
+                        RfButton {
+                            text: "Open";
+                            kind: "tonal";
+                            compact: true;
+                            icon: "chevron-right";
+                            clicked => { AppActions.action("navigate", "remote", "", false); }
+                        }
+                    }
+                }
+            }
+
+            SettingsSectionTitle {
+                text: "ABOUT";
+            }
+
+            SettingsCard {
+                VerticalLayout {
+                    width: 100%;
+                    padding: 14px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "Version";
+                        font-size: 14px;
+                        font-weight: 500;
+                        color: #1C1B1F;
+                    }
+
+                    Text {
+                        text: VmStore.vm.settings.version-label;
+                        font-size: 13px;
+                        color: #55525A;
+                    }
+
+                    Text {
+                        text: VmStore.vm.settings.about-label;
+                        font-size: 12px;
+                        color: #55525A;
+                        wrap: word-wrap;
                     }
                 }
             }

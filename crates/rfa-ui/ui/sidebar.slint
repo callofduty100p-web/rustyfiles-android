@@ -139,8 +139,6 @@ component PhoneBottomTab inherits Rectangle {
     in property <bool> show-badge: false;
     callback clicked;
 
-    horizontal-stretch: 1;
-    height: 100%;
     TouchArea {
         width: 100%;
         height: 100%;
@@ -211,47 +209,57 @@ export component PhoneBottomBarView inherits Rectangle {
         background: #E5E7EB;
     }
 
-    HorizontalLayout {
-        width: 100%;
-        height: 100%;
-        alignment: center;
-
-        // Home/Browse tab
-        PhoneBottomTab {
-            label: "Browse";
-            icon: "folder";
-            clicked => {
-                AppActions.action("navigate", "home", "", false);
-            }
+    // Home/Browse tab
+    PhoneBottomTab {
+        x: 0px;
+        y: 0px;
+        width: parent.width * 0.25;
+        height: parent.height;
+        label: "Browse";
+        icon: "folder";
+        clicked => {
+            AppActions.action("navigate", "home", "", false);
         }
+    }
 
-        // Recent tab
-        PhoneBottomTab {
-            label: "Recent";
-            icon: "clock";
-            clicked => {
-                AppActions.action("navigate", "recent", "", false);
-            }
+    // Recent tab
+    PhoneBottomTab {
+        x: parent.width * 0.25;
+        y: 0px;
+        width: parent.width * 0.25;
+        height: parent.height;
+        label: "Recent";
+        icon: "clock";
+        clicked => {
+            AppActions.action("navigate", "recent", "", false);
         }
+    }
 
-        // Transfers tab (Ferry)
-        PhoneBottomTab {
-            label: "Transfers";
-            icon: "arrow-left-right";
-            badge-text: VmStore.vm.pending-transfers > 0 ? VmStore.vm.pending-transfers : "";
-            show-badge: VmStore.vm.pending-transfers > 0;
-            clicked => {
-                AppActions.action("navigate", "ferry", "", false);
-            }
+    // Transfers tab (Ferry)
+    PhoneBottomTab {
+        x: parent.width * 0.5;
+        y: 0px;
+        width: parent.width * 0.25;
+        height: parent.height;
+        label: "Transfers";
+        icon: "arrow-left-right";
+        badge-text: VmStore.vm.pending-transfers > 0 ? VmStore.vm.pending-transfers : "";
+        show-badge: VmStore.vm.pending-transfers > 0;
+        clicked => {
+            AppActions.action("navigate", "ferry", "", false);
         }
+    }
 
-        // Settings tab
-        PhoneBottomTab {
-            label: "Settings";
-            icon: VmStore.vm.route == "settings" ? "settings" : "sliders-horizontal";
-            clicked => {
-                AppActions.action("navigate", "settings", "", false);
-            }
+    // Settings tab
+    PhoneBottomTab {
+        x: parent.width * 0.75;
+        y: 0px;
+        width: parent.width * 0.25;
+        height: parent.height;
+        label: "Settings";
+        icon: VmStore.vm.route == "settings" ? "settings" : "sliders-horizontal";
+        clicked => {
+            AppActions.action("navigate", "settings", "", false);
         }
     }
 }

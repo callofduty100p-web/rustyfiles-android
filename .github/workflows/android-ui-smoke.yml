@@ -53,15 +53,20 @@ jobs:
             sleep 12
             adb shell pidof dev.rustyfiles.android > pid.txt || true
             adb exec-out screencap -p > home.png
+            # Open Downloads category -> Browser
+            adb shell input tap 160 1030
+            sleep 4
+            adb exec-out screencap -p > browse.png
+            # Bottom tabs (4 equal quarters)
             adb shell input tap 405 1710
             sleep 4
             adb exec-out screencap -p > recent.png
-            adb shell input tap 945 1710
-            sleep 4
-            adb exec-out screencap -p > settings.png
             adb shell input tap 675 1710
             sleep 4
             adb exec-out screencap -p > transfers.png
+            adb shell input tap 945 1710
+            sleep 4
+            adb exec-out screencap -p > settings.png
             adb shell input tap 135 1710
             sleep 4
             adb exec-out screencap -p > home2.png
@@ -80,6 +85,7 @@ jobs:
           path: |
             home.png
             home2.png
+            browse.png
             recent.png
             settings.png
             transfers.png
