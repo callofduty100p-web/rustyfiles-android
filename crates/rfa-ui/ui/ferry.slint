@@ -285,7 +285,7 @@ export component FerryView inherits Rectangle {
                 text: "INCOMING & ACTIVE";
             }
 
-            Card {
+            FerryCard {
                 VerticalLayout {
                     width: 100%;
 
@@ -308,7 +308,7 @@ export component FerryView inherits Rectangle {
                 text: "NEARBY DEVICES";
             }
 
-            Card {
+            FerryCard {
                 VerticalLayout {
                     width: 100%;
                     padding: 14px;
@@ -371,7 +371,7 @@ export component FerryView inherits Rectangle {
                 }
             }
 
-            Card {
+            FerryCard {
                 VerticalLayout {
                     width: 100%;
 
@@ -415,13 +415,13 @@ export component FerryView inherits Rectangle {
                 }
             }
 
-            if VmStore.vm.ferry.queued-count == 0 : Card {
+            if VmStore.vm.ferry.queued-count == 0 : FerryCard {
                 EmptyRow {
                     text: "No files queued — use Send from the browser.";
                 }
             }
 
-            if VmStore.vm.ferry.queued-count > 0 : Card {
+            if VmStore.vm.ferry.queued-count > 0 : FerryCard {
                 VerticalLayout {
                     width: 100%;
 
