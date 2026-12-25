@@ -1,0 +1,5 @@
+# Reference/spec material and historical spikes are not production application code.
+prototype/** linguist-vendored
+spikes/** linguist-vendored
+design/** linguist-documentation
+docs/** linguist-documentation
