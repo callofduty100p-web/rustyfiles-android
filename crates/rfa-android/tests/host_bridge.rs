@@ -229,8 +229,10 @@ struct FakeNative {
     callbacks: CallbackRegistry,
     multicast: Mutex<Vec<bool>>,
     thumbnail: Mutex<Option<Bitmap>>,
-    page_gate: Mutex<Option<Box<dyn Fn(u32) + Send>>>,
+    page_gate: PageGate,
 }
+
+type PageGate = Mutex<Option<Box<dyn Fn(u32) + Send>>>;
 
 impl Default for FakeNative {
     fn default() -> Self {
@@ -355,6 +357,35 @@ impl NativeBackend for FakeNative {
     fn multicast_lock(&self, held: bool) {
         self.multicast.lock().unwrap().push(held);
     }
+
+    // Keystore stubs (WP-13)
+    fn keystore_store(
+        &self,
+        _handle_id: &str,
+        _handle_label: &str,
+        _handle_username: &str,
+        _password: Option<&str>,
+        _private_key_pem: Option<&str>,
+        _private_key_passphrase: Option<&str>,
+    ) -> Result<(), FsError> {
+        Err(FsError::Unsupported("keystore store not implemented in test fake".into()))
+    }
+
+    fn keystore_retrieve(&self, _handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
+        Err(FsError::Unsupported("keystore retrieve not implemented in test fake".into()))
+    }
+
+    fn keystore_delete(&self, _handle_id: &str) -> Result<(), FsError> {
+        Err(FsError::Unsupported("keystore delete not implemented in test fake".into()))
+    }
+
+    fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
+        Err(FsError::Unsupported("keystore list not implemented in test fake".into()))
+    }
+
+    fn keystore_exists(&self, _handle_id: &str) -> Result<bool, FsError> {
+        Err(FsError::Unsupported("keystore exists not implemented in test fake".into()))
+    }
 }
 
 #[derive(Default)]
@@ -383,12 +414,14 @@ impl ListingSink for CollectSink {
 
 #[test]
 fn bridge_volumes_stat_and_metadata_conversion() {
-    let mut native = FakeNative::default();
-    native.volumes = Ok(vec![Volume {
-        id: "primary".into(),
-        label: "Internal".into(),
-        kind: VolumeKind::Internal,
-    }]);
+    let mut native = FakeNative {
+        volumes: Ok(vec![Volume {
+            id: "primary".into(),
+            label: "Internal".into(),
+            kind: VolumeKind::Internal,
+        }]),
+        ..Default::default()
+    };
     *native.stat.lock().unwrap() = Ok(record(".hidden", Kind::Dir, 9, 77, "vnd.android.document/directory"));
     let bridge = AndroidBridge::new(native);
     assert_eq!(bridge.volumes().len(), 1);
@@ -406,8 +439,10 @@ fn bridge_volumes_stat_and_metadata_conversion() {
 
 #[test]
 fn bridge_volumes_error_becomes_empty_list() {
-    let mut native = FakeNative::default();
-    native.volumes = Err(FsError::PermissionDenied);
+    let native = FakeNative {
+        volumes: Err(FsError::PermissionDenied),
+        ..Default::default()
+    };
     assert!(AndroidBridge::new(native).volumes().is_empty());
 }
 
