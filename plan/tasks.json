@@ -1,7 +1,12 @@
 {
   "project": "rustyfiles-android",
   "guidance_version": "1.0",
-  "source_of_truth": ["AGENTS.md", "docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "plan/tasks/<ID>.md"],
+  "source_of_truth": [
+    "AGENTS.md",
+    "docs/AGENT_GUIDANCE.md",
+    "docs/CONTRACTS.md",
+    "plan/tasks/<ID>.md"
+  ],
   "model_tiers": {
     "primary": "tokens/scaledown/toolcall",
     "cheap": "tokens/qwen/qwen4-35b-a3b",
@@ -25,12 +30,32 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["workspace stub boilerplate", "sample fixture data in rfa-mock", "docs formatting"],
+      "cheap_subtasks": [
+        "workspace stub boilerplate",
+        "sample fixture data in rfa-mock",
+        "docs formatting"
+      ],
       "depends_on": [],
-      "owns": ["Cargo.toml", "crates/rfa-api/", "crates/rfa-mock/", "UPSTREAM.md", "NOTICE", "docs/wp/WP-0.md", ".gitignore", "rust-toolchain.toml"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md", "AGENTS.md"],
+      "owns": [
+        "Cargo.toml",
+        "crates/rfa-api/",
+        "crates/rfa-mock/",
+        "UPSTREAM.md",
+        "NOTICE",
+        "docs/wp/WP-0.md",
+        ".gitignore",
+        "rust-toolchain.toml"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md",
+        "AGENTS.md"
+      ],
       "skills": [],
-      "mcp": ["rea"],
+      "mcp": [
+        "rea"
+      ],
       "prompt": "plan/tasks/WP-0.md"
     },
     {
@@ -41,10 +66,22 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["sample fixture files", "formatting measurement tables"],
-      "depends_on": ["WP-0"],
-      "owns": ["spikes/", "docs/wp/WP-1.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/gates/G1.md", "docs/wp/WP-0.md"],
+      "cheap_subtasks": [
+        "sample fixture files",
+        "formatting measurement tables"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "spikes/",
+        "docs/wp/WP-1.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/gates/G1.md",
+        "docs/wp/WP-0.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-1.md"
@@ -57,12 +94,31 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["static HTML/CSS mock boilerplate", "copy-string tables"],
-      "depends_on": ["WP-0"],
-      "owns": ["design/", "docs/design/", "docs/wp/WP-D.md", ".opencode/skills/ui-design/"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/design/DESIGN_BRIEF.md", "docs/CASE_STUDY_RUSTYFILES.md"],
-      "skills": ["ui-design"],
-      "mcp": ["browse", "browser"],
+      "cheap_subtasks": [
+        "static HTML/CSS mock boilerplate",
+        "copy-string tables"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "design/",
+        "docs/design/",
+        "docs/wp/WP-D.md",
+        ".opencode/skills/ui-design/"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/design/DESIGN_BRIEF.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
+      "skills": [
+        "ui-design"
+      ],
+      "mcp": [
+        "browse",
+        "browser"
+      ],
       "prompt": "plan/tasks/WP-D.md"
     },
     {
@@ -73,10 +129,22 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["repetitive unit/property test tables", "fixture name lists"],
-      "depends_on": ["WP-0"],
-      "owns": ["crates/rfa-core/", "docs/wp/WP-2.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "repetitive unit/property test tables",
+        "fixture name lists"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "crates/rfa-core/",
+        "docs/wp/WP-2.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-2.md"
@@ -89,10 +157,22 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["odd-name fixture generators", "repetitive error-mapping tests"],
-      "depends_on": ["WP-0"],
-      "owns": ["crates/rfa-fs/", "docs/wp/WP-3.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "odd-name fixture generators",
+        "repetitive error-mapping tests"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "crates/rfa-fs/",
+        "docs/wp/WP-3.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-3.md"
@@ -102,13 +182,27 @@
       "title": "rfa-ops: file operations, trash, undo/redo journal",
       "agent": "rust-builder",
       "wave": "1",
-      "status": "in-review",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["fault-injection test tables", "fixture files", "doc tables"],
-      "depends_on": ["WP-0", "WP-3"],
-      "owns": ["crates/rfa-ops/", "docs/wp/WP-4.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "fault-injection test tables",
+        "fixture files",
+        "doc tables"
+      ],
+      "depends_on": [
+        "WP-0",
+        "WP-3"
+      ],
+      "owns": [
+        "crates/rfa-ops/",
+        "docs/wp/WP-4.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-4.md"
@@ -118,13 +212,26 @@
       "title": "rfa-archive: archives as folders",
       "agent": "rust-builder",
       "wave": "1",
-      "status": "in-review",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["small fixture archives", "repetitive archive-format test tables"],
-      "depends_on": ["WP-0"],
-      "owns": ["crates/rfa-archive/", "UPSTREAM.md (archive section via CR to WP-0)", "docs/wp/WP-5.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "small fixture archives",
+        "repetitive archive-format test tables"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "crates/rfa-archive/",
+        "UPSTREAM.md (archive section via CR to WP-0)",
+        "docs/wp/WP-5.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-5.md"
@@ -137,10 +244,22 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["sample image fixtures", "repetitive cache-eviction tests"],
-      "depends_on": ["WP-0"],
-      "owns": ["crates/rfa-thumb/", "docs/wp/WP-6.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "sample image fixtures",
+        "repetitive cache-eviction tests"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "crates/rfa-thumb/",
+        "docs/wp/WP-6.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-6.md"
@@ -153,10 +272,23 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["query test tables", "fixture tree generators"],
-      "depends_on": ["WP-0", "WP-3"],
-      "owns": ["crates/rfa-index/", "docs/wp/WP-7.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "query test tables",
+        "fixture tree generators"
+      ],
+      "depends_on": [
+        "WP-0",
+        "WP-3"
+      ],
+      "owns": [
+        "crates/rfa-index/",
+        "docs/wp/WP-7.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-7.md"
@@ -169,10 +301,25 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["Gradle/manifest/XML boilerplate", "test scaffolding", "doc polish"],
-      "depends_on": ["WP-0"],
-      "owns": ["crates/rfa-android/", "android/", "docs/wp/WP-8.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md", "docs/gates/G1.md"],
+      "cheap_subtasks": [
+        "Gradle/manifest/XML boilerplate",
+        "test scaffolding",
+        "doc polish"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "crates/rfa-android/",
+        "android/",
+        "docs/wp/WP-8.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md",
+        "docs/gates/G1.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-8.md"
@@ -182,16 +329,36 @@
       "title": "rfa-ui: Slint user interface",
       "agent": "ui-builder",
       "wave": "1-2",
-      "status": "in-review",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["icon path data", "fixture copy strings", "repetitive Slint property wiring/tests"],
-      "depends_on": ["WP-0", "WP-D"],
+      "cheap_subtasks": [
+        "icon path data",
+        "fixture copy strings",
+        "repetitive Slint property wiring/tests"
+      ],
+      "depends_on": [
+        "WP-0",
+        "WP-D"
+      ],
       "gate": "G1.1/G1.2 toolkit decision",
-      "owns": ["crates/rfa-ui/", "docs/wp/WP-9.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/design/DESIGN_BRIEF.md", "design/"],
-      "skills": ["ui-design"],
-      "mcp": ["browse", "browser"],
+      "owns": [
+        "crates/rfa-ui/",
+        "docs/wp/WP-9.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/design/DESIGN_BRIEF.md",
+        "design/"
+      ],
+      "skills": [
+        "ui-design"
+      ],
+      "mcp": [
+        "browse",
+        "browser"
+      ],
       "prompt": "plan/tasks/WP-9.md"
     },
     {
@@ -202,10 +369,23 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["protocol test-vector JSON fixtures", "doc formatting"],
-      "depends_on": ["WP-0", "WP-8"],
-      "owns": ["crates/rfa-nearby/", "docs/wp/WP-10.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "protocol test-vector JSON fixtures",
+        "doc formatting"
+      ],
+      "depends_on": [
+        "WP-0",
+        "WP-8"
+      ],
+      "owns": [
+        "crates/rfa-nearby/",
+        "docs/wp/WP-10.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-10.md"
@@ -215,14 +395,32 @@
       "title": "rfa-preview: quick preview",
       "agent": "rust-builder",
       "wave": "2",
-      "status": "in-review",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["static fixture files", "syntax keyword tables", "docs"],
-      "depends_on": ["WP-5", "WP-6", "WP-9"],
-      "owns": ["crates/rfa-preview/", "docs/wp/WP-11.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md", "docs/CASE_STUDY_RUSTYFILES.md", "docs/design/DESIGN_BRIEF.md"],
-      "skills": ["ui-design"],
+      "cheap_subtasks": [
+        "static fixture files",
+        "syntax keyword tables",
+        "docs"
+      ],
+      "depends_on": [
+        "WP-5",
+        "WP-6",
+        "WP-9"
+      ],
+      "owns": [
+        "crates/rfa-preview/",
+        "docs/wp/WP-11.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md",
+        "docs/CASE_STUDY_RUSTYFILES.md",
+        "docs/design/DESIGN_BRIEF.md"
+      ],
+      "skills": [
+        "ui-design"
+      ],
       "mcp": [],
       "prompt": "plan/tasks/WP-11.md"
     },
@@ -234,10 +432,24 @@
       "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["fixture generator scripts", "shell/PowerShell runner glue", "CI YAML boilerplate", "README tables and JSON formatting"],
-      "depends_on": ["WP-0"],
-      "owns": ["bench/", "ci/", "docs/wp/WP-12.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CASE_STUDY_RUSTYFILES.md"],
+      "cheap_subtasks": [
+        "fixture generator scripts",
+        "shell/PowerShell runner glue",
+        "CI YAML boilerplate",
+        "README tables and JSON formatting"
+      ],
+      "depends_on": [
+        "WP-0"
+      ],
+      "owns": [
+        "bench/",
+        "ci/",
+        "docs/wp/WP-12.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CASE_STUDY_RUSTYFILES.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-12.md"
@@ -247,13 +459,26 @@
       "title": "rfa-net: SFTP/FTP behind a feature flag (wave 3)",
       "agent": "rust-builder",
       "wave": "3",
-      "status": "in-review",
+      "status": "done",
       "model": "tokens/scaledown/toolcall",
       "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": ["connection-form copy", "fixtures", "docs"],
-      "depends_on": ["WP-0", "WP-8"],
-      "owns": ["crates/rfa-net/", "docs/wp/WP-13.md"],
-      "read": ["docs/AGENT_GUIDANCE.md", "docs/CONTRACTS.md"],
+      "cheap_subtasks": [
+        "connection-form copy",
+        "fixtures",
+        "docs"
+      ],
+      "depends_on": [
+        "WP-0",
+        "WP-8"
+      ],
+      "owns": [
+        "crates/rfa-net/",
+        "docs/wp/WP-13.md"
+      ],
+      "read": [
+        "docs/AGENT_GUIDANCE.md",
+        "docs/CONTRACTS.md"
+      ],
       "skills": [],
       "mcp": [],
       "prompt": "plan/tasks/WP-13.md"

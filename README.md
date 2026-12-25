@@ -4,8 +4,10 @@ A file manager for Android written in Rust, in the spirit of
 [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles): it never waits on the disk.
 Priorities, in order: **(1) low memory use, (2) fast response**.
 
-> **Status: planning only — no application code has been written yet.**
-> The next step is owner approval, then WP-0.
+> **Status: WP-0 through WP-13 implemented on `rust-rewrite`; host CI checks pass
+> (544 workspace tests passed, 0 failed; clippy/fmt/net-feature/release-bench checks pass).**
+> Android APK build, on-device validation, and the completion-stage Firebase Test Lab
+> Robo check remain pending (see `docs/FIREBASE_TESTLAB.md`).
 
 ## Start here
 
@@ -19,7 +21,7 @@ Priorities, in order: **(1) low memory use, (2) fast response**.
 | [plan/tasks.json](plan/tasks.json) | Machine-readable work packages, owners and dependencies. |
 | [plan/tasks/](plan/tasks/) | One complete prompt per subagent work package (WP-0 … WP-13 + WP-D). |
 | [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md) | Design direction and anti-"AI slop" quality bar. |
-| [docs/gates/G1.md](docs/gates/G1.md) | Gate G1 owner decisions (pending). |
+| [docs/gates/G1.md](docs/gates/G1.md) | Gate G1 owner decisions (decided). |
 | [docs/FIREBASE_TESTLAB.md](docs/FIREBASE_TESTLAB.md) | Completion-stage Firebase Test Lab Robo smoke-check setup (Termux) and rules. |
 | [docs/cr/TEMPLATE.md](docs/cr/TEMPLATE.md) | Change request template for contract changes. |
 

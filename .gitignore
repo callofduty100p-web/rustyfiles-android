@@ -33,3 +33,5 @@ Thumbs.db
 *.keystore
 *.jks
 local.properties
+# Generated archive test fixtures (tracked fixtures remain tracked)
+crates/rfa-archive/tests/data/generated/
