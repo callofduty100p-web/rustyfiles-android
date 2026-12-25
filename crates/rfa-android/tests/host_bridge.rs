@@ -368,23 +368,23 @@ impl NativeBackend for FakeNative {
         _private_key_pem: Option<&str>,
         _private_key_passphrase: Option<&str>,
     ) -> Result<(), FsError> {
-        Err(FsError::Unsupported("keystore store not implemented in test fake".into()))
+        Err(FsError::Other("keystore store not implemented in test fake".into()))
     }
 
     fn keystore_retrieve(&self, _handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
-        Err(FsError::Unsupported("keystore retrieve not implemented in test fake".into()))
+        Err(FsError::Other("keystore retrieve not implemented in test fake".into()))
     }
 
     fn keystore_delete(&self, _handle_id: &str) -> Result<(), FsError> {
-        Err(FsError::Unsupported("keystore delete not implemented in test fake".into()))
+        Err(FsError::Other("keystore delete not implemented in test fake".into()))
     }
 
     fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
-        Err(FsError::Unsupported("keystore list not implemented in test fake".into()))
+        Err(FsError::Other("keystore list not implemented in test fake".into()))
     }
 
     fn keystore_exists(&self, _handle_id: &str) -> Result<bool, FsError> {
-        Err(FsError::Unsupported("keystore exists not implemented in test fake".into()))
+        Err(FsError::Other("keystore exists not implemented in test fake".into()))
     }
 }
 

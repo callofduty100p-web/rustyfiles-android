@@ -336,31 +336,31 @@ impl NativeBackend for JniBackend {
         _private_key_pem: Option<&str>,
         _private_key_passphrase: Option<&str>,
     ) -> Result<(), FsError> {
-        Err(FsError::Unsupported(
+        Err(FsError::Other(
             "keystore store not yet implemented on NativeBackend".into(),
         ))
     }
 
     fn keystore_retrieve(&self, _handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
-        Err(FsError::Unsupported(
+        Err(FsError::Other(
             "keystore retrieve not yet implemented on NativeBackend".into(),
         ))
     }
 
     fn keystore_delete(&self, _handle_id: &str) -> Result<(), FsError> {
-        Err(FsError::Unsupported(
+        Err(FsError::Other(
             "keystore delete not yet implemented on NativeBackend".into(),
         ))
     }
 
     fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
-        Err(FsError::Unsupported(
+        Err(FsError::Other(
             "keystore list not yet implemented on NativeBackend".into(),
         ))
     }
 
     fn keystore_exists(&self, _handle_id: &str) -> Result<bool, FsError> {
-        Err(FsError::Unsupported(
+        Err(FsError::Other(
             "keystore exists not yet implemented on NativeBackend".into(),
         ))
     }
