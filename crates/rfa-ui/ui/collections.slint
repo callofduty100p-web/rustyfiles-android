@@ -10,8 +10,8 @@ import { RfButton, IconButton, FileChip, EmptyState, Badge } from "widgets.slint
 export component FavoritesView inherits Rectangle {
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;
@@ -28,8 +28,8 @@ export component FavoritesView inherits Rectangle {
 export component BigFilesView inherits Rectangle {
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;
@@ -46,8 +46,8 @@ export component BigFilesView inherits Rectangle {
 export component SearchView inherits Rectangle {
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;
@@ -64,8 +64,8 @@ export component SearchView inherits Rectangle {
 export component TrashView inherits Rectangle {
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;
@@ -82,8 +82,8 @@ export component TrashView inherits Rectangle {
 export component ArchivesView inherits Rectangle {
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;
@@ -100,8 +100,8 @@ export component ArchivesView inherits Rectangle {
 export component RecentView inherits Rectangle {
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;
@@ -123,8 +123,8 @@ export component SimpleCollectionView inherits Rectangle {
     in property <bool> empty: false;
     in property <bool> is-desktop: root.width >= 768px;
     background: #FFFFFF;
-    width: root.width;
-    height: root.height;
+    width: 100%;
+    height: 100%;
 
     ScrollView {
         width: root.width;

@@ -127,7 +127,7 @@ export component PreviewView inherits Rectangle {
                 // Content by kind
                 if VmStore.vm.preview.kind == "image" : Rectangle {
                     width: min(parent.width - 48px, 800px);
-                    height: min(parent.height - 200px, 600px);
+                    height: min(root.height - 200px, 600px);
                     background: transparent;
                     clip: false;
 
@@ -380,13 +380,13 @@ export component PreviewView inherits Rectangle {
                                 AppIcon { name: "archive"; size: 24px; color: #B85100; x: 12px; y: 12px; }
                             }
                             VerticalLayout {
+                                horizontal-stretch: 1;
                                 spacing: 4px;
                                 Text {
                                     text: VmStore.vm.preview.node.name;
                                     color: #F5F5F5;
                                     font-size: 17px;
                                     font-weight: 600;
-                                    width: parent.width - 64px;
                                     horizontal-alignment: left;
                                     overflow: elide;
                                 }
@@ -395,7 +395,6 @@ export component PreviewView inherits Rectangle {
                                     color: #BDBDBD;
                                     font-size: 13px;
                                     font-family: "monospace";
-                                    width: parent.width - 64px;
                                     horizontal-alignment: left;
                                 }
                             }

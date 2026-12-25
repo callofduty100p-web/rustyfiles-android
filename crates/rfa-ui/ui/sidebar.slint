@@ -18,10 +18,6 @@ component LibraryItem inherits Rectangle {
     height: 36px;
     background: active ? #E0E7FF : transparent;
     border-radius: 8px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 10px;
-    padding-right: 10px;
 
     TouchArea {
         width: 100%;
@@ -33,6 +29,8 @@ component LibraryItem inherits Rectangle {
     }
 
     HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 10px;
         alignment: center;
 
@@ -81,10 +79,6 @@ component SidebarItem inherits Rectangle {
     height: 36px;
     background: is-active ? #E0E7FF : transparent;
     border-radius: 8px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 10px;
-    padding-right: 10px;
 
     TouchArea {
         width: 100%;
@@ -96,6 +90,8 @@ component SidebarItem inherits Rectangle {
     }
 
     HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
         spacing: 10px;
         alignment: center;
 

@@ -15,11 +15,11 @@ component IncomingRow inherits Rectangle {
     callback on-decline;
 
     width: 100%;
-    padding: 16px;
     background: #F5F5F5;
 
     VerticalLayout {
         width: 100%;
+        padding: 16px;
         spacing: 12px;
 
         HorizontalLayout {
@@ -108,10 +108,6 @@ component PeerRow inherits Rectangle {
 
     width: 100%;
     height: 56px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
     background: #F5F5F5;
 
     TouchArea {
@@ -123,6 +119,8 @@ component PeerRow inherits Rectangle {
 
     HorizontalLayout {
         width: 100%;
+        padding-left: 16px;
+        padding-right: 16px;
         alignment: center;
         spacing: 12px;
 
@@ -207,14 +205,12 @@ component QueuedRow inherits Rectangle {
 
     width: 100%;
     height: 56px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
     background: #F5F5F5;
 
     HorizontalLayout {
         width: 100%;
+        padding-left: 16px;
+        padding-right: 16px;
         alignment: center;
         spacing: 12px;
 

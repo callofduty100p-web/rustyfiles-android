@@ -209,24 +209,22 @@ export component ModalsView inherits Rectangle {
                         spacing: 12px;
                         alignment: center;
 
-                        VerticalLayout { spacing: 4px;
-                            Text { text: "Find"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Find"; color: #55525A; font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.pattern;
                                 placeholder: "Pattern";
                                 compact: false;
                                 edited(v) => { AppActions.action("bulk-set", "pattern", v, false); }
-                                width: parent.width;
                             }
                         }
-                        VerticalLayout { spacing: 4px;
-                            Text { text: "Replace"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Replace"; color: #55525A; font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.replacement;
                                 placeholder: "Replacement";
                                 compact: false;
                                 edited(v) => { AppActions.action("bulk-set", "replacement", v, false); }
-                                width: parent.width;
                             }
                         }
                     }
@@ -291,24 +289,22 @@ export component ModalsView inherits Rectangle {
                         spacing: 12px;
                         alignment: start;
 
-                        VerticalLayout { spacing: 4px;
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
                             Text { text: "Start number"; color: #55525A; font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.start-number;
                                 placeholder: "0";
                                 compact: false;
                                 edited(v) => { AppActions.action("bulk-set", "start-number", v, false); }
-                                width: parent.width;
                             }
                         }
-                        VerticalLayout { spacing: 4px;
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
                             Text { text: "Padding (digits)"; color: #55525A; font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.padding;
                                 placeholder: "2";
                                 compact: false;
                                 edited(v) => { AppActions.action("bulk-set", "padding", v, false); }
-                                width: parent.width;
                             }
                         }
                     }
@@ -722,13 +718,13 @@ export component ModalsView inherits Rectangle {
                                     alignment: center;
                                     AppIcon { name: "folder"; size: 20px; color: #B85100; }
                                     VerticalLayout {
+                                        horizontal-stretch: 1;
                                         spacing: 0;
                                         Text {
                                             text: opt.label;
                                             color: opt.selected ? #4A2500 : #1C1B1F;
                                             font-size: 13px;
                                             font-weight: opt.selected ? 500 : 400;
-                                            width: parent.width - opt.depth * 16px - 40px;
                                             horizontal-alignment: left;
                                             overflow: elide;
                                         }
@@ -736,7 +732,6 @@ export component ModalsView inherits Rectangle {
                                             text: opt.path;
                                             color: opt.selected ? #4A2500 : #55525A;
                                             font-size: 11px;
-                                            width: parent.width - opt.depth * 16px - 40px;
                                             horizontal-alignment: left;
                                             overflow: elide;
                                         }
@@ -948,13 +943,13 @@ export component ModalsView inherits Rectangle {
                             size: "lg";
                         }
                         VerticalLayout {
+                            horizontal-stretch: 1;
                             spacing: 2px;
                             Text {
                                 text: VmStore.vm.properties.node.name;
                                 color: #1C1B1F;
                                 font-size: 15px;
                                 font-weight: 500;
-                                width: parent.width - 64px;
                                 horizontal-alignment: left;
                                 overflow: elide;
                             }
