@@ -148,6 +148,7 @@ impl Pattern {
         }
     }
 
+    #[allow(dead_code)]
     fn as_str(&self) -> &str {
         match self {
             Pattern::Prefix(s) | Pattern::Substring(s) | Pattern::Glob(s) | Pattern::Extension(s) | Pattern::Fuzzy(s) => s,

@@ -235,8 +235,7 @@ fn generate_iso(dir: &Path, _src_dir: &Path) -> anyhow::Result<()> {
     let iso_path = dir.join("test.iso");
     // Minimal ISO9660 with primary volume descriptor (sector 16)
     // This is a valid but empty ISO - enough for listing tests
-    let mut iso = Vec::new();
-    iso.resize(32 * 2048, 0); // 32 sectors = 64KB
+    let mut iso = vec![0; 32 * 2048]; // 32 sectors = 64KB
     // Sector 16: Primary Volume Descriptor
     iso[16 * 2048] = 1; // Type: Primary Volume Descriptor
     iso[16 * 2048 + 1..16 * 2048 + 7].copy_from_slice(b"CD001\x01"); // Standard identifier + version (6 bytes)

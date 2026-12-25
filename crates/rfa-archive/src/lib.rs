@@ -3019,7 +3019,7 @@ mod tests {
         for (format, name, password) in cases {
             let out = tmp("parts");
             let opts = CompressOptions { password: password.map(str::to_string), volume_size: Some(10_000), ..Default::default() };
-            let st = compress_with(std::slice::from_ref(&root), &out.join(name), format, 0, &opts, &mut |_| {}, &|| false).unwrap();
+            let st = compress_with(std::slice::from_ref(&root), out.join(name), format, 0, &opts, &mut |_| {}, &|| false).unwrap();
             let parts: Vec<PathBuf> = fs::read_dir(&out).unwrap().flatten().map(|e| e.path()).collect();
             assert!(parts.iter().all(|p| p.extension().is_none_or(|e| e != "part")), "{name}: {parts:?}");
             assert!(parts.iter().all(|p| fs::metadata(p).unwrap().len() <= 10_000), "{name}");
@@ -3054,7 +3054,7 @@ mod tests {
         let out = tmp("parts-cancel");
         let opts = CompressOptions { volume_size: Some(10_000), ..Default::default() };
         let parts_made = || fs::read_dir(&out).map_or(0, |d| d.count());
-        let e = compress_with(std::slice::from_ref(&root), &out.join("c.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| parts_made() >= 3).unwrap_err();
+        let e = compress_with(std::slice::from_ref(&root), out.join("c.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| parts_made() >= 3).unwrap_err();
         assert!(e.downcast_ref::<Cancelled>().is_some(), "{e:#}");
         assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
         let _ = fs::remove_dir_all(&out);
@@ -3067,7 +3067,7 @@ mod tests {
         let root = make_tree();
         fs::write(root.join("proje.zip.001.part"), b"left behind").unwrap();
         let opts = CompressOptions { volume_size: Some(10_000), ..Default::default() };
-        let st = compress_with(std::slice::from_ref(&root), &root.join("proje.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| false).unwrap();
+        let st = compress_with(std::slice::from_ref(&root), root.join("proje.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| false).unwrap();
         let entries = list(&st.path).unwrap();
         assert!(!entries.iter().any(|e| e.path.contains("proje.zip")), "{:?}", entries.iter().map(|e| &e.path).collect::<Vec<_>>());
         assert_eq!(entries.iter().filter(|e| !e.is_dir).count(), 4);

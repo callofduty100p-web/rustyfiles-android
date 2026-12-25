@@ -35,7 +35,7 @@ use std::path::Path;
 use xxhash_rust::xxh64::xxh64;
 
 use crate::index::NameIndex;
-use crate::types::{IndexFlags, NameId, NodeId, RootConfig, ROOT_NODE_ID};
+use crate::types::{IndexFlags, NameId, NodeId, RootConfig};
 
 /// Magic bytes for the index file.
 pub const MAGIC: [u8; 8] = *b"RFAIDX01";
