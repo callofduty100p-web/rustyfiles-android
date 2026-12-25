@@ -31,6 +31,7 @@ fn create_test_files(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
     paths
 }
 
+#[allow(dead_code)]
 fn copy_into_dir(_src_dir: &std::path::Path, _dst_dir: &std::path::Path, _count: usize) {}
 
 #[test]
