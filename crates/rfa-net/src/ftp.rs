@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::sync::Mutex as TokioMutex;
 use tokio::time::timeout;
 
-use rfa_api::{CancelToken, FsError, Kind, ListingSink, Location, Meta, ReadAt, WriteAt};
+use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 use crate::credentials::NetCredentials;
 use crate::error::{NetError, NetResult};
 use crate::NetLocation;
