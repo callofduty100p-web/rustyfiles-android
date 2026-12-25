@@ -83,8 +83,8 @@ export component FavoritesView inherits Rectangle {
                                         icon: "star";
                                         title: "Nothing pinned yet";
                                         detail: "Tap the star beside any folder below.";
-                                    } else {
-                                        for item[i] in VmStore.vm.favorites.items : TouchArea {
+                                    }
+                                    for item[i] in VmStore.vm.favorites.items : TouchArea {
                                             property <string> node-id: item.id;
                                             property <bool> is-dir-or-archive: item.is-dir || item.is-archive;
 
@@ -285,7 +285,6 @@ export component FavoritesView inherits Rectangle {
             }
         }
     }
-}
 
 /// BigFilesView — threshold chips + file list with size bars
 export component BigFilesView inherits Rectangle {
@@ -377,7 +376,7 @@ export component BigFilesView inherits Rectangle {
                                     }
                                 }
                                 property <bool> hovered: false;
-                                property <bool> pressed: pressed;
+                                property <bool> is-pressed: false;
                             }
                         }
                     }
@@ -402,8 +401,8 @@ export component BigFilesView inherits Rectangle {
                                     icon: "database";
                                     title: "No files over this threshold";
                                     detail: "Try choosing a smaller size filter above to see more files.";
-                                } else {
-                                    for file[i] in VmStore.vm.bigfiles.files : TouchArea {
+                                }
+                                for file[i] in VmStore.vm.bigfiles.files : TouchArea {
                                         property <string> node-id: file.id;
                                         property <float> size-pct: file.size > 0 ? (file.size * 100.0 / VmStore.vm.bigfiles.files[0].size) : 4;
                                         property <float> clamped-pct: max(4, root.size-pct);
@@ -523,7 +522,6 @@ export component BigFilesView inherits Rectangle {
             }
         }
     }
-}
 
 /// SearchView — search field, filter chips, results list
 export component SearchView inherits Rectangle {
@@ -627,7 +625,7 @@ export component SearchView inherits Rectangle {
                                     }
                                 }
                                 property <bool> hovered: false;
-                                property <bool> pressed: pressed;
+                                property <bool> is-pressed: false;
                             }
                         }
                     }
@@ -691,8 +689,8 @@ export component SearchView inherits Rectangle {
                                         icon: "search";
                                         title: "No matching items";
                                         detail: "Try a shorter query or switch the category filter above.";
-                                    } else {
-                                        for result[i] in VmStore.vm.search.results : TouchArea {
+                                    }
+                                    for result[i] in VmStore.vm.search.results : TouchArea {
                                             property <string> node-id: result.id;
                                             property <bool> is-dir-or-archive: result.is-dir || result.is-archive;
                                             clicked => {
@@ -759,7 +757,6 @@ export component SearchView inherits Rectangle {
             }
         }
     }
-}
 
 /// TrashView — items with restore/delete actions, selection bar
 export component TrashView inherits Rectangle {
@@ -861,8 +858,8 @@ export component TrashView inherits Rectangle {
                                     icon: "trash-2";
                                     title: "Trash is empty";
                                     detail: "Deleted files stay here so you can restore them anytime.";
-                                } else {
-                                    for item[i] in VmStore.vm.trash.items : Rectangle {
+                                }
+                                for item[i] in VmStore.vm.trash.items : Rectangle {
                                         width: root.width;
                                         min-height: 56px;
                                         border-width: i < VmStore.vm.trash.items.length - 1 ? 1px : 0;
@@ -1031,7 +1028,6 @@ export component TrashView inherits Rectangle {
             }
         }
     }
-}
 
 /// ArchivesView — grid/list of archive files
 export component ArchivesView inherits Rectangle {
@@ -1104,8 +1100,8 @@ export component ArchivesView inherits Rectangle {
                                     icon: "archive";
                                     title: "No archives found";
                                     detail: "ZIP, TAR.GZ, and 7z files will appear here.";
-                                } else {
-                                    for archive[i] in VmStore.vm.archives.items : TouchArea {
+                                }
+                                for archive[i] in VmStore.vm.archives.items : TouchArea {
                                         property <string> node-id: archive.id;
                                         clicked => {
                                             AppActions.action("open", root.node-id, "", false);
@@ -1159,7 +1155,6 @@ export component ArchivesView inherits Rectangle {
             }
         }
     }
-}
 
 /// RecentView — recent files list
 export component RecentView inherits Rectangle {
@@ -1232,8 +1227,8 @@ export component RecentView inherits Rectangle {
                                     icon: "clock";
                                     title: "No recent files";
                                     detail: "Files you open will appear here.";
-                                } else {
-                                    for recent[i] in VmStore.vm.recent.items : TouchArea {
+                                }
+                                for recent[i] in VmStore.vm.recent.items : TouchArea {
                                         property <string> node-id: recent.id;
                                         clicked => {
                                             AppActions.action("preview", root.node-id, "", false);
@@ -1287,7 +1282,6 @@ export component RecentView inherits Rectangle {
             }
         }
     }
-}
 
 /// SimpleCollectionView — generic collection view for simple lists
 /// CONTRACT REQUEST: SimpleCollectionView needs VM fields. Adding minimal props as fallback.
@@ -1365,8 +1359,8 @@ export component SimpleCollectionView inherits Rectangle {
                                     icon: "folder";
                                     title: root.empty-text;
                                     detail: "";
-                                } else {
-                                    for item[i] in root.items : TouchArea {
+                                }
+                                for item[i] in root.items : TouchArea {
                                         property <string> node-id: item.id;
                                         property <bool> is-dir-or-archive: item.is-dir || item.is-archive;
                                         clicked => {
@@ -1425,4 +1419,3 @@ export component SimpleCollectionView inherits Rectangle {
             }
         }
     }
-}
