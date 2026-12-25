@@ -7,8 +7,8 @@ import { RfButton, IconButton, FileChip } from "widgets.slint";
 /// Full-window overlay for Quick Preview (VmStore.vm.preview).
 /// Visible only when `preview.visible`. Dark canvas, top bar, body by kind, bottom toolbar.
 export component PreviewView inherits Rectangle {
-    width: parent.width;
-    height: parent.height;
+    width: 100%;
+    height: 100%;
     visible: VmStore.vm.preview.visible;
     background: #0D0D0D;
     clip: true;
@@ -139,8 +139,8 @@ export component PreviewView inherits Rectangle {
                         Rectangle {
                             width: parent.width * VmStore.vm.preview.zoom;
                             height: parent.height * VmStore.vm.preview.zoom;
-                            x: (parent.width - width) / 2;
-                            y: (parent.height - height) / 2;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
                             transform-rotation: VmStore.vm.preview.rotation * 1deg;
                             Image {
                                 source: Assets.thumbs[VmStore.vm.preview.node.thumb-index];
@@ -153,8 +153,8 @@ export component PreviewView inherits Rectangle {
                     if !(Assets.has-thumb(VmStore.vm.preview.node.thumb-index)) : FileChip {
                         node: VmStore.vm.preview.node;
                         size: "lg";
-                        x: (parent.width - width) / 2;
-                        y: (parent.height - height) / 2;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
                     }
                 }
 
@@ -315,7 +315,7 @@ export component PreviewView inherits Rectangle {
                                     spacing: 16px;
                                     Text {
                                         text: line.number;
-                                        color: "#7C7369";
+                                        color: #7C7369;
                                         font-size: 13px;
                                         font-family: "monospace";
                                         width: 48px;
@@ -323,7 +323,7 @@ export component PreviewView inherits Rectangle {
                                     }
                                     Text {
                                         text: line.text;
-                                        color: "#F5F0E8";
+                                        color: #F5F0E8;
                                         font-size: 13px;
                                         font-family: "monospace";
                                         width: parent.width - 64px;
@@ -345,9 +345,9 @@ export component PreviewView inherits Rectangle {
                                 for row in VmStore.vm.preview.hex-rows : HorizontalLayout {
                                     width: parent.width;
                                     spacing: 20px;
-                                    Text { text: row.offset; color: "#A99F93"; font-size: 13px; font-family: "monospace"; width: 80px; }
-                                    Text { text: row.bytes; color: "#F5F0E8"; font-size: 13px; font-family: "monospace"; }
-                                    Text { text: row.ascii; color: "#FF9A68"; font-size: 13px; font-family: "monospace"; }
+                                    Text { text: row.offset; color: #A99F93; font-size: 13px; font-family: "monospace"; width: 80px; }
+                                    Text { text: row.bytes; color: #F5F0E8; font-size: 13px; font-family: "monospace"; }
+                                    Text { text: row.ascii; color: #FF9A68; font-size: 13px; font-family: "monospace"; }
                                 }
                             }
                         }
@@ -420,7 +420,7 @@ export component PreviewView inherits Rectangle {
                                         height: 36px;
                                         border-color: #E0DCE4;
                                         border-width: 0.5px;
-                                        color: transparent;
+                                        background: transparent;
                                         HorizontalLayout {
                                             width: parent.width;
                                             padding-top: 0;
@@ -495,9 +495,9 @@ export component PreviewView inherits Rectangle {
                             for row in VmStore.vm.preview.hex-rows : HorizontalLayout {
                                 width: parent.width;
                                 spacing: 20px;
-                                Text { text: row.offset; color: "#A99F93"; font-size: 13px; font-family: "monospace"; width: 80px; }
-                                Text { text: row.bytes; color: "#F5F0E8"; font-size: 13px; font-family: "monospace"; }
-                                Text { text: row.ascii; color: "#FF9A68"; font-size: 13px; font-family: "monospace"; }
+                                Text { text: row.offset; color: #A99F93; font-size: 13px; font-family: "monospace"; width: 80px; }
+                                Text { text: row.bytes; color: #F5F0E8; font-size: 13px; font-family: "monospace"; }
+                                Text { text: row.ascii; color: #FF9A68; font-size: 13px; font-family: "monospace"; }
                             }
                         }
                     }
