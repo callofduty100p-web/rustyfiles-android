@@ -1,4 +1,4 @@
-/**
+/*!
  * Seed data for RustyFiles Android UI (rfa-ui crate).
  * Faithful port of prototype/src/lib/seedData.ts — all nodes, settings, peers, remotes, transfers, jobs, tabs.
  * Uses fixed deterministic timestamps (no SystemTime::now()).
@@ -6,7 +6,6 @@
  */
 
 use crate::model::*;
-use std::collections::HashSet;
 
 // Fixed reference "now" used by the prototype: 2026-12-20 10:00 UTC in ms
 pub const NOW_MS: i64 = 1_776_727_600_000; // Date.UTC(2026, 11, 20, 10, 0, 0)

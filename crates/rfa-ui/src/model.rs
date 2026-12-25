@@ -1,10 +1,8 @@
-/**
+/*!
  * Core data model for RustyFiles Android UI (rfa-ui crate).
  * Mirrors prototype/src/lib/fsTypes.ts, fsOps.ts, and related logic modules.
  * Edition 2024, #![forbid(unsafe_code)], std + regex only.
  */
-
-use std::collections::HashSet;
 
 /// Root internal storage virtual node ID.
 pub const ROOT_INTERNAL_ID: &str = "root:internal";

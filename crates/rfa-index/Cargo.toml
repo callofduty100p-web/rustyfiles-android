@@ -11,14 +11,11 @@ rfa-api = { path = "../rfa-api", default-features = false }
 rfa-fs = { path = "../rfa-fs", default-features = false }
 # Unicode case folding and normalization
 unicase = "2.6"
-unicode-normalization = "0.1"
 # Fast fuzzy/glob matching
-aho-corasick = { version = "1", default-features = false }
 # Bounded channels for search results
 crossbeam-channel = { version = "0.5", default-features = false, features = ["std"] }
 # Serialization for index metadata
 serde = { version = "1", features = ["derive"], default-features = false }
-bincode = { version = "1", default-features = false }
 # Parking lot for fast RW locks
 parking_lot = "0.12"
 # xxHash for checksums

@@ -457,7 +457,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         .filter(|n| n.backend != BackendKind::Trash && n.kind != NodeKind::Dir)
         .cloned()
         .collect();
-    recent_nodes.sort_by(|a, b| b.modified_at.cmp(&a.modified_at));
+    recent_nodes.sort_by_key(|a| std::cmp::Reverse(a.modified_at));
     let recent_items: Vec<NodeVm> = recent_nodes
         .iter()
         .take(20)

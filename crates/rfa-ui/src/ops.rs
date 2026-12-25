@@ -1,4 +1,4 @@
-/**
+/*!
  * Pure filesystem operations for RustyFiles Android UI (rfa-ui crate).
  * Ports from prototype/src/lib/fsOps.ts — all functions take &[FsNode] and return new Vec<FsNode> plus journal/outcome.
  * NO I/O, NO globals, NO threads, NO unsafe.
@@ -6,8 +6,7 @@
  */
 
 use crate::model::*;
-use crate::logic::{get_extension, split_name_and_ext, sanitize_archive_path, natural_compare, apply_case, compute_preview_digest};
-use regex::{Regex, RegexBuilder};
+use crate::logic::{get_extension, split_name_and_ext, sanitize_archive_path, natural_compare};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -123,7 +122,7 @@ pub fn create_folder(nodes: &[FsNode], parent_id: &str, name: &str, now_ms: i64)
         name: name.to_string(),
         parent_id: Some(parent_id.to_string()),
         kind: NodeKind::Dir,
-        backend: if parent.map_or(false, |p| p.backend == BackendKind::Remote) { BackendKind::Remote } else { BackendKind::Local },
+        backend: if parent.is_some_and(|p| p.backend == BackendKind::Remote) { BackendKind::Remote } else { BackendKind::Local },
         remote_id: parent.and_then(|p| p.remote_id.clone()),
         size: 0,
         modified_at: now_ms,
@@ -296,10 +295,8 @@ pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (
     let mut sibling_names: HashMap<String, HashSet<String>> = HashMap::new();
 
     for n in nodes {
-        if n.backend != BackendKind::Trash {
-            if let Some(pid) = &n.parent_id {
-                sibling_names.entry(pid.clone()).or_default().insert(n.name.clone());
-            }
+        if n.backend != BackendKind::Trash && let Some(pid) = &n.parent_id {
+            sibling_names.entry(pid.clone()).or_default().insert(n.name.clone());
         }
     }
 
@@ -378,9 +375,8 @@ fn detect_conflicts(nodes: &[FsNode], source_ids: &[String], target_parent_id: &
     for sid in source_ids {
         if let Some(src) = nodes.iter().find(|n| n.id == *sid) {
             if mode == TransferMode::Move && src.parent_id.as_deref() == Some(target_parent_id) { continue; }
-            if let Some(existing) = by_lower.get(&src.name.to_lowercase()) {
-                if existing.id != src.id {
-                    conflicts.push(PendingConflict {
+            if let Some(existing) = by_lower.get(&src.name.to_lowercase()) && existing.id != src.id {
+                conflicts.push(PendingConflict {
                         source_node_id: src.id.clone(),
                         source_name: src.name.clone(),
                         source_size: src.size,
@@ -393,7 +389,6 @@ fn detect_conflicts(nodes: &[FsNode], source_ids: &[String], target_parent_id: &
                         mode,
                         remaining_count: 0,
                     });
-                }
             }
         }
     }
@@ -423,8 +418,6 @@ pub fn apply_transfer_with_policy(
     let mut updated_before = Vec::new();
     let mut updated_after = Vec::new();
     let mut applied_count = 0;
-    let mut _skipped_count = 0;
-    let mut _bytes_moved = 0u64;
 
     // Helper to clone subtree
     fn clone_subtree(
@@ -459,13 +452,11 @@ pub fn apply_transfer_with_policy(
         let src = working[src_idx].clone();
 
         // Prevent moving into self or descendant
-        let forbidden = collect_descendant_ids(&working, &[src.id.clone()]);
+        let forbidden = collect_descendant_ids(&working, std::slice::from_ref(&src.id));
         if forbidden.contains(target_parent_id) {
-            skipped_count += 1;
             continue;
         }
         if mode == TransferMode::Move && src.parent_id.as_deref() == Some(target_parent_id) {
-            skipped_count += 1;
             continue;
         }
 
@@ -475,20 +466,17 @@ pub fn apply_transfer_with_policy(
         let existing = siblings.iter().find(|n| n.id != src.id && n.name.to_lowercase() == src.name.to_lowercase());
         let policy_to_use = existing.map(|_| policy).unwrap_or(ConflictPolicy::KeepBoth);
 
-        if let Some(_existing) = existing {
-            if policy_to_use == ConflictPolicy::Skip {
-                skipped_count += 1;
-                continue;
-            }
+        if let Some(_existing) = existing && policy_to_use == ConflictPolicy::Skip {
+            continue;
         }
 
         let mut final_name = src.name.clone();
-        if let Some(_existing) = existing {
+        if let Some(existing) = existing {
             if policy_to_use == ConflictPolicy::KeepBoth {
                 let sibling_names: HashSet<String> = siblings.iter().map(|s| s.name.clone()).collect();
                 final_name = make_keep_both_name(&sibling_names, &src.name);
             } else if policy_to_use == ConflictPolicy::Replace {
-                let to_remove = collect_descendant_ids(&working, &[existing.id.clone()]);
+                let to_remove = collect_descendant_ids(&working, std::slice::from_ref(&existing.id));
                 for rem in &working {
                     if to_remove.contains(&rem.id) { removed_nodes.push(rem.clone()); }
                 }
@@ -498,7 +486,6 @@ pub fn apply_transfer_with_policy(
 
         if mode == TransferMode::Copy {
             let clones = clone_subtree(&src, target_parent_id, Some(final_name), target_parent, now_ms, &working);
-            bytes_moved += src.size;
             applied_count += 1;
             working.extend(clones.clone());
             added_nodes.extend(clones);
@@ -512,7 +499,6 @@ pub fn apply_transfer_with_policy(
             moved.modified_at = now_ms;
             updated_after.push(moved.clone());
             working = working.into_iter().map(|n| if n.id == src.id { moved.clone() } else { n }).collect();
-            bytes_moved += src.size;
             applied_count += 1;
         }
     }
@@ -825,12 +811,6 @@ pub fn extract_archive(
     Ok((new_nodes, journal))
 }
 
-// Helper: check if filename looks like archive (from fsOps.ts isArchiveName)
-fn is_archive_name(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    lower.ends_with(".zip") || lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".7z") || lower.ends_with(".tar")
-}
-
 // ============================================================================
 // Undo / Redo
 // ============================================================================
@@ -893,11 +873,9 @@ pub fn collect_descendant_ids(nodes: &[FsNode], ids: &[String]) -> HashSet<Strin
     while changed {
         changed = false;
         for n in nodes {
-            if let Some(pid) = &n.parent_id {
-                if result.contains(pid) && !result.contains(&n.id) {
-                    result.insert(n.id.clone());
-                    changed = true;
-                }
+            if let Some(pid) = &n.parent_id && result.contains(pid) && !result.contains(&n.id) {
+                result.insert(n.id.clone());
+                changed = true;
             }
         }
     }
@@ -918,7 +896,6 @@ pub fn toggle_pinned(pinned: &mut Vec<String>, id: &str) {
 mod tests {
     use super::*;
     use crate::seed::initial_nodes;
-    use crate::model::*;
 
     #[test]
     fn test_list_children() {
@@ -1045,7 +1022,7 @@ mod tests {
     #[test]
     fn test_apply_transfer_with_policy_copy_skip() {
         let nodes = initial_nodes();
-        let (new_nodes, journal) = apply_transfer_with_policy(
+        let (_new_nodes, journal) = apply_transfer_with_policy(
             &nodes,
             &["f:inv1".to_string()],
             "dir:invoices_march",

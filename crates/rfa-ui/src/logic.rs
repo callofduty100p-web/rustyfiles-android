@@ -1,4 +1,4 @@
-/**
+/*!
  * Pure logic functions for RustyFiles Android UI (rfa-ui crate).
  * Ports from prototype: search.ts, bulkRename.ts, preview.ts, fileChips.ts, bigFiles.ts, favorites.ts, storageBreakdown.ts, fsLogic.ts helpers.
  * Edition 2024, #![forbid(unsafe_code)], std + regex (default-features=false) only.
@@ -137,19 +137,19 @@ pub fn get_file_category(node: &FsNode) -> FileCategory {
 
 pub fn get_extension(name: &str) -> String {
     let trimmed = name.trim();
-    if let Some(dot) = trimmed.rfind('.') {
-        if dot > 0 && dot < trimmed.len() - 1 {
-            return trimmed[dot + 1..].to_lowercase();
-        }
+    if let Some(dot) = trimmed.rfind('.')
+        && dot > 0 && dot < trimmed.len() - 1
+    {
+        return trimmed[dot + 1..].to_lowercase();
     }
     String::new()
 }
 
 pub fn split_name_and_ext(name: &str) -> (String, String) {
-    if let Some(dot) = name.rfind('.') {
-        if dot > 0 && dot < name.len() - 1 {
-            return (name[..dot].to_string(), name[dot..].to_string());
-        }
+    if let Some(dot) = name.rfind('.')
+        && dot > 0 && dot < name.len() - 1
+    {
+        return (name[..dot].to_string(), name[dot..].to_string());
     }
     (name.to_string(), String::new())
 }
@@ -287,7 +287,7 @@ pub fn format_hex_dump(text: &str, max_bytes: usize) -> Vec<HexRow> {
         for (i, &b) in slice.iter().enumerate() {
             if i < 16 {
                 hex_parts.push(format!("{:02x}", b));
-                ascii.push(if b >= 32 && b <= 126 { b as char } else { '.' });
+                ascii.push(if (32..=126).contains(&b) { b as char } else { '.' });
             }
         }
         // Pad to 16
@@ -356,7 +356,7 @@ pub fn tokenize_code_line(line: &str) -> Vec<CodeToken> {
             let word: String = chars[i..j].iter().collect();
             let kind = if keywords.contains(word.as_str()) {
                 TokenKind::Keyword
-            } else if word.chars().next().map_or(false, |c| c.is_ascii_uppercase()) && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            } else if word.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
                 TokenKind::Type
             } else {
                 TokenKind::Plain
@@ -548,7 +548,7 @@ pub fn apply_case(value: &str, mode: CaseTransform) -> String {
                 .replace([' ', '_'], "-")
                 .chars()
                 .fold(String::new(), |mut acc, c| {
-                    if c.is_ascii_uppercase() && !acc.is_empty() && acc.chars().last() != Some('-') {
+                    if c.is_ascii_uppercase() && !acc.is_empty() && !acc.ends_with('-') {
                         acc.push('-');
                     }
                     acc.push(c.to_ascii_lowercase());
@@ -560,7 +560,7 @@ pub fn apply_case(value: &str, mode: CaseTransform) -> String {
                 .replace([' ', '-'], "_")
                 .chars()
                 .fold(String::new(), |mut acc, c| {
-                    if c.is_ascii_uppercase() && !acc.is_empty() && acc.chars().last() != Some('_') {
+                    if c.is_ascii_uppercase() && !acc.is_empty() && !acc.ends_with('_') {
                         acc.push('_');
                     }
                     acc.push(c.to_ascii_lowercase());
@@ -921,7 +921,7 @@ pub fn sanitize_archive_path(raw_path: &str) -> Option<String> {
     if normalized.is_empty() { return None; }
     let parts: Vec<&str> = normalized.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
     if parts.is_empty() { return None; }
-    if parts.iter().any(|p| *p == "..") { return None; }
+    if parts.contains(&"..") { return None; }
     Some(parts.join("/"))
 }
 

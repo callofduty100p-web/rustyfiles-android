@@ -1129,8 +1129,6 @@ dependencies = [
 name = "rfa-index"
 version = "0.1.0"
 dependencies = [
- "aho-corasick",
- "bincode",
  "crossbeam-channel",
  "parking_lot",
  "proptest",
@@ -1141,7 +1139,6 @@ dependencies = [
  "tempfile",
  "thiserror 1.0.69",
  "unicase",
- "unicode-normalization",
  "xxhash-rust",
 ]
 
