@@ -1,13 +1,13 @@
 // Benchmarks for rfa-archive crate.
 // Run with: cargo bench -p rfa-archive
 
-use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
+use criterion::{black_box, criterion_group, criterion_main, Criterion};
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
 use rfa_archive::{
-    compress, compress_with, convert, extract, list, list_with, open_entry_with_limits,
+    compress, compress_with, convert, extract_with, list, list_with, open_entry_with_limits,
     needs_password, check_password, Format, Options, CompressOptions, ArchiveLimits, Progress,
 };
 
@@ -116,7 +116,7 @@ fn bench_open_entry(c: &mut Criterion) {
         if !path.exists() { continue; }
         group.bench_function(name, |b| {
             b.iter(|| {
-                let reader = open_entry_with_limits(black_box(&path), black_box(entry), &Options::default(), black_box(&limits)).unwrap();
+                let mut reader = open_entry_with_limits(black_box(&path), black_box(entry), &Options::default(), black_box(&limits)).unwrap();
                 let mut data = Vec::new();
                 reader.read_to_end(&mut data).unwrap();
                 black_box(data);
@@ -171,7 +171,7 @@ fn bench_create_password(c: &mut Criterion) {
     for format in [Format::Zip, Format::SevenZ] {
         group.bench_function(format!("{}_aes_100_files_1KB", format.extension()), |b| {
             b.iter(|| {
-                let dest = std::env::temp_dir().join(format!("bench_create_pw_dest_{}_{}.{}", format.extension(), std::process::id()));
+                let dest = std::env::temp_dir().join(format!("bench_create_pw_dest_{}.{}", format.extension(), std::process::id()));
                 let _ = fs::remove_file(&dest);
                 compress_with(black_box(&[src.clone()]), black_box(&dest), black_box(format), 6, black_box(&opts), &mut progress_noop, &cancel_never).unwrap();
                 let _ = fs::remove_file(&dest);
