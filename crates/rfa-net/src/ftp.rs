@@ -52,6 +52,7 @@ struct FtpConnection {
 
 /// Opaque handle to an FTP session.
 /// In a real implementation, this would wrap `suppaftp::AsyncFtpStream`.
+#[derive(Debug)]
 struct FtpSessionHandle {
     // Placeholder for actual session
     _private: (),

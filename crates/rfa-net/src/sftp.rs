@@ -53,6 +53,7 @@ struct SftpConnection {
 
 /// Opaque handle to an SFTP session.
 /// In a real implementation, this would wrap `russh_sftp::client::SftpSession`.
+#[derive(Debug)]
 struct SftpSessionHandle {
     // Placeholder for actual session
     _private: (),
