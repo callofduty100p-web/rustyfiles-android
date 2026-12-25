@@ -205,7 +205,7 @@ impl AppState {
             dual_pane: false,
             view_mode: ViewMode::List,
             inspector_open: true,
-            focused_node_id: Some("doc:spec".to_string()),
+            focused_node_id: None,
             checksum_value: None,
             trash_selected_ids: Vec::new(),
             search_query: String::new(),
@@ -1341,5 +1341,112 @@ mod tests {
         assert_eq!(state.nodes.len(), before);
         state.dispatch("redo", "", "", false);
         assert_eq!(state.nodes.len(), before + 1);
+    }
+
+    #[test]
+    fn test_seeded_state_starts_with_no_focus() {
+        let state = AppState::seeded();
+        // No node starts focused. The previous `Some("doc:spec")` was a stale
+        // reference to a non-seeded id and must not regress.
+        assert!(state.focused_node_id.is_none());
+        // Invariant: a focused id, if any, must reference a real seeded node.
+        if let Some(id) = &state.focused_node_id {
+            assert!(
+                state.nodes.iter().any(|n| n.id == *id),
+                "focused node {id} is not a seeded node"
+            );
+        }
+    }
+
+    #[test]
+    fn test_e2e_navigate_select_copy_conflict_undo_redo() {
+        // Deterministic in-memory end-to-end flow: navigate -> select -> copy
+        // -> conflict -> resolve (Replace) -> undo -> redo. No live engines/Android.
+        let mut state = AppState::seeded();
+
+        // 1. No node starts focused (regression guard).
+        assert!(state.focused_node_id.is_none());
+
+        // 2. Navigate primary pane to Download/invoices.
+        state.dispatch("navigate", "browser", "dir:invoices", false);
+        assert_eq!(state.route, AppRoute::Browser);
+        assert_eq!(state.primary_pane.location_id, "dir:invoices");
+
+        // 3. Select f:inv3 (invoice_2026-03.pdf) -> focused + selected.
+        state.dispatch("select", "f:inv3", "", false);
+        assert_eq!(state.focused_node_id.as_deref(), Some("f:inv3"));
+        assert!(
+            state
+                .primary_pane
+                .selected_ids
+                .contains(&"f:inv3".to_string())
+        );
+
+        // 4. Start a copy transfer and open the destination picker.
+        state.dispatch("sel-copy", "", "", false);
+        assert!(state.picker.visible);
+        assert_eq!(state.picker.source_ids, vec!["f:inv3".to_string()]);
+        assert_eq!(state.picker.mode, TransferMode::Copy);
+
+        // 5. Pick Download/invoices/march as target. It already holds f:inv_m1,
+        //    also named "invoice_2026-03.pdf", so a conflict is expected.
+        state.dispatch("picker-select", "dir:invoices_march", "", false);
+        assert_eq!(state.picker.selected_id, "dir:invoices_march");
+
+        // 6. Confirm -> conflict modal opens; the transfer is not applied yet.
+        state.dispatch("picker-confirm", "", "", false);
+        assert!(!state.picker.visible);
+        assert!(state.conflict.visible);
+        assert!(state.conflict.conflict.is_some());
+        assert_eq!(state.conflict.source_ids, vec!["f:inv3".to_string()]);
+
+        // 7. Resolve with Replace -> f:inv_m1 is replaced by the copy of f:inv3.
+        state.dispatch("conflict-confirm", "", "", false);
+        assert!(!state.conflict.visible);
+        assert!(!state.nodes.iter().any(|n| n.id == "f:inv_m1"));
+        let copy_id = {
+            let copies: Vec<_> = state
+                .nodes
+                .iter()
+                .filter(|n| {
+                    n.name == "invoice_2026-03.pdf"
+                        && n.parent_id.as_deref() == Some("dir:invoices_march")
+                })
+                .collect();
+            assert_eq!(copies.len(), 1);
+            copies[0].id.clone()
+        };
+        assert_ne!(copy_id, "f:inv3");
+        assert_ne!(copy_id, "f:inv_m1");
+
+        // 8. Undo restores f:inv_m1 and removes the copy.
+        state.dispatch("undo", "", "", false);
+        assert!(state.nodes.iter().any(|n| n.id == "f:inv_m1"));
+        assert_eq!(
+            state
+                .nodes
+                .iter()
+                .filter(|n| {
+                    n.name == "invoice_2026-03.pdf"
+                        && n.parent_id.as_deref() == Some("dir:invoices_march")
+                })
+                .count(),
+            1
+        );
+
+        // 9. Redo re-applies the replace.
+        state.dispatch("redo", "", "", false);
+        assert!(!state.nodes.iter().any(|n| n.id == "f:inv_m1"));
+        assert_eq!(
+            state
+                .nodes
+                .iter()
+                .filter(|n| {
+                    n.name == "invoice_2026-03.pdf"
+                        && n.parent_id.as_deref() == Some("dir:invoices_march")
+                })
+                .count(),
+            1
+        );
     }
 }
