@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
@@ -36,6 +37,9 @@ pub struct TrashInfo {
 pub struct Trash {
     root: PathBuf,
     max_entries: usize,
+    /// Cached number of `.trashinfo` entries, shared by clones and invalidated
+    /// by restore/delete/empty.
+    cached_count: Arc<Mutex<Option<usize>>>,
 }
 
 impl Trash {
@@ -47,6 +51,7 @@ impl Trash {
         Ok(Self {
             root: trash_root,
             max_entries: 10000, // Configurable limit
+            cached_count: Arc::new(Mutex::new(None)),
         })
     }
 
@@ -58,7 +63,29 @@ impl Trash {
                 context: format!("create trash root {}", root.display()),
             })?;
         }
-        Ok(Self { root, max_entries })
+        Ok(Self { root, max_entries, cached_count: Arc::new(Mutex::new(None)) })
+    }
+
+    fn count_entries(&self) -> OpResult<usize> {
+        let mut count = 0usize;
+        let read_dir = fs::read_dir(&self.root).map_err(|e| OpError::Io {
+            code: e.raw_os_error().unwrap_or(-1),
+            context: format!("read trash root {}", self.root.display()),
+        })?;
+        for entry in read_dir {
+            let entry = entry.map_err(|e| OpError::Io {
+                code: e.raw_os_error().unwrap_or(-1),
+                context: "read trash entry".into(),
+            })?;
+            if entry.path().extension().and_then(OsStr::to_str) == Some("trashinfo") {
+                count += 1;
+            }
+        }
+        Ok(count)
+    }
+
+    fn invalidate_count(&self) {
+        *self.cached_count.lock().unwrap() = None;
     }
 
     fn find_or_create_trash_root(volume_root: &Path) -> OpResult<PathBuf> {
@@ -112,9 +139,19 @@ impl Trash {
         let is_dir = metadata.is_dir();
         let size = if is_dir { 0 } else { metadata.len() };
 
-        // Check trash capacity
-        let entries = self.list_entries()?;
-        if entries.len() >= self.max_entries {
+        // Check trash capacity (cached count avoids rescanning every .trashinfo).
+        // The guard is held until the entry is committed so concurrent `trash`
+        // calls cannot overshoot `max_entries`.
+        let mut cached = self.cached_count.lock().unwrap();
+        let current_count = match *cached {
+            Some(count) => count,
+            None => {
+                let count = self.count_entries()?;
+                *cached = Some(count);
+                count
+            }
+        };
+        if current_count >= self.max_entries {
             return Err(OpError::Trash(TrashError::TrashFull { max: self.max_entries }));
         }
 
@@ -148,12 +185,28 @@ impl Trash {
             children: HashMap::new(),
         };
 
-        // Write trashinfo atomically
+        // Write trashinfo to a temp file and rename it into place so readers
+        // never observe a half-written metadata file.
         let info_json = serde_json::to_vec_pretty(&info).map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
-        fs::write(&info_path, info_json).map_err(|e| OpError::Io {
-            code: e.raw_os_error().unwrap_or(-1),
-            context: format!("write trashinfo {}", info_path.display()),
-        })?;
+        let tmp_info_path = self.root.join(format!("{}.trashinfo.tmp", id));
+        if let Err(error) = fs::write(&tmp_info_path, &info_json) {
+            let _ = fs::remove_file(&tmp_info_path);
+            let _ = fs::rename(&trash_path, path);
+            return Err(OpError::Io {
+                code: error.raw_os_error().unwrap_or(-1),
+                context: format!("write trashinfo {}", tmp_info_path.display()),
+            });
+        }
+        if let Err(error) = fs::rename(&tmp_info_path, &info_path) {
+            let _ = fs::remove_file(&tmp_info_path);
+            let _ = fs::rename(&trash_path, path);
+            return Err(OpError::Io {
+                code: error.raw_os_error().unwrap_or(-1),
+                context: format!("commit trashinfo {}", info_path.display()),
+            });
+        }
+
+        *cached = Some(current_count + 1);
 
         Ok(entry)
     }
@@ -188,6 +241,7 @@ impl Trash {
             })?;
             // Remove trashinfo
             fs::remove_file(&info_path).ok();
+            self.invalidate_count();
             return Ok(restored_path);
         }
 
@@ -206,6 +260,7 @@ impl Trash {
 
         // Remove trashinfo
         fs::remove_file(&info_path).ok();
+        self.invalidate_count();
 
         Ok(original_path.clone())
     }
@@ -236,6 +291,7 @@ impl Trash {
         if info_path.exists() {
             fs::remove_file(&info_path).ok();
         }
+        self.invalidate_count();
 
         Ok(())
     }
@@ -277,6 +333,7 @@ impl Trash {
         for entry in entries {
             self.delete_permanently(&entry.id).ok();
         }
+        self.invalidate_count();
         Ok(count)
     }
 

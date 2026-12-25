@@ -39,6 +39,14 @@ use rfa_api::{CancelToken, FsBackend, JobHost, Location};
 use std::path::Path;
 use std::sync::Arc;
 
+fn state_for_result<T>(result: &OpResult<T>) -> JobState {
+    match result {
+        Ok(_) => JobState::Completed,
+        Err(OpError::Cancelled) => JobState::Cancelled,
+        Err(_) => JobState::Failed,
+    }
+}
+
 /// High-level operations engine that coordinates backends, trash, journal and progress.
 pub struct OperationsEngine {
     backend: Arc<dyn FsBackend>,
@@ -93,10 +101,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = copy(&*backend, sources, destination, conflict_policy, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            job_clone.set_state(state_for_result(&result));
         });
 
         Ok(job)
@@ -120,10 +125,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = move_op(&*backend, sources, destination, conflict_policy, &job_clone, journal.as_ref(), trash.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            job_clone.set_state(state_for_result(&result));
         });
 
         Ok(job)
@@ -141,10 +143,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = delete(&*backend, sources, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            job_clone.set_state(state_for_result(&result));
         });
 
         Ok(job)
@@ -165,10 +164,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = trash_op(&*backend, sources, &job_clone, journal.as_ref(), &trash);
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            job_clone.set_state(state_for_result(&result));
         });
 
         Ok(job)
@@ -187,10 +183,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = rename(&*backend, source, &new_name, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            job_clone.set_state(state_for_result(&result));
         });
 
         Ok(job)
@@ -209,10 +202,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = mkdir(&*backend, parent, &name, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            job_clone.set_state(state_for_result(&result));
         });
 
         Ok(job)
@@ -236,14 +226,15 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = execute_undo(&*backend, action, &job_clone, journal.as_ref(), trash.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-            // Mark journal entry as rolled back
-            if let Some(j) = journal {
+            let state = state_for_result(&result);
+            // Only mark the entry as rolled back when undo actually succeeded;
+            // a failed undo leaves it committed so the user can retry. Update
+            // the journal before publishing Completed so observers see a
+            // consistent state.
+            if state == JobState::Completed && let Some(j) = journal {
                 let _ = j.rollback(&entry_id);
             }
+            job_clone.set_state(state);
         });
 
         Ok(job)
@@ -267,14 +258,12 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = execute_redo(&*backend, action, &job_clone, journal.as_ref(), conflict_policy, trash.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-            // Mark journal entry as committed again
-            if let Some(j) = journal {
+            let state = state_for_result(&result);
+            // Only mark the entry as committed again when redo succeeded.
+            if state == JobState::Completed && let Some(j) = journal {
                 let _ = j.commit(&entry_id);
             }
+            job_clone.set_state(state);
         });
 
         Ok(job)
@@ -322,6 +311,17 @@ mod tests {
         rfa_api::Location::new(backend, path)
     }
 
+    fn wait_for_job(job: &JobHandle) -> JobState {
+        for _ in 0..200 {
+            let state = job.state();
+            if matches!(state, JobState::Completed | JobState::Failed | JobState::Cancelled) {
+                return state;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        job.state()
+    }
+
     #[test]
     fn test_operations_engine_copy() {
         let dir = tempdir().unwrap();
@@ -338,15 +338,7 @@ mod tests {
         let dest = loc(BackendId(1), &dir.path().join("copy_test.txt"));
 
         let job = engine.copy(vec![source], dest, ConflictPolicy::Replace).unwrap();
-
-        // Wait for completion (poll job state)
-        for _ in 0..50 {
-            if job.state() == JobState::Completed || job.state() == JobState::Failed {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        assert_eq!(job.state(), JobState::Completed);
+        assert_eq!(wait_for_job(&job), JobState::Completed);
     }
 
     #[test]
@@ -364,17 +356,15 @@ mod tests {
         let source = loc(BackendId(1), &dir.path().join("file1.txt"));
         let dest = loc(BackendId(1), &dir.path().join("undo_test.txt"));
 
-        let _job = engine.copy(vec![source], dest, ConflictPolicy::Replace).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(500));
-
+        let job = engine.copy(vec![source], dest, ConflictPolicy::Replace).unwrap();
+        assert_eq!(wait_for_job(&job), JobState::Completed);
         assert!(engine.can_undo());
 
-        let _undo_job = engine.undo().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(500));
-
+        let undo_job = engine.undo().unwrap();
+        assert_eq!(wait_for_job(&undo_job), JobState::Completed);
         assert!(engine.can_redo());
 
-        let _redo_job = engine.redo(ConflictPolicy::Replace).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        let redo_job = engine.redo(ConflictPolicy::Replace).unwrap();
+        assert_eq!(wait_for_job(&redo_job), JobState::Completed);
     }
 }

@@ -1,9 +1,8 @@
 //! SFTP backend implementation using `russh` + `russh-sftp` (pure Rust).
 
 use std::collections::HashMap;
-use std::fmt;
 use std::future::Future;
-use std::sync::Arc;
+use std::fmt;
 use std::time::Duration;
 
 use tokio::sync::Mutex as TokioMutex;
@@ -15,11 +14,14 @@ use crate::error::{NetError, NetResult};
 use crate::NetLocation;
 
 /// Maximum time to wait for connection establishment.
+#[allow(dead_code)]
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Maximum time for individual SFTP operations.
+#[allow(dead_code)]
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// SFTP file type.
+/// SFTP file type. Stub retained for the real russh-sftp implementation.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SftpFileType {
     Regular,
@@ -28,7 +30,8 @@ enum SftpFileType {
     Other,
 }
 
-/// SFTP metadata.
+/// SFTP metadata. Stub retained for the real russh-sftp implementation.
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 struct SftpMetadata {
     file_type: SftpFileType,
@@ -137,7 +140,8 @@ impl SftpBackend {
         ))
     }
 
-    /// Run an SFTP operation with timeout and cancellation.
+    /// Run an SFTP operation with timeout and cancellation. Stub retained for the real implementation.
+    #[allow(dead_code)]
     async fn with_timeout<T, F, Fut>(&self, cancel: &CancelToken, op: F) -> NetResult<T>
     where
         F: FnOnce() -> Fut,
@@ -156,7 +160,8 @@ impl SftpBackend {
         }
     }
 
-    /// Convert SFTP file type to rfa-api Kind.
+    /// Convert SFTP file type to rfa-api Kind. Stub retained for the real implementation.
+    #[allow(dead_code)]
     fn file_type_to_kind(file_type: SftpFileType) -> Kind {
         match file_type {
             SftpFileType::Regular => Kind::File,
@@ -166,7 +171,8 @@ impl SftpBackend {
         }
     }
 
-    /// Convert SFTP metadata to rfa-api Meta.
+    /// Convert SFTP metadata to rfa-api Meta. Stub retained for the real implementation.
+    #[allow(dead_code)]
     fn metadata_to_meta(metadata: &SftpMetadata) -> Meta {
         Meta {
             kind: Self::file_type_to_kind(metadata.file_type),
@@ -245,7 +251,8 @@ impl Default for SftpBackend {
     }
 }
 
-/// Dummy write handle for directories.
+/// Dummy write handle for directories. Stub retained for the real implementation.
+#[allow(dead_code)]
 struct DirWriteHandle;
 
 impl WriteAt for DirWriteHandle {

@@ -1,8 +1,8 @@
 //! FTP/FTPS backend implementation using `suppaftp` (pure Rust).
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::fmt;
-use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::sync::Mutex as TokioMutex;
@@ -11,14 +11,17 @@ use tokio::time::timeout;
 use rfa_api::{CancelToken, FsError, Kind, ListingSink, Location, Meta, ReadAt, WriteAt};
 use crate::credentials::NetCredentials;
 use crate::error::{NetError, NetResult};
-use crate::{NetLocation, NetScheme};
+use crate::NetLocation;
 
 /// Maximum time to wait for connection establishment.
+#[allow(dead_code)]
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Maximum time for individual FTP operations.
+#[allow(dead_code)]
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// FTP file type.
+/// FTP file type. Stub retained for the real suppaftp implementation.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FtpFileType {
     File,
@@ -27,7 +30,8 @@ enum FtpFileType {
     Other,
 }
 
-/// FTP file entry.
+/// FTP file entry. Stub retained for the real suppaftp implementation.
+#[allow(dead_code)]
 #[derive(Clone, Debug)]
 struct FtpFileEntry {
     file_type: FtpFileType,
@@ -131,7 +135,8 @@ impl FtpBackend {
         ))
     }
 
-    /// Run an FTP operation with timeout and cancellation.
+    /// Run an FTP operation with timeout and cancellation. Stub retained for the real implementation.
+    #[allow(dead_code)]
     async fn with_timeout<T, F, Fut>(&self, cancel: &CancelToken, op: F) -> NetResult<T>
     where
         F: FnOnce() -> Fut,
@@ -150,7 +155,8 @@ impl FtpBackend {
         }
     }
 
-    /// Convert FTP file type to rfa-api Kind.
+    /// Convert FTP file type to rfa-api Kind. Stub retained for the real implementation.
+    #[allow(dead_code)]
     fn file_type_to_kind(file_type: FtpFileType) -> Kind {
         match file_type {
             FtpFileType::File => Kind::File,
@@ -160,7 +166,8 @@ impl FtpBackend {
         }
     }
 
-    /// Convert FTP file entry to rfa-api Meta.
+    /// Convert FTP file entry to rfa-api Meta. Stub retained for the real implementation.
+    #[allow(dead_code)]
     fn entry_to_meta(entry: &FtpFileEntry) -> Meta {
         Meta {
             kind: Self::file_type_to_kind(entry.file_type),
@@ -240,7 +247,8 @@ impl Default for FtpBackend {
     }
 }
 
-/// Dummy write handle for directories.
+/// Dummy write handle for directories. Stub retained for the real implementation.
+#[allow(dead_code)]
 struct FtpDirWriteHandle;
 
 impl WriteAt for FtpDirWriteHandle {
