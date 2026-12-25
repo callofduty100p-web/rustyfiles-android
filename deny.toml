@@ -26,21 +26,12 @@ allow = [
     "MPL-2.0",  # for some deps like unicode-ident
     "LicenseRef-Slint-Royalty-free-2.0",  # G1.2 owner decision
 ]
-# Deny GPL/LGPL/AGPL (copyleft) — not compatible with our MIT project
-deny = [
-    "GPL-2.0",
-    "GPL-3.0",
-    "LGPL-2.0",
-    "LGPL-2.1",
-    "LGPL-3.0",
-    "AGPL-3.0",
-]
+# GPL/LGPL/AGPL are not in `allow`, so they are denied by default.
 # Allow license exceptions for specific crates if needed
 # exceptions = [
 #   { name = "some-crate", allow = "GPL-3.0" }
 # ]
-# Require every crate to have a license (no "unknown")
-unlicensed = "deny"
+# All licenses not explicitly allowed are denied by default (cargo-deny v2 config).
 # Confidence threshold for license detection (0.0-1.0)
 confidence-threshold = 0.8
 
