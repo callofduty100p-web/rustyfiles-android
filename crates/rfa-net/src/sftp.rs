@@ -121,11 +121,7 @@ impl SftpBackend {
     fn resolve_credentials(
         credentials: &NetCredentials,
     ) -> NetResult<(String, Option<String>, Option<Vec<u8>>)> {
-        let username = credentials
-            .handle
-            .as_ref()
-            .map(|h| h.username.as_str())
-            .unwrap_or("");
+        let username = credentials.username().unwrap_or("");
 
         if let Some(secret) = &credentials.inline_secret {
             if secret.is_password() {
@@ -280,7 +276,6 @@ impl fmt::Debug for SftpBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::credentials::AuthMethod;
 
     #[test]
     fn net_scheme_parse_and_display() {
@@ -380,7 +375,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(backend.connect(&loc));
+        let result = rt.block_on(SftpBackend::connect(&loc));
         assert!(result.is_err());
         match result.unwrap_err() {
             crate::error::NetError::Unsupported(msg) => {
@@ -397,7 +392,7 @@ mod tests {
         assert!(result.is_ok());
         let (username, password, key) = result.unwrap();
         assert_eq!(username, "alice");
-        assert_eq!(password, Some("s3cret".as_bytes().to_vec()));
+        assert_eq!(password.as_deref(), Some("s3cret"));
         assert!(key.is_none());
     }
 

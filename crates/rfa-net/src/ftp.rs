@@ -118,11 +118,7 @@ impl FtpBackend {
 
     /// Resolve credentials from handle or inline secret.
     fn resolve_credentials(credentials: &NetCredentials) -> NetResult<(String, String)> {
-        let username = credentials
-            .handle
-            .as_ref()
-            .map(|h| h.username.as_str())
-            .unwrap_or("");
+        let username = credentials.username().unwrap_or("");
 
         if let Some(secret) = &credentials.inline_secret {
             if secret.is_password() {
@@ -276,7 +272,6 @@ impl fmt::Debug for FtpBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::credentials::AuthMethod;
 
     #[test]
     fn ftp_backend_creation() {
@@ -301,7 +296,7 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(backend.connect(&loc));
+        let result = rt.block_on(FtpBackend::connect(&loc));
         assert!(result.is_err());
         match result.unwrap_err() {
             crate::error::NetError::Unsupported(msg) => {
