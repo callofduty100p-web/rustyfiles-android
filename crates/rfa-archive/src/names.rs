@@ -97,8 +97,14 @@ mod tests {
         if legacy_oem_codepage() == 857 {
             assert_eq!(entry_name(&raw, Cow::Borrowed("?")), "Şirket ığüşöç");
         }
-        assert_eq!(entry_name("Şirket".as_bytes(), Cow::Borrowed("?")), "Şirket");
-        assert_eq!(entry_name(b"plain.txt", Cow::Borrowed("plain.txt")), "plain.txt");
+        assert_eq!(
+            entry_name("Şirket".as_bytes(), Cow::Borrowed("?")),
+            "Şirket"
+        );
+        assert_eq!(
+            entry_name(b"plain.txt", Cow::Borrowed("plain.txt")),
+            "plain.txt"
+        );
     }
 
     #[test]

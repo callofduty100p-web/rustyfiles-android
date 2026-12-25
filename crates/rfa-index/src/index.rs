@@ -1,11 +1,11 @@
 //! The main name index data structure.
 
-use std::collections::hash_map::Entry;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
-use crate::types::{IndexFlags, NameId, NodeId, ROOT_NODE_ID};
 use crate::persist::{IndexHeader, IndexPersistence, PersistError};
+use crate::types::{IndexFlags, NameId, NodeId, ROOT_NODE_ID};
 
 /// The in-memory name index.
 ///
@@ -332,11 +332,16 @@ impl OwnedNameIndex {
 
         // Parse names - owned copies
         let names_ptr = names_section.offset;
-        let name_count = u32::from_le_bytes(data[names_ptr..names_ptr + 4].try_into().unwrap()) as usize;
+        let name_count =
+            u32::from_le_bytes(data[names_ptr..names_ptr + 4].try_into().unwrap()) as usize;
         let offsets_ptr = names_ptr + 4;
         let mut name_offsets = Vec::with_capacity(name_count);
         for i in 0..name_count {
-            let off = u32::from_le_bytes(data[offsets_ptr + i * 4..offsets_ptr + i * 4 + 4].try_into().unwrap());
+            let off = u32::from_le_bytes(
+                data[offsets_ptr + i * 4..offsets_ptr + i * 4 + 4]
+                    .try_into()
+                    .unwrap(),
+            );
             name_offsets.push(off);
         }
         let strings_start = offsets_ptr + name_count * 4;

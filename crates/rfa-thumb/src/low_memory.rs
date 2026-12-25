@@ -93,8 +93,8 @@ pub trait ReleasableCache {
 mod tests {
     use super::*;
     use rfa_mock::fakes::FakePlatform;
-    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
     use std::time::Duration;
 
@@ -192,7 +192,9 @@ mod tests {
             }
         }
 
-        let cache = TestCache { bytes: Mutex::new(1000) };
+        let cache = TestCache {
+            bytes: Mutex::new(1000),
+        };
         assert_eq!(cache.current_bytes(), 1000);
         cache.release_all();
         assert_eq!(cache.current_bytes(), 0);

@@ -26,7 +26,10 @@ pub enum ThumbSource {
     /// MediaBridge (video thumbnail, audio cover, APK icon).
     MediaBridge { uri: String },
     /// Archive entry (handled by rfa-archive, falls back to file decode).
-    ArchiveEntry { archive_path: String, entry_path: String },
+    ArchiveEntry {
+        archive_path: String,
+        entry_path: String,
+    },
     /// Synthetic/generated (for testing).
     Synthetic { seed: u64 },
 }
@@ -75,8 +78,6 @@ pub enum CacheLevel {
     /// Placeholder generated.
     Placeholder,
 }
-
-
 
 /// In-flight request tracker for deduplication/coalescing.
 #[derive(Clone, Debug)]
@@ -133,7 +134,10 @@ impl RequestQueue {
     pub fn push(&mut self, request: ThumbRequest) -> Result<(), ThumbRequest> {
         if self.requests.len() >= self.max_size {
             // Drop lowest priority request if new request is higher priority
-            if let Some(min_idx) = self.requests.iter().enumerate()
+            if let Some(min_idx) = self
+                .requests
+                .iter()
+                .enumerate()
                 .min_by_key(|(_, r)| r.priority)
                 .map(|(i, _)| i)
             {
@@ -155,7 +159,9 @@ impl RequestQueue {
         }
 
         // Insert maintaining priority order (highest priority first)
-        let insert_pos = self.requests.iter()
+        let insert_pos = self
+            .requests
+            .iter()
             .position(|r| r.priority < request.priority)
             .unwrap_or(self.requests.len());
         self.requests.insert(insert_pos, request);
@@ -224,21 +230,27 @@ mod tests {
 
         let low = ThumbRequest {
             key: ThumbRequestKey::new("low.jpg", 0, 0, 256),
-            source: ThumbSource::FilePath { path: "low.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "low.jpg".into(),
+            },
             priority: Priority::Low,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
         };
         let high = ThumbRequest {
             key: ThumbRequestKey::new("high.jpg", 0, 0, 256),
-            source: ThumbSource::FilePath { path: "high.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "high.jpg".into(),
+            },
             priority: Priority::High,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
         };
         let normal = ThumbRequest {
             key: ThumbRequestKey::new("normal.jpg", 0, 0, 256),
-            source: ThumbSource::FilePath { path: "normal.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "normal.jpg".into(),
+            },
             priority: Priority::Normal,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
@@ -264,21 +276,27 @@ mod tests {
 
         let low1 = ThumbRequest {
             key: ThumbRequestKey::new("low1.jpg", 0, 0, 256),
-            source: ThumbSource::FilePath { path: "low1.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "low1.jpg".into(),
+            },
             priority: Priority::Low,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
         };
         let low2 = ThumbRequest {
             key: ThumbRequestKey::new("low2.jpg", 0, 0, 256),
-            source: ThumbSource::FilePath { path: "low2.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "low2.jpg".into(),
+            },
             priority: Priority::Low,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
         };
         let high = ThumbRequest {
             key: ThumbRequestKey::new("high.jpg", 0, 0, 256),
-            source: ThumbSource::FilePath { path: "high.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "high.jpg".into(),
+            },
             priority: Priority::High,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
@@ -302,7 +320,9 @@ mod tests {
 
         let req = ThumbRequest {
             key: key.clone(),
-            source: ThumbSource::FilePath { path: "cancel.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "cancel.jpg".into(),
+            },
             priority: Priority::Normal,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
@@ -323,7 +343,9 @@ mod tests {
 
         let req = ThumbRequest {
             key: key.clone(),
-            source: ThumbSource::FilePath { path: "prio.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "prio.jpg".into(),
+            },
             priority: Priority::Low,
             cancel: cancel.clone(),
             response_tx: crossbeam_channel::unbounded().0,
@@ -351,7 +373,9 @@ mod tests {
             cache_hit: false,
             cache_level: CacheLevel::Decoded,
             error: None,
-            source: ThumbSource::FilePath { path: "coalesce.jpg".into() },
+            source: ThumbSource::FilePath {
+                path: "coalesce.jpg".into(),
+            },
         };
         in_flight.notify_all(response.clone());
 

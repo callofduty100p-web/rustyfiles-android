@@ -1,9 +1,9 @@
 //! Failure placeholders for when thumbnail decoding fails.
 
-use crate::request::ThumbSource;
 use crate::decode::DecodeError;
-use rfa_api::Bitmap;
+use crate::request::ThumbSource;
 use image::{ImageBuffer, Rgba};
+use rfa_api::Bitmap;
 
 /// Kind of placeholder to generate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,21 +28,29 @@ impl PlaceholderKind {
     /// Determines placeholder kind from source and error.
     pub fn from_source(source: &ThumbSource, error: &DecodeError) -> Self {
         match source {
-            ThumbSource::FilePath { .. } => {
-                match error {
-                    DecodeError::UnsupportedFormat => PlaceholderKind::Image,
-                    DecodeError::DimensionsTooLarge(_, _, _) => PlaceholderKind::Image,
-                    DecodeError::OutputTooLarge(_, _) => PlaceholderKind::Image,
-                    DecodeError::ExifError(_) => PlaceholderKind::Image,
-                    DecodeError::ImageFormat(_) => PlaceholderKind::Image,
-                    DecodeError::Io(_) => PlaceholderKind::Image,
-                    DecodeError::EmptyInput => PlaceholderKind::Image,
-                }
-            }
+            ThumbSource::FilePath { .. } => match error {
+                DecodeError::UnsupportedFormat => PlaceholderKind::Image,
+                DecodeError::DimensionsTooLarge(_, _, _) => PlaceholderKind::Image,
+                DecodeError::OutputTooLarge(_, _) => PlaceholderKind::Image,
+                DecodeError::ExifError(_) => PlaceholderKind::Image,
+                DecodeError::ImageFormat(_) => PlaceholderKind::Image,
+                DecodeError::Io(_) => PlaceholderKind::Image,
+                DecodeError::EmptyInput => PlaceholderKind::Image,
+            },
             ThumbSource::MediaBridge { uri } => {
-                if uri.starts_with("video://") || uri.ends_with(".mp4") || uri.ends_with(".mov") || uri.ends_with(".avi") || uri.ends_with(".mkv") {
+                if uri.starts_with("video://")
+                    || uri.ends_with(".mp4")
+                    || uri.ends_with(".mov")
+                    || uri.ends_with(".avi")
+                    || uri.ends_with(".mkv")
+                {
                     PlaceholderKind::Video
-                } else if uri.starts_with("audio://") || uri.ends_with(".mp3") || uri.ends_with(".flac") || uri.ends_with(".ogg") || uri.ends_with(".m4a") {
+                } else if uri.starts_with("audio://")
+                    || uri.ends_with(".mp3")
+                    || uri.ends_with(".flac")
+                    || uri.ends_with(".ogg")
+                    || uri.ends_with(".m4a")
+                {
                     PlaceholderKind::Audio
                 } else if uri.starts_with("apk://") || uri.ends_with(".apk") {
                     PlaceholderKind::Apk
@@ -58,13 +66,13 @@ impl PlaceholderKind {
     /// Returns the base color for this placeholder kind (R, G, B).
     pub fn base_color(&self) -> (u8, u8, u8) {
         match self {
-            PlaceholderKind::Image => (0x88, 0x88, 0x88),      // Gray
-            PlaceholderKind::Video => (0x2C, 0x62, 0xE8),       // Blue
-            PlaceholderKind::Audio => (0x2C, 0xE8, 0x62),       // Green
-            PlaceholderKind::Apk => (0xE8, 0x62, 0x2C),         // Orange
-            PlaceholderKind::Archive => (0xA0, 0x52, 0x2D),     // Brown
-            PlaceholderKind::Cancelled => (0x66, 0x66, 0x66),   // Dark gray
-            PlaceholderKind::Unknown => (0x99, 0x99, 0x99),     // Light gray
+            PlaceholderKind::Image => (0x88, 0x88, 0x88),   // Gray
+            PlaceholderKind::Video => (0x2C, 0x62, 0xE8),   // Blue
+            PlaceholderKind::Audio => (0x2C, 0xE8, 0x62),   // Green
+            PlaceholderKind::Apk => (0xE8, 0x62, 0x2C),     // Orange
+            PlaceholderKind::Archive => (0xA0, 0x52, 0x2D), // Brown
+            PlaceholderKind::Cancelled => (0x66, 0x66, 0x66), // Dark gray
+            PlaceholderKind::Unknown => (0x99, 0x99, 0x99), // Light gray
         }
     }
 
@@ -133,8 +141,12 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
                 let y1 = center_y.saturating_sub(half) + i;
                 let x2 = center_x.saturating_sub(half) + i;
                 let y2 = center_y + half - i;
-                if x1 < size && y1 < size { img.put_pixel(x1, y1, Rgba([r, g, b, 0xFF])); }
-                if x2 < size && y2 < size { img.put_pixel(x2, y2, Rgba([r, g, b, 0xFF])); }
+                if x1 < size && y1 < size {
+                    img.put_pixel(x1, y1, Rgba([r, g, b, 0xFF]));
+                }
+                if x2 < size && y2 < size {
+                    img.put_pixel(x2, y2, Rgba([r, g, b, 0xFF]));
+                }
             }
         }
         PlaceholderKind::Video => {
@@ -146,8 +158,12 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
                     let x = center_x.saturating_sub(half) + dy;
                     let y1 = center_y.saturating_sub(width) + dx;
                     let y2 = center_y + width - dx;
-                    if x < size && y1 < size { img.put_pixel(x, y1, Rgba([r, g, b, 0xFF])); }
-                    if x < size && y2 < size { img.put_pixel(x, y2, Rgba([r, g, b, 0xFF])); }
+                    if x < size && y1 < size {
+                        img.put_pixel(x, y1, Rgba([r, g, b, 0xFF]));
+                    }
+                    if x < size && y2 < size {
+                        img.put_pixel(x, y2, Rgba([r, g, b, 0xFF]));
+                    }
                 }
             }
         }
@@ -156,14 +172,18 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
             let half = indicator_size / 2;
             let x = center_x;
             for y in center_y.saturating_sub(half)..=center_y + half {
-                if x < size && y < size { img.put_pixel(x, y, Rgba([r, g, b, 0xFF])); }
+                if x < size && y < size {
+                    img.put_pixel(x, y, Rgba([r, g, b, 0xFF]));
+                }
             }
             // Note head
             for dy in 0..=2 {
                 for dx in 0..=2 {
                     let x = center_x + half - 2 + dx;
                     let y = center_y + half - 2 + dy;
-                    if x < size && y < size { img.put_pixel(x, y, Rgba([r, g, b, 0xFF])); }
+                    if x < size && y < size {
+                        img.put_pixel(x, y, Rgba([r, g, b, 0xFF]));
+                    }
                 }
             }
         }
@@ -176,15 +196,21 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
                     let x1 = center_x.saturating_sub(width) + dx;
                     let x2 = center_x + width - dx;
                     let y = center_y.saturating_sub(half) + dy;
-                    if x1 < size && y < size { img.put_pixel(x1, y, Rgba([r, g, b, 0xFF])); }
-                    if x2 < size && y < size { img.put_pixel(x2, y, Rgba([r, g, b, 0xFF])); }
+                    if x1 < size && y < size {
+                        img.put_pixel(x1, y, Rgba([r, g, b, 0xFF]));
+                    }
+                    if x2 < size && y < size {
+                        img.put_pixel(x2, y, Rgba([r, g, b, 0xFF]));
+                    }
                 }
             }
             // Antennae
             for i in 0..3 {
                 let x = center_x.saturating_sub(2) + i;
                 let y = center_y.saturating_sub(half).saturating_sub(2 + i);
-                if x < size && y < size { img.put_pixel(x, y, Rgba([r, g, b, 0xFF])); }
+                if x < size && y < size {
+                    img.put_pixel(x, y, Rgba([r, g, b, 0xFF]));
+                }
             }
         }
         PlaceholderKind::Archive => {
@@ -195,12 +221,20 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
             let y1 = center_y.saturating_sub(half);
             let y2 = center_y + half;
             for x in x1..=x2 {
-                if x < size && y1 < size { img.put_pixel(x, y1, Rgba([r, g, b, 0xFF])); }
-                if x < size && y2 < size { img.put_pixel(x, y2, Rgba([r, g, b, 0xFF])); }
+                if x < size && y1 < size {
+                    img.put_pixel(x, y1, Rgba([r, g, b, 0xFF]));
+                }
+                if x < size && y2 < size {
+                    img.put_pixel(x, y2, Rgba([r, g, b, 0xFF]));
+                }
             }
             for y in y1..=y2 {
-                if x1 < size && y < size { img.put_pixel(x1, y, Rgba([r, g, b, 0xFF])); }
-                if x2 < size && y < size { img.put_pixel(x2, y, Rgba([r, g, b, 0xFF])); }
+                if x1 < size && y < size {
+                    img.put_pixel(x1, y, Rgba([r, g, b, 0xFF]));
+                }
+                if x2 < size && y < size {
+                    img.put_pixel(x2, y, Rgba([r, g, b, 0xFF]));
+                }
             }
         }
         PlaceholderKind::Cancelled => {
@@ -211,8 +245,12 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
                 let y1 = center_y.saturating_sub(half) + i;
                 let x2 = center_x.saturating_sub(half) + i;
                 let y2 = center_y + half - i;
-                if x1 < size && y1 < size { img.put_pixel(x1, y1, Rgba([r, g, b, 0xFF])); }
-                if x2 < size && y2 < size { img.put_pixel(x2, y2, Rgba([r, g, b, 0xFF])); }
+                if x1 < size && y1 < size {
+                    img.put_pixel(x1, y1, Rgba([r, g, b, 0xFF]));
+                }
+                if x2 < size && y2 < size {
+                    img.put_pixel(x2, y2, Rgba([r, g, b, 0xFF]));
+                }
             }
         }
         PlaceholderKind::Unknown => {
@@ -220,12 +258,16 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
             let half = indicator_size / 2;
             let x = center_x;
             for y in center_y.saturating_sub(half)..=center_y {
-                if x < size && y < size { img.put_pixel(x, y, Rgba([r, g, b, 0xFF])); }
+                if x < size && y < size {
+                    img.put_pixel(x, y, Rgba([r, g, b, 0xFF]));
+                }
             }
             // Dot
             let x = center_x;
             let y = center_y + half + 2;
-            if x < size && y < size { img.put_pixel(x, y, Rgba([r, g, b, 0xFF])); }
+            if x < size && y < size {
+                img.put_pixel(x, y, Rgba([r, g, b, 0xFF]));
+            }
         }
     }
 }
@@ -238,23 +280,49 @@ mod tests {
     #[test]
     fn placeholder_kind_from_source() {
         assert_eq!(
-            PlaceholderKind::from_source(&ThumbSource::FilePath { path: "test.jpg".into() }, &DecodeError::UnsupportedFormat),
+            PlaceholderKind::from_source(
+                &ThumbSource::FilePath {
+                    path: "test.jpg".into()
+                },
+                &DecodeError::UnsupportedFormat
+            ),
             PlaceholderKind::Image
         );
         assert_eq!(
-            PlaceholderKind::from_source(&ThumbSource::MediaBridge { uri: "video://test.mp4".into() }, &DecodeError::UnsupportedFormat),
+            PlaceholderKind::from_source(
+                &ThumbSource::MediaBridge {
+                    uri: "video://test.mp4".into()
+                },
+                &DecodeError::UnsupportedFormat
+            ),
             PlaceholderKind::Video
         );
         assert_eq!(
-            PlaceholderKind::from_source(&ThumbSource::MediaBridge { uri: "audio://test.mp3".into() }, &DecodeError::UnsupportedFormat),
+            PlaceholderKind::from_source(
+                &ThumbSource::MediaBridge {
+                    uri: "audio://test.mp3".into()
+                },
+                &DecodeError::UnsupportedFormat
+            ),
             PlaceholderKind::Audio
         );
         assert_eq!(
-            PlaceholderKind::from_source(&ThumbSource::MediaBridge { uri: "apk://test.apk".into() }, &DecodeError::UnsupportedFormat),
+            PlaceholderKind::from_source(
+                &ThumbSource::MediaBridge {
+                    uri: "apk://test.apk".into()
+                },
+                &DecodeError::UnsupportedFormat
+            ),
             PlaceholderKind::Apk
         );
         assert_eq!(
-            PlaceholderKind::from_source(&ThumbSource::ArchiveEntry { archive_path: "a.zip".into(), entry_path: "b.jpg".into() }, &DecodeError::UnsupportedFormat),
+            PlaceholderKind::from_source(
+                &ThumbSource::ArchiveEntry {
+                    archive_path: "a.zip".into(),
+                    entry_path: "b.jpg".into()
+                },
+                &DecodeError::UnsupportedFormat
+            ),
             PlaceholderKind::Archive
         );
     }

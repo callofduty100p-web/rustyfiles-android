@@ -4,9 +4,9 @@
 //! `Debug`/`Display` implementations. Credentials are never logged or
 //! included in debug dumps.
 
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use zeroize::{Zeroize, ZeroizeOnDrop};
-use serde::{Serialize, Deserialize};
 
 /// Supported authentication methods for network locations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -122,8 +122,14 @@ impl fmt::Debug for SecretCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SecretCredentials")
             .field("password", &self.password.as_ref().map(|_| "[REDACTED]"))
-            .field("private_key_pem", &self.private_key_pem.as_ref().map(|_| "[REDACTED]"))
-            .field("private_key_passphrase", &self.private_key_passphrase.as_ref().map(|_| "[REDACTED]"))
+            .field(
+                "private_key_pem",
+                &self.private_key_pem.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field(
+                "private_key_passphrase",
+                &self.private_key_passphrase.as_ref().map(|_| "[REDACTED]"),
+            )
             .finish()
     }
 }
@@ -187,18 +193,23 @@ impl NetCredentials {
     }
 
     /// Create from inline public key credentials.
-    pub fn from_public_key(_username: String, private_key_pem: String, passphrase: Option<String>) -> Self {
+    pub fn from_public_key(
+        _username: String,
+        private_key_pem: String,
+        passphrase: Option<String>,
+    ) -> Self {
         Self {
             handle: None,
-            inline_secret: Some(SecretCredentials::new_public_key(private_key_pem, passphrase)),
+            inline_secret: Some(SecretCredentials::new_public_key(
+                private_key_pem,
+                passphrase,
+            )),
         }
     }
 
     /// Get the username.
     pub fn username(&self) -> Option<&str> {
-        self.handle
-            .as_ref()
-            .map(|h| h.username.as_str())
+        self.handle.as_ref().map(|h| h.username.as_str())
     }
 }
 
@@ -206,7 +217,10 @@ impl fmt::Debug for NetCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NetCredentials")
             .field("handle", &self.handle)
-            .field("inline_secret", &self.inline_secret.as_ref().map(|_| "[REDACTED]"))
+            .field(
+                "inline_secret",
+                &self.inline_secret.as_ref().map(|_| "[REDACTED]"),
+            )
             .finish()
     }
 }

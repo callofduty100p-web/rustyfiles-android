@@ -14,13 +14,15 @@ pub fn bind_app(window: &AppWindow) {
 
     let weak = window.as_weak();
     let state_ref = Rc::clone(&state);
-    window.global::<AppActions>().on_action(move |name, arg, arg2, flag| {
-        let mut s = state_ref.borrow_mut();
-        s.dispatch(name.as_str(), arg.as_str(), arg2.as_str(), flag);
-        if let Some(w) = weak.upgrade() {
-            sync_vm(&w, &s);
-        }
-    });
+    window
+        .global::<AppActions>()
+        .on_action(move |name, arg, arg2, flag| {
+            let mut s = state_ref.borrow_mut();
+            s.dispatch(name.as_str(), arg.as_str(), arg2.as_str(), flag);
+            if let Some(w) = weak.upgrade() {
+                sync_vm(&w, &s);
+            }
+        });
 }
 
 fn sync_vm(window: &AppWindow, state: &AppState) {

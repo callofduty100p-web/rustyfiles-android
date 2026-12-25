@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use rfa_api::{CancelToken, FsBackend, FsError, Location, RawEntry};
 use rfa_fs::{WatchBatch, WatchGuard, watch};
 
 use crate::index::NameIndex;
-use crate::types::{IndexFlags, IndexLocation, NodeId, RootConfig, ROOT_NODE_ID};
+use crate::types::{IndexFlags, IndexLocation, NodeId, ROOT_NODE_ID, RootConfig};
 
 /// Configuration for the crawler.
 #[derive(Clone, Debug)]
@@ -127,12 +127,28 @@ impl ExclusionSet {
 /// Progress update from the crawler.
 #[derive(Clone, Debug)]
 pub enum CrawlProgress {
-    Started { root: IndexLocation },
-    BatchScanned { entries: u64, dirs: u64 },
-    RootCompleted { root: IndexLocation, stats: CrawlStats },
-    RootError { root: IndexLocation, error: String },
-    WatcherEvent { root: IndexLocation, batch: WatchBatch },
-    Finished { total_stats: CrawlStats },
+    Started {
+        root: IndexLocation,
+    },
+    BatchScanned {
+        entries: u64,
+        dirs: u64,
+    },
+    RootCompleted {
+        root: IndexLocation,
+        stats: CrawlStats,
+    },
+    RootError {
+        root: IndexLocation,
+        error: String,
+    },
+    WatcherEvent {
+        root: IndexLocation,
+        batch: WatchBatch,
+    },
+    Finished {
+        total_stats: CrawlStats,
+    },
 }
 
 /// The incremental crawler.
@@ -290,9 +306,7 @@ impl Crawler {
         total_stats.elapsed_ms = start_time.elapsed().as_millis() as u64;
         *stats.lock() = total_stats.clone();
 
-        let _ = progress_tx.send(CrawlProgress::Finished {
-            total_stats,
-        });
+        let _ = progress_tx.send(CrawlProgress::Finished { total_stats });
 
         // Keep watchers alive until crawler is dropped
         loop {
@@ -445,7 +459,8 @@ impl rfa_api::ListingSink for CrawlSink {
 
                 if entry.kind == rfa_api::Kind::Dir {
                     let parent_path = index.path(self.parent_node).unwrap_or_default();
-                    self.subdirs.push((PathBuf::from(parent_path).join(name.as_ref()), node));
+                    self.subdirs
+                        .push((PathBuf::from(parent_path).join(name.as_ref()), node));
                 }
             } else {
                 // Add new
@@ -454,7 +469,8 @@ impl rfa_api::ListingSink for CrawlSink {
 
                 if entry.kind == rfa_api::Kind::Dir {
                     let parent_path = index.path(self.parent_node).unwrap_or_default();
-                    self.subdirs.push((PathBuf::from(parent_path).join(name.as_ref()), node));
+                    self.subdirs
+                        .push((PathBuf::from(parent_path).join(name.as_ref()), node));
                 }
             }
         }

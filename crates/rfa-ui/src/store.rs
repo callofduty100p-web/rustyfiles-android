@@ -278,7 +278,11 @@ impl AppState {
         self.snackbar = SnackbarState {
             visible: true,
             message: message.into(),
-            action_label: if undoable { "Undo".into() } else { String::new() },
+            action_label: if undoable {
+                "Undo".into()
+            } else {
+                String::new()
+            },
             undoable,
         };
     }
@@ -723,14 +727,10 @@ impl AppState {
             }
             "ferry-confirm-pair" => {
                 if let Some(pid) = self.pairing_peer_id.take() {
-                    let paired_name = self
-                        .peers
-                        .iter_mut()
-                        .find(|p| p.id == pid)
-                        .map(|peer| {
-                            peer.trusted = true;
-                            peer.name.clone()
-                        });
+                    let paired_name = self.peers.iter_mut().find(|p| p.id == pid).map(|peer| {
+                        peer.trusted = true;
+                        peer.name.clone()
+                    });
                     if let Some(name) = paired_name {
                         self.show_snack(format!("Paired with {}", name), false);
                     }
@@ -824,7 +824,9 @@ impl AppState {
             "setting-toggle" => match arg {
                 "dynamicColor" => self.settings.dynamic_color = !self.settings.dynamic_color,
                 "showHidden" => self.settings.show_hidden = !self.settings.show_hidden,
-                "thumbnails" => self.settings.thumbnails_enabled = !self.settings.thumbnails_enabled,
+                "thumbnails" => {
+                    self.settings.thumbnails_enabled = !self.settings.thumbnails_enabled
+                }
                 "nameIndex" => self.settings.name_index_enabled = !self.settings.name_index_enabled,
                 "remoteEnabled" => self.settings.remote_enabled = !self.settings.remote_enabled,
                 _ => {}
@@ -1163,7 +1165,8 @@ impl AppState {
         policy: ConflictPolicy,
     ) {
         let ms = self.next_ms();
-        match ops::apply_transfer_with_policy(&self.nodes, source_ids, target_id, mode, policy, ms) {
+        match ops::apply_transfer_with_policy(&self.nodes, source_ids, target_id, mode, policy, ms)
+        {
             Ok((next, journal)) => {
                 let label = journal.label.clone();
                 self.nodes = next;

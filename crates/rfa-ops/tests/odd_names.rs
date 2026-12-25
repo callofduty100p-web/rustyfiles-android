@@ -1,10 +1,12 @@
 //! Tests for operations with odd/edge-case filenames.
 
-use std::fs;
-use std::sync::Arc;
 use rfa_api::{BackendId, CancelToken, Location};
 use rfa_fs::DirectFs;
-use rfa_ops::{ConflictPolicy, JobHandle, Journal, Trash, copy, delete, mkdir, move_op, rename, trash_op};
+use rfa_ops::{
+    ConflictPolicy, JobHandle, Journal, Trash, copy, delete, mkdir, move_op, rename, trash_op,
+};
+use std::fs;
+use std::sync::Arc;
 use tempfile::tempdir;
 
 fn loc(backend: BackendId, path: &std::path::Path) -> Location {
@@ -33,18 +35,37 @@ fn create_test_file(dir: &std::path::Path, name: &str, content: &[u8]) {
 /// Names that are valid on Linux but rejected by Windows/NTFS (invalid
 /// characters, control characters, trailing dots/spaces, reserved devices).
 fn windows_invalid_name(name: &str) -> bool {
-    let invalid_char = name
-        .chars()
-        .any(|c| matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 0x20);
+    let invalid_char = name.chars().any(|c| {
+        matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 0x20
+    });
     if invalid_char || name.ends_with(' ') || name.ends_with('.') {
         return true;
     }
     let base = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
     matches!(
         base.as_str(),
-        "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6"
-            | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6"
-            | "LPT7" | "LPT8" | "LPT9"
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
     )
 }
 
@@ -54,16 +75,16 @@ fn test_copy_unicode_names() {
     let job = make_job();
 
     let names = vec![
-        "файл.txt",           // Cyrillic
-        "文件.txt",            // Chinese
-        "파일.txt",            // Korean
-        "ファイル.txt",         // Japanese
-        "ملف.txt",             // Arabic
-        "קובץ.txt",            // Hebrew
-        "🎉🎊🎈.txt",           // Emoji
-        "café.txt",            // Latin with accents
-        "naïve.txt",           // Diaeresis
-        "résumé.txt",          // Multiple accents
+        "файл.txt",     // Cyrillic
+        "文件.txt",     // Chinese
+        "파일.txt",     // Korean
+        "ファイル.txt", // Japanese
+        "ملف.txt",      // Arabic
+        "קובץ.txt",     // Hebrew
+        "🎉🎊🎈.txt",   // Emoji
+        "café.txt",     // Latin with accents
+        "naïve.txt",    // Diaeresis
+        "résumé.txt",   // Multiple accents
     ];
 
     for name in names {
@@ -71,7 +92,14 @@ fn test_copy_unicode_names() {
         let source = loc(BackendId(1), &dir.path().join(name));
         let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", name)));
 
-        let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        let result = copy(
+            &*mock,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+        );
         assert!(result.is_ok(), "Failed to copy '{}': {:?}", name, result);
     }
 }
@@ -86,9 +114,19 @@ fn test_copy_long_names() {
     let long_name = "a".repeat(246) + ".txt";
     create_test_file(dir.path(), &long_name, b"content");
     let source = loc(BackendId(1), &dir.path().join(&long_name));
-    let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", long_name)));
+    let dest = loc(
+        BackendId(1),
+        &dir.path().join(format!("copy_{}", long_name)),
+    );
 
-    let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+    let result = copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     assert!(result.is_ok());
 }
 
@@ -103,7 +141,7 @@ fn test_copy_names_with_spaces() {
         "trailing spaces.txt  ",
         "multiple   spaces.txt",
         "\ttab\tcharacter.txt",
-        "new\nline.txt",  // Might be rejected by validate_name
+        "new\nline.txt", // Might be rejected by validate_name
     ];
 
     for name in names {
@@ -114,7 +152,14 @@ fn test_copy_names_with_spaces() {
         let source = loc(BackendId(1), &dir.path().join(name));
         let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", name)));
 
-        let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        let result = copy(
+            &*mock,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+        );
         #[cfg(not(windows))]
         assert!(result.is_ok(), "Failed to copy {:?}: {:?}", name, result);
         #[cfg(windows)]
@@ -168,7 +213,14 @@ fn test_copy_special_characters() {
         let source = loc(BackendId(1), &dir.path().join(name));
         let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", name)));
 
-        let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        let result = copy(
+            &*mock,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+        );
         #[cfg(not(windows))]
         assert!(result.is_ok(), "Failed to copy {:?}: {:?}", name, result);
         #[cfg(windows)]
@@ -188,7 +240,15 @@ fn test_move_unicode_names() {
     let source = loc(BackendId(1), &dir.path().join(name));
     let dest = loc(BackendId(1), &dir.path().join(format!("moved_{}", name)));
 
-    let result = move_op(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal), None);
+    let result = move_op(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+        None,
+    );
     assert!(result.is_ok());
 }
 
@@ -244,7 +304,8 @@ fn test_trash_unicode_names() {
         fs::write(test_dir.join(name), b"content").unwrap();
     }
 
-    let sources: Vec<Location> = names.iter()
+    let sources: Vec<Location> = names
+        .iter()
         .map(|name| loc(BackendId(1), &test_dir.join(name)))
         .collect();
 
@@ -267,12 +328,29 @@ fn test_conflict_resolution_unicode() {
     let dest = loc(BackendId(1), &dir.path().join("冲突文件.txt"));
 
     // First copy with Replace overwrites the existing destination.
-    let result1 = copy(&*mock, vec![source.clone()], dest.clone(), ConflictPolicy::Replace, &job, Some(&journal));
+    let result1 = copy(
+        &*mock,
+        vec![source.clone()],
+        dest.clone(),
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     assert!(result1.is_ok());
-    assert_eq!(fs::read_to_string(dir.path().join("冲突文件.txt")).unwrap(), "content");
+    assert_eq!(
+        fs::read_to_string(dir.path().join("冲突文件.txt")).unwrap(),
+        "content"
+    );
 
     // Second copy with KeepBoth should create "冲突文件 (2).txt".
-    let result2 = copy(&*mock, vec![source], dest, ConflictPolicy::KeepBoth, &job, Some(&journal));
+    let result2 = copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::KeepBoth,
+        &job,
+        Some(&journal),
+    );
     assert!(result2.is_ok());
     assert!(result2.unwrap() > 0);
     assert!(dir.path().join("冲突文件 (2).txt").exists());
@@ -296,8 +374,22 @@ fn test_nfc_nfd_normalization() {
     let source_nfd = loc(BackendId(1), &dir.path().join(nfd));
     let dest_nfd = loc(BackendId(1), &dir.path().join(format!("copy_{}", nfd)));
 
-    let result1 = copy(&*mock, vec![source_nfc], dest_nfc, ConflictPolicy::Replace, &job, Some(&journal));
-    let result2 = copy(&*mock, vec![source_nfd], dest_nfd, ConflictPolicy::Replace, &job, Some(&journal));
+    let result1 = copy(
+        &*mock,
+        vec![source_nfc],
+        dest_nfc,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
+    let result2 = copy(
+        &*mock,
+        vec![source_nfd],
+        dest_nfd,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
 
     assert!(result1.is_ok());
     assert!(result2.is_ok());
@@ -309,7 +401,11 @@ fn test_very_deep_paths() {
     let job = make_job();
 
     // Create a deep path (but not exceeding system limits)
-    let deep_path = (0..50).map(|i| format!("dir{}", i)).collect::<Vec<_>>().join("/") + "/file.txt";
+    let deep_path = (0..50)
+        .map(|i| format!("dir{}", i))
+        .collect::<Vec<_>>()
+        .join("/")
+        + "/file.txt";
     let full_path = dir.path().join(&deep_path);
     if let Some(parent) = full_path.parent() {
         fs::create_dir_all(parent).unwrap();
@@ -323,7 +419,14 @@ fn test_very_deep_paths() {
     }
     let dest = loc(BackendId(1), &dest_path);
 
-    let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+    let result = copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     #[cfg(not(windows))]
     assert!(result.is_ok(), "Deep path copy failed: {:?}", result);
     #[cfg(windows)]

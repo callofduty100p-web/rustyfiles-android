@@ -65,8 +65,8 @@ impl CacheMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cache_mem::MemCacheMetrics;
     use crate::cache_disk::DiskCacheMetrics;
+    use crate::cache_mem::MemCacheMetrics;
 
     #[test]
     fn cache_metrics_total_hit_rate() {
@@ -85,7 +85,7 @@ mod tests {
             },
         };
         // Total hits = 95, total requests = 120
-        assert!((metrics.total_hit_rate() - 95.0/120.0).abs() < 0.001);
+        assert!((metrics.total_hit_rate() - 95.0 / 120.0).abs() < 0.001);
     }
 
     #[test]

@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use crossbeam_channel::Sender;
@@ -123,7 +123,9 @@ impl IndexWatcher {
 
             // Update DirStamp
             if let Ok(new_stamp) = DirStamp::capture(&path_for_closure) {
-                dir_stamps.lock().insert(path_for_closure.clone(), new_stamp);
+                dir_stamps
+                    .lock()
+                    .insert(path_for_closure.clone(), new_stamp);
             }
 
             let mut added = Vec::new();
@@ -147,7 +149,12 @@ impl IndexWatcher {
                     // Added or modified
                     let parent_node = index_write
                         .valid_nodes()
-                        .find(|&n| index_write.path(n).map(|p| p == root_loc_for_watcher.path.to_string_lossy()).unwrap_or(false))
+                        .find(|&n| {
+                            index_write
+                                .path(n)
+                                .map(|p| p == root_loc_for_watcher.path.to_string_lossy())
+                                .unwrap_or(false)
+                        })
                         .unwrap_or(crate::types::ROOT_NODE_ID);
 
                     let name_id = index_write.intern_name(&name);
@@ -178,18 +185,20 @@ impl IndexWatcher {
 
             // Handle removed entries - need to drop the immutable borrow first
             let removed_paths: Vec<PathBuf> = removed.clone();
-            
+
             // Collect nodes to remove first (to avoid borrow checker issues)
             let mut nodes_to_remove = Vec::new();
             for rem_path in &removed_paths {
-                if let Some(node) = index_write
-                    .valid_nodes()
-                    .find(|&n| index_write.path(n).map(|p| p == rem_path.to_string_lossy()).unwrap_or(false))
-                {
+                if let Some(node) = index_write.valid_nodes().find(|&n| {
+                    index_write
+                        .path(n)
+                        .map(|p| p == rem_path.to_string_lossy())
+                        .unwrap_or(false)
+                }) {
                     nodes_to_remove.push(node);
                 }
             }
-            
+
             // Now remove them
             for node in nodes_to_remove {
                 index_write.remove_node(node);
@@ -246,9 +255,9 @@ impl IndexWatcher {
 
     /// Forces a rescan of a specific root.
     pub fn request_rescan(&self, root: &IndexLocation) {
-        let _ = self.event_tx.send(WatchEvent::RescanNeeded {
-            root: root.clone(),
-        });
+        let _ = self
+            .event_tx
+            .send(WatchEvent::RescanNeeded { root: root.clone() });
     }
 }
 

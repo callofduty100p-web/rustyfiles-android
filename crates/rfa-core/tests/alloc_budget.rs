@@ -6,8 +6,8 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
-use std::sync::{Arc, RwLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 
 use rfa_api::{CancelToken, EntryId, FsBackend, SortSpec};
 use rfa_core::{ArenaSink, EntryArena};
@@ -48,7 +48,8 @@ fn heap_budget_100k_and_zero_allocation_read_iteration() {
     {
         let cancel = CancelToken::new();
         let mut sink = ArenaSink::without_events(Arc::clone(&arena_handle), cancel.clone());
-        fs.list(&folder_100k, &mut sink, &cancel).expect("list 100k");
+        fs.list(&folder_100k, &mut sink, &cancel)
+            .expect("list 100k");
         sink.finish();
         assert_eq!(sink.entries(), 100_000);
     }
@@ -62,7 +63,10 @@ fn heap_budget_100k_and_zero_allocation_read_iteration() {
     assert!(arena.iter().all(|view| view.has_meta()));
     let reported = arena.approx_heap_bytes();
 
-    println!("ALLOC 100k: arena_approx={reported} bytes ({:.2} MiB)", reported as f64 / 1_048_576.0);
+    println!(
+        "ALLOC 100k: arena_approx={reported} bytes ({:.2} MiB)",
+        reported as f64 / 1_048_576.0
+    );
 
     // Acceptance budget: at most about 6 MB steady-state heap for 100k entries.
     assert!(

@@ -60,7 +60,10 @@ impl DiskCacheEntry {
     /// Creates a new entry from a bitmap and key.
     pub fn new(key: &ThumbRequestKey, bitmap: &Bitmap) -> Result<Self, DiskCacheError> {
         let encoded = encode_bitmap_png(bitmap)?;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
         let key_hash = compute_key_hash(key);
         let checksum = xxh3_64(&encoded);
 
@@ -94,7 +97,10 @@ impl DiskCacheEntry {
 
     /// Updates the last access time.
     pub fn touch(&mut self) {
-        self.last_access_ms = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis() as u64;
+        self.last_access_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
     }
 
     /// Returns the total size of this entry on disk (approximate).
@@ -243,7 +249,10 @@ impl DiskCache {
         let entry = entry_opt.unwrap();
 
         // Verify mtime and size match (invalidate if changed)
-        if entry.mtime_ms != key.mtime_ms || entry.size != key.size || entry.max_dimension != key.max_dimension {
+        if entry.mtime_ms != key.mtime_ms
+            || entry.size != key.size
+            || entry.max_dimension != key.max_dimension
+        {
             metrics.miss_count += 1;
             return None;
         }
@@ -327,7 +336,9 @@ impl DiskCache {
 
         // Evict LRU entries if needed
         while index.total_bytes + entry_size > index.max_bytes {
-            if let Some((_, oldest)) = index.entries.iter()
+            if let Some((_, oldest)) = index
+                .entries
+                .iter()
                 .min_by_key(|(_, e)| e.last_access_ms)
                 .map(|(k, v)| (*k, v.clone()))
             {
@@ -358,7 +369,11 @@ impl DiskCache {
     }
 
     /// Evicts a single entry from the index and disk.
-    fn evict_entry(index: &mut DiskCacheIndex, root_dir: &Path, entry: &IndexEntry) -> Result<(), DiskCacheError> {
+    fn evict_entry(
+        index: &mut DiskCacheIndex,
+        root_dir: &Path,
+        entry: &IndexEntry,
+    ) -> Result<(), DiskCacheError> {
         let file_path = root_dir.join(&entry.file_name);
         if file_path.exists() {
             std::fs::remove_file(&file_path)?;
@@ -489,7 +504,9 @@ fn encode_bitmap_png(bitmap: &Bitmap) -> Result<Vec<u8>, DiskCacheError> {
         rfa_api::BitmapData::Rgba8(bytes) => bytes.clone(),
         rfa_api::BitmapData::Encoded(_) => {
             // If already encoded, we could store as-is, but for consistency re-encode as PNG
-            return Err(DiskCacheError::PngFormat("Encoded bitmap not supported for disk cache".into()));
+            return Err(DiskCacheError::PngFormat(
+                "Encoded bitmap not supported for disk cache".into(),
+            ));
         }
     };
 
@@ -510,12 +527,9 @@ fn decode_bitmap_png(png_data: &[u8], width: u32, height: u32) -> Result<Bitmap,
     let dynamic = image::DynamicImage::from_decoder(decoder)?;
     let rgba = dynamic.to_rgba8();
     let pixels = rgba.into_raw();
-    Bitmap::new_rgba8(width, height, pixels).ok_or_else(|| {
-        DiskCacheError::PngFormat("Failed to create bitmap".into())
-    })
+    Bitmap::new_rgba8(width, height, pixels)
+        .ok_or_else(|| DiskCacheError::PngFormat("Failed to create bitmap".into()))
 }
-
-
 
 #[cfg(test)]
 mod tests {
@@ -689,7 +703,8 @@ mod tests {
         cache.insert(&key, &bitmap).unwrap();
 
         // Corrupt the file
-        let files: Vec<_> = std::fs::read_dir(dir.path()).unwrap()
+        let files: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
             .filter_map(|e| e.ok())
             .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("thumb"))
             .collect();
@@ -718,7 +733,8 @@ mod tests {
         cache.insert(&key, &bitmap).unwrap();
 
         // Verify no .tmp files remain
-        let tmp_files: Vec<_> = std::fs::read_dir(dir.path()).unwrap()
+        let tmp_files: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
             .filter_map(|e| e.ok())
             .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("tmp"))
             .collect();

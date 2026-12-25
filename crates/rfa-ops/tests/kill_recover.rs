@@ -1,14 +1,14 @@
 //! Kill-and-recover tests: simulate process death at each journal step.
 
-use std::fs;
-use std::path::PathBuf;
-use std::sync::Arc;
 use rfa_api::{BackendId, CancelToken};
 use rfa_fs::DirectFs;
 use rfa_ops::{
     Journal, JournalEntry, OpStatus, OpType, OperationsEngine, Trash, create_undo_action,
     execute_undo,
 };
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
 use tempfile::tempdir;
 
 /// Simulates a crash by dropping the journal without committing.
@@ -72,11 +72,8 @@ fn simulate_crash_at_step(journal_dir: &std::path::Path, step: CrashStep) {
             journal.commit(&id).unwrap();
         }
         CrashStep::AfterDeleteCommit => {
-            let mut entry = JournalEntry::new(
-                OpType::Delete,
-                vec![PathBuf::from("/src/file.txt")],
-                None,
-            );
+            let mut entry =
+                JournalEntry::new(OpType::Delete, vec![PathBuf::from("/src/file.txt")], None);
             entry.trash_id = Some("trash-123".into());
             entry.status = OpStatus::Committed;
             let id = journal.add(entry).unwrap();
@@ -94,11 +91,8 @@ fn simulate_crash_at_step(journal_dir: &std::path::Path, step: CrashStep) {
             journal.commit(&id).unwrap();
         }
         CrashStep::AfterMkdirCommit => {
-            let mut entry = JournalEntry::new(
-                OpType::Mkdir,
-                vec![],
-                Some(PathBuf::from("/src/newdir")),
-            );
+            let mut entry =
+                JournalEntry::new(OpType::Mkdir, vec![], Some(PathBuf::from("/src/newdir")));
             entry.status = OpStatus::Committed;
             let id = journal.add(entry).unwrap();
             journal.commit(&id).unwrap();
@@ -260,7 +254,10 @@ fn test_recover_delete_operation() {
 
     let action = create_undo_action(&last_undo).unwrap();
     match action {
-        rfa_ops::UndoAction::RestoreFromTrash { trash_id, original_path } => {
+        rfa_ops::UndoAction::RestoreFromTrash {
+            trash_id,
+            original_path,
+        } => {
             assert_eq!(trash_id, "trash-123");
             assert_eq!(original_path, PathBuf::from("/src/file.txt"));
         }
@@ -399,8 +396,7 @@ fn test_operations_engine_reconcile_on_startup() {
 
     // New session: create engine and reconcile
     let journal = Journal::new(dir.path()).unwrap();
-    let engine = OperationsEngine::new(mock)
-        .with_journal(journal);
+    let engine = OperationsEngine::new(mock).with_journal(journal);
 
     let reconciled = engine.reconcile().unwrap();
     assert_eq!(reconciled.len(), 2);

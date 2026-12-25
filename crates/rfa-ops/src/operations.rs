@@ -1,17 +1,20 @@
 //! Core file operations: copy, move, delete, rename, mkdir.
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::str::FromStr;
-use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
-use std::time::{Duration, Instant};
-use crossbeam_channel::Sender;
-use rfa_api::{CancelToken, FsBackend, FsError, Kind, Location};
 use crate::conflict::{ConflictPolicy, ConflictResolver};
 use crate::error::{OpError, OpResult};
 use crate::journal::{Journal, JournalEntry, OpType, RedoAction, UndoAction};
 use crate::progress::ProgressUpdate;
 use crate::trash::Trash;
+use crossbeam_channel::Sender;
+use rfa_api::{CancelToken, FsBackend, FsError, Kind, Location};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicU64, Ordering},
+};
+use std::time::{Duration, Instant};
 
 /// Buffer size for copy operations (32 KiB).
 const COPY_BUFFER_SIZE: usize = 32 * 1024;
@@ -58,7 +61,10 @@ impl JobHandle {
             *state = JobState::Paused;
             Ok(())
         } else {
-            Err(OpError::InvalidState(format!("Cannot pause from state: {:?}", *state)))
+            Err(OpError::InvalidState(format!(
+                "Cannot pause from state: {:?}",
+                *state
+            )))
         }
     }
 
@@ -68,7 +74,10 @@ impl JobHandle {
             *state = JobState::Running;
             Ok(())
         } else {
-            Err(OpError::InvalidState(format!("Cannot resume from state: {:?}", *state)))
+            Err(OpError::InvalidState(format!(
+                "Cannot resume from state: {:?}",
+                *state
+            )))
         }
     }
 
@@ -210,14 +219,17 @@ fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
     impl rfa_api::ListingSink for CollectSink {
         fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
             for entry in raw {
-                self.entries.push((entry.name.to_string_lossy().into_owned(), entry.kind));
+                self.entries
+                    .push((entry.name.to_string_lossy().into_owned(), entry.kind));
             }
         }
         fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
     }
 
     let cancel = CancelToken::new();
-    let mut sink = CollectSink { entries: Vec::new() };
+    let mut sink = CollectSink {
+        entries: Vec::new(),
+    };
     backend.list(location, &mut sink, &cancel)?;
     for (name, kind) in sink.entries {
         let child = child_location(location, std::ffi::OsStr::new(&name))?;
@@ -277,9 +289,9 @@ fn copy_file(
                 let dest_is_dir = matches!(dest_meta, Ok(meta) if meta.kind == Kind::Dir);
                 drop(reader);
                 if dest_is_dir {
-                    return Err(OpError::Conflict(crate::error::ConflictError::CannotReplaceDirWithFile {
-                        path: dest_path,
-                    }));
+                    return Err(OpError::Conflict(
+                        crate::error::ConflictError::CannotReplaceDirWithFile { path: dest_path },
+                    ));
                 }
                 return Err(OpError::Conflict(crate::error::ConflictError::FileExists {
                     path: dest_path,
@@ -299,7 +311,10 @@ fn copy_file(
     // For Replace, stage the new data in a sibling temp file and rename it over
     // the destination only after the copy is complete and verified.
     let staging_path = if replacing {
-        let base = dest_path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+        let base = dest_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file");
         let parent = dest_path.parent().unwrap_or(Path::new(""));
         let candidate = parent.join(format!(".{}.rfa-tmp", base));
         if candidate.exists() {
@@ -439,13 +454,16 @@ fn copy_dir_contents(
     impl rfa_api::ListingSink for CollectSink {
         fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
             for entry in raw {
-                self.entries.push((entry.name.to_string_lossy().into_owned(), entry.kind));
+                self.entries
+                    .push((entry.name.to_string_lossy().into_owned(), entry.kind));
             }
         }
         fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
     }
 
-    let mut sink = CollectSink { entries: Vec::new() };
+    let mut sink = CollectSink {
+        entries: Vec::new(),
+    };
     backend.list(source, &mut sink, &job.cancel_token)?;
 
     // Copy each entry
@@ -460,10 +478,18 @@ fn copy_dir_contents(
 
         match kind {
             Kind::File => {
-                total_copied += copy_file(backend, &child_source, &child_dest, job, conflict_policy)?;
+                total_copied +=
+                    copy_file(backend, &child_source, &child_dest, job, conflict_policy)?;
             }
             Kind::Dir => {
-                total_copied += copy_dir(backend, &child_source, &child_dest, job, conflict_policy, conflict_resolver)?;
+                total_copied += copy_dir(
+                    backend,
+                    &child_source,
+                    &child_dest,
+                    job,
+                    conflict_policy,
+                    conflict_resolver,
+                )?;
             }
             _ => {} // Skip symlinks, etc.
         }
@@ -503,7 +529,14 @@ fn copy_dir(
     }
 
     if !dest_exists {
-        return copy_dir_contents(backend, source, dest, job, conflict_policy, conflict_resolver);
+        return copy_dir_contents(
+            backend,
+            source,
+            dest,
+            job,
+            conflict_policy,
+            conflict_resolver,
+        );
     }
 
     if conflict_policy == ConflictPolicy::Replace {
@@ -618,10 +651,18 @@ pub fn copy(
             let meta = backend.stat(&source)?;
             match meta.kind {
                 Kind::File => {
-                    total_copied += copy_file(backend, &source, &destination, job, conflict_policy)?;
+                    total_copied +=
+                        copy_file(backend, &source, &destination, job, conflict_policy)?;
                 }
                 Kind::Dir => {
-                    total_copied += copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?;
+                    total_copied += copy_dir(
+                        backend,
+                        &source,
+                        &destination,
+                        job,
+                        conflict_policy,
+                        &mut conflict_resolver,
+                    )?;
                 }
                 _ => {}
             }
@@ -732,7 +773,14 @@ pub fn move_op(
             let result = (|| -> OpResult<u64> {
                 // Copy
                 let copied = if meta.kind == Kind::Dir {
-                    copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?
+                    copy_dir(
+                        backend,
+                        &source,
+                        &destination,
+                        job,
+                        conflict_policy,
+                        &mut conflict_resolver,
+                    )?
                 } else {
                     copy_file(backend, &source, &destination, job, conflict_policy)?
                 };
@@ -892,11 +940,7 @@ pub fn rename(
     }
 
     let journal_entry = journal.map(|_j| {
-        JournalEntry::rename_op(
-            source_path.clone(),
-            PathBuf::from(&dest.path),
-            old_name,
-        )
+        JournalEntry::rename_op(source_path.clone(), PathBuf::from(&dest.path), old_name)
     });
 
     let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
@@ -929,9 +973,7 @@ pub fn mkdir(
     let new_path = PathBuf::from(&parent.path).join(name);
     let dest = Location::new(parent.backend, new_path.clone().into_os_string());
 
-    let journal_entry = journal.map(|_j| {
-        JournalEntry::mkdir_op(new_path.clone())
-    });
+    let journal_entry = journal.map(|_j| JournalEntry::mkdir_op(new_path.clone()));
 
     let entry_id = if let (Some(j), Some(e)) = (journal, &journal_entry) {
         Some(j.add(e.clone())?)
@@ -955,41 +997,113 @@ pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
         OpType::Copy => {
             // Undo copy = delete the destination
             Ok(UndoAction::Delete {
-                paths: vec![entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("copy has no destination".into())))?.clone()],
+                paths: vec![
+                    entry
+                        .destination
+                        .as_ref()
+                        .ok_or_else(|| {
+                            OpError::Journal(crate::error::JournalError::InvalidState(
+                                "copy has no destination".into(),
+                            ))
+                        })?
+                        .clone(),
+                ],
             })
         }
         OpType::Move => {
             // Undo move = move back from destination to source
             Ok(UndoAction::MoveBack {
-                from: entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("move has no destination".into())))?.clone(),
-                to: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("move has no source".into())))?.clone(),
+                from: entry
+                    .destination
+                    .as_ref()
+                    .ok_or_else(|| {
+                        OpError::Journal(crate::error::JournalError::InvalidState(
+                            "move has no destination".into(),
+                        ))
+                    })?
+                    .clone(),
+                to: entry
+                    .sources
+                    .first()
+                    .ok_or_else(|| {
+                        OpError::Journal(crate::error::JournalError::InvalidState(
+                            "move has no source".into(),
+                        ))
+                    })?
+                    .clone(),
             })
         }
         OpType::Delete => {
             // Undo delete = restore from trash (need trash ID)
             Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("delete has no trash ID".into())))?,
-                original_path: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("delete has no source".into())))?.clone(),
+                trash_id: entry.trash_id.clone().ok_or_else(|| {
+                    OpError::Journal(crate::error::JournalError::InvalidState(
+                        "delete has no trash ID".into(),
+                    ))
+                })?,
+                original_path: entry
+                    .sources
+                    .first()
+                    .ok_or_else(|| {
+                        OpError::Journal(crate::error::JournalError::InvalidState(
+                            "delete has no source".into(),
+                        ))
+                    })?
+                    .clone(),
             })
         }
         OpType::Trash => {
             // Undo trash = restore from trash
             Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("trash has no trash ID".into())))?,
-                original_path: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("trash has no source".into())))?.clone(),
+                trash_id: entry.trash_id.clone().ok_or_else(|| {
+                    OpError::Journal(crate::error::JournalError::InvalidState(
+                        "trash has no trash ID".into(),
+                    ))
+                })?,
+                original_path: entry
+                    .sources
+                    .first()
+                    .ok_or_else(|| {
+                        OpError::Journal(crate::error::JournalError::InvalidState(
+                            "trash has no source".into(),
+                        ))
+                    })?
+                    .clone(),
             })
         }
         OpType::Rename => {
             // Undo rename = rename back to old name
             Ok(UndoAction::RenameBack {
-                path: entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no destination".into())))?.clone(),
-                old_name: entry.old_name.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no old name".into())))?,
+                path: entry
+                    .destination
+                    .as_ref()
+                    .ok_or_else(|| {
+                        OpError::Journal(crate::error::JournalError::InvalidState(
+                            "rename has no destination".into(),
+                        ))
+                    })?
+                    .clone(),
+                old_name: entry.old_name.clone().ok_or_else(|| {
+                    OpError::Journal(crate::error::JournalError::InvalidState(
+                        "rename has no old name".into(),
+                    ))
+                })?,
             })
         }
         OpType::Mkdir => {
             // Undo mkdir = remove directory
             Ok(UndoAction::Delete {
-                paths: vec![entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("mkdir has no destination".into())))?.clone()],
+                paths: vec![
+                    entry
+                        .destination
+                        .as_ref()
+                        .ok_or_else(|| {
+                            OpError::Journal(crate::error::JournalError::InvalidState(
+                                "mkdir has no destination".into(),
+                            ))
+                        })?
+                        .clone(),
+                ],
             })
         }
     }
@@ -1001,12 +1115,20 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
     match entry.op_type {
         OpType::Copy => Ok(RedoAction::Copy {
             sources: entry.sources.clone(),
-            destination: entry.destination.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("copy has no destination".into())))?,
+            destination: entry.destination.clone().ok_or_else(|| {
+                OpError::Journal(crate::error::JournalError::InvalidState(
+                    "copy has no destination".into(),
+                ))
+            })?,
             conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
         }),
         OpType::Move => Ok(RedoAction::Move {
             sources: entry.sources.clone(),
-            destination: entry.destination.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("move has no destination".into())))?,
+            destination: entry.destination.clone().ok_or_else(|| {
+                OpError::Journal(crate::error::JournalError::InvalidState(
+                    "move has no destination".into(),
+                ))
+            })?,
             conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
         }),
         OpType::Delete => Ok(RedoAction::Delete {
@@ -1016,15 +1138,38 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
             paths: entry.sources.clone(),
         }),
         OpType::Rename => Ok(RedoAction::Rename {
-            path: entry.sources.first().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no source".into())))?.clone(),
-            new_name: entry.destination.as_ref().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename has no destination".into())))?
+            path: entry
+                .sources
+                .first()
+                .ok_or_else(|| {
+                    OpError::Journal(crate::error::JournalError::InvalidState(
+                        "rename has no source".into(),
+                    ))
+                })?
+                .clone(),
+            new_name: entry
+                .destination
+                .as_ref()
+                .ok_or_else(|| {
+                    OpError::Journal(crate::error::JournalError::InvalidState(
+                        "rename has no destination".into(),
+                    ))
+                })?
                 .file_name()
-                .ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("rename destination has no filename".into())))?
+                .ok_or_else(|| {
+                    OpError::Journal(crate::error::JournalError::InvalidState(
+                        "rename destination has no filename".into(),
+                    ))
+                })?
                 .to_string_lossy()
                 .into_owned(),
         }),
         OpType::Mkdir => Ok(RedoAction::Mkdir {
-            path: entry.destination.clone().ok_or_else(|| OpError::Journal(crate::error::JournalError::InvalidState("mkdir has no destination".into())))?,
+            path: entry.destination.clone().ok_or_else(|| {
+                OpError::Journal(crate::error::JournalError::InvalidState(
+                    "mkdir has no destination".into(),
+                ))
+            })?,
         }),
     }
 }
@@ -1057,7 +1202,10 @@ pub fn execute_undo(
             let to_loc = Location::new(rfa_api::BackendId(1), to.into_os_string());
             backend.rename(&from_loc, &to_loc)?;
         }
-        UndoAction::RestoreFromTrash { trash_id, original_path: _ } => {
+        UndoAction::RestoreFromTrash {
+            trash_id,
+            original_path: _,
+        } => {
             job.wait_while_paused();
             if job.is_cancelled() {
                 return Err(OpError::Cancelled);
@@ -1091,25 +1239,46 @@ pub fn execute_redo(
     trash: Option<&Trash>,
 ) -> OpResult<()> {
     match action {
-        RedoAction::Copy { sources, destination, conflict_policy: cp } => {
+        RedoAction::Copy {
+            sources,
+            destination,
+            conflict_policy: cp,
+        } => {
             let policy = ConflictPolicy::from_str(&cp).unwrap_or(conflict_policy);
-            let locs: Vec<Location> = sources.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            let locs: Vec<Location> = sources
+                .into_iter()
+                .map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string()))
+                .collect();
             let dest_loc = Location::new(rfa_api::BackendId(1), destination.into_os_string());
             copy(backend, locs, dest_loc, policy, job, journal)?;
         }
-        RedoAction::Move { sources, destination, conflict_policy: cp } => {
+        RedoAction::Move {
+            sources,
+            destination,
+            conflict_policy: cp,
+        } => {
             let policy = ConflictPolicy::from_str(&cp).unwrap_or(conflict_policy);
-            let locs: Vec<Location> = sources.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            let locs: Vec<Location> = sources
+                .into_iter()
+                .map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string()))
+                .collect();
             let dest_loc = Location::new(rfa_api::BackendId(1), destination.into_os_string());
             move_op(backend, locs, dest_loc, policy, job, journal, trash)?;
         }
         RedoAction::Delete { paths } => {
-            let locs: Vec<Location> = paths.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
+            let locs: Vec<Location> = paths
+                .into_iter()
+                .map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string()))
+                .collect();
             delete(backend, locs, job, journal)?;
         }
         RedoAction::Trash { paths } => {
-            let locs: Vec<Location> = paths.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
-            let trash = trash.ok_or_else(|| OpError::InvalidState("Trash not configured".into()))?;
+            let locs: Vec<Location> = paths
+                .into_iter()
+                .map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string()))
+                .collect();
+            let trash =
+                trash.ok_or_else(|| OpError::InvalidState("Trash not configured".into()))?;
             trash_op(backend, locs, job, journal, trash)?;
         }
         RedoAction::Rename { path, new_name } => {
@@ -1133,9 +1302,9 @@ pub fn execute_redo(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossbeam_channel::bounded;
     use rfa_api::{BackendId, CancelToken, Location};
     use rfa_fs::DirectFs;
-    use crossbeam_channel::bounded;
     use tempfile::tempdir;
 
     fn setup_test() -> (DirectFs, JobHandle, Journal, Trash, tempfile::TempDir) {
@@ -1168,7 +1337,14 @@ mod tests {
         let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
         let dest = Location::new(BackendId(1), dir.path().join("copy_file1.txt"));
 
-        let result = copy(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        let result = copy(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+        );
         assert!(result.is_ok());
     }
 
@@ -1180,7 +1356,14 @@ mod tests {
         let source = Location::new(BackendId(1), dir.path().join("subdir"));
         let dest = Location::new(BackendId(1), dir.path().join("copy_subdir"));
 
-        let result = copy(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        let result = copy(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+        );
         assert!(result.is_ok());
     }
 
@@ -1191,7 +1374,15 @@ mod tests {
         let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
         let dest = Location::new(BackendId(1), dir.path().join("moved_file1.txt"));
 
-        let result = move_op(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal), None);
+        let result = move_op(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+            None,
+        );
         assert!(result.is_ok());
     }
 
@@ -1233,7 +1424,14 @@ mod tests {
         let source = Location::new(BackendId(1), dir.path().join("file1.txt"));
         let dest = Location::new(BackendId(1), dir.path().join("copy_file1.txt"));
 
-        let result = copy(&fs, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+        let result = copy(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::Replace,
+            &job,
+            Some(&journal),
+        );
         assert!(matches!(result, Err(OpError::Cancelled)));
     }
 

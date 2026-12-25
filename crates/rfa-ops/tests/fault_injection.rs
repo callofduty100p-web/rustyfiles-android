@@ -1,17 +1,15 @@
 //! Fault injection tests for file operations.
 
+use rfa_api::{BackendId, CancelToken, FsBackend, FsError, Kind, Location, ReadAt, WriteAt};
+use rfa_fs::DirectFs;
+use rfa_ops::{ConflictPolicy, JobHandle, Journal, OperationsEngine, Trash};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{
-    atomic::{AtomicU32, Ordering},
     Arc, Mutex,
+    atomic::{AtomicU32, Ordering},
 };
-use rfa_api::{
-    BackendId, CancelToken, FsBackend, FsError, Kind, Location, ReadAt, WriteAt,
-};
-use rfa_fs::DirectFs;
-use rfa_ops::{ConflictPolicy, JobHandle, Journal, OperationsEngine, Trash};
 use tempfile::tempdir;
 
 fn loc(backend: BackendId, path: &std::path::Path) -> Location {
@@ -116,7 +114,11 @@ impl FsBackend for FlakyBackend {
             return Err(err);
         }
         let reader = self.inner.open_read(at)?;
-        Ok(Box::new(FlakyReader { inner: reader, backend: self.clone(), bytes_read: 0 }))
+        Ok(Box::new(FlakyReader {
+            inner: reader,
+            backend: self.clone(),
+            bytes_read: 0,
+        }))
     }
 
     fn create(&self, at: &Location, kind: Kind) -> Result<Box<dyn WriteAt>, FsError> {
@@ -125,7 +127,11 @@ impl FsBackend for FlakyBackend {
             return Err(err);
         }
         let writer = self.inner.create(at, kind)?;
-        Ok(Box::new(FlakyWriter { inner: writer, backend: self.clone(), bytes_written: 0 }))
+        Ok(Box::new(FlakyWriter {
+            inner: writer,
+            backend: self.clone(),
+            bytes_written: 0,
+        }))
     }
 
     fn rename(&self, from: &Location, to: &Location) -> Result<(), FsError> {
@@ -223,7 +229,14 @@ fn test_copy_no_space() {
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
     let job = JobHandle::new(cancel, progress_tx);
 
-    let result = rfa_ops::copy(&flaky, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+    let result = rfa_ops::copy(
+        &flaky,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     assert!(matches!(result, Err(rfa_ops::OpError::OutOfSpace(_))));
 }
 
@@ -242,14 +255,25 @@ fn test_copy_permission_denied() {
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
     let job = JobHandle::new(cancel, progress_tx);
 
-    let result = rfa_ops::copy(&flaky, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+    let result = rfa_ops::copy(
+        &flaky,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     assert!(matches!(result, Err(rfa_ops::OpError::PermissionDenied(_))));
 }
 
 #[test]
 fn test_copy_cancellation() {
     let (dir, mock, journal, _trash) = setup_test_env();
-    create_test_file(dir.path(), "file1.txt", &b"hello world test content".repeat(1000));
+    create_test_file(
+        dir.path(),
+        "file1.txt",
+        &b"hello world test content".repeat(1000),
+    );
 
     let source = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
     let dest = loc(rfa_api::BackendId(1), &dir.path().join("copy_cancel.txt"));
@@ -261,7 +285,14 @@ fn test_copy_cancellation() {
     // Cancel immediately
     cancel.cancel();
 
-    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+    let result = rfa_ops::copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     assert!(matches!(result, Err(rfa_ops::OpError::Cancelled)));
 }
 
@@ -282,8 +313,19 @@ fn test_move_cross_volume_verification() {
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
     let job = JobHandle::new(cancel, progress_tx);
 
-    let result = rfa_ops::move_op(&flaky, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal), None);
-    assert!(matches!(result, Err(rfa_ops::OpError::CrossVolumeVerificationFailed(_))));
+    let result = rfa_ops::move_op(
+        &flaky,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+        None,
+    );
+    assert!(matches!(
+        result,
+        Err(rfa_ops::OpError::CrossVolumeVerificationFailed(_))
+    ));
     // Source must not be deleted when verification fails.
     assert!(dir.path().join("file1.txt").exists());
 }
@@ -320,7 +362,14 @@ fn test_conflict_policy_replace() {
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
     let job = JobHandle::new(cancel, progress_tx);
 
-    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
+    let result = rfa_ops::copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        Some(&journal),
+    );
     assert!(result.is_ok());
     assert_eq!(fs::read(&dest_path).unwrap(), b"hello world test content");
 }
@@ -340,7 +389,14 @@ fn test_conflict_policy_skip() {
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
     let job = JobHandle::new(cancel, progress_tx);
 
-    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Skip, &job, Some(&journal));
+    let result = rfa_ops::copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Skip,
+        &job,
+        Some(&journal),
+    );
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), 0); // Skipped = 0 bytes
     assert_eq!(fs::read(&dest_path).unwrap(), b"old content");
@@ -361,7 +417,14 @@ fn test_conflict_policy_keep_both() {
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
     let job = JobHandle::new(cancel, progress_tx);
 
-    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::KeepBoth, &job, Some(&journal));
+    let result = rfa_ops::copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::KeepBoth,
+        &job,
+        Some(&journal),
+    );
     assert!(result.is_ok());
     assert!(result.unwrap() > 0); // Should have copied to new name
     assert_eq!(fs::read(&dest_path).unwrap(), b"old content");
@@ -426,11 +489,7 @@ fn test_trash_restore_after_crash() {
 
     // Simulate crash: journal has trash entry but restore not done
     let journal = Journal::new(dir.path()).unwrap();
-    let mut jentry = rfa_ops::JournalEntry::new(
-        rfa_ops::OpType::Trash,
-        vec![source.clone()],
-        None,
-    );
+    let mut jentry = rfa_ops::JournalEntry::new(rfa_ops::OpType::Trash, vec![source.clone()], None);
     jentry.trash_id = Some(entry.id.clone());
     jentry.status = rfa_ops::OpStatus::Committed;
     journal.add(jentry).unwrap();
@@ -443,7 +502,10 @@ fn test_trash_restore_after_crash() {
     // Undo = restore from trash
     let action = rfa_ops::create_undo_action(&last_undo).unwrap();
     match action {
-        rfa_ops::UndoAction::RestoreFromTrash { trash_id, original_path } => {
+        rfa_ops::UndoAction::RestoreFromTrash {
+            trash_id,
+            original_path,
+        } => {
             let restored = trash.restore(&trash_id).unwrap();
             assert_eq!(restored, original_path);
             assert!(source.exists());
@@ -461,14 +523,19 @@ fn test_operations_engine_fault_injection() {
     flaky.set_error(FsError::OutOfSpace);
 
     let journal = Journal::new(dir.path()).unwrap();
-    let engine = OperationsEngine::new(Arc::new(flaky))
-        .with_journal(journal);
+    let engine = OperationsEngine::new(Arc::new(flaky)).with_journal(journal);
 
-    create_test_file(dir.path(), "file1.txt", &b"hello world test content".repeat(1000));
+    create_test_file(
+        dir.path(),
+        "file1.txt",
+        &b"hello world test content".repeat(1000),
+    );
     let source = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
     let dest = loc(rfa_api::BackendId(1), &dir.path().join("fault_test.txt"));
 
-    let job = engine.copy(vec![source], dest, ConflictPolicy::Replace).unwrap();
+    let job = engine
+        .copy(vec![source], dest, ConflictPolicy::Replace)
+        .unwrap();
 
     for _ in 0..100 {
         if job.state() == rfa_ops::JobState::Failed || job.state() == rfa_ops::JobState::Completed {

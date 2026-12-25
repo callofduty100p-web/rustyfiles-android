@@ -1,8 +1,8 @@
 //! Typed errors for file operations.
 
+use rfa_api::FsError;
 use std::path::PathBuf;
 use thiserror::Error;
-use rfa_api::FsError;
 
 /// Result type for operations.
 pub type OpResult<T> = Result<T, OpError>;
@@ -49,7 +49,10 @@ pub enum OpError {
 impl From<FsError> for OpError {
     fn from(err: FsError) -> Self {
         match err {
-            FsError::NotFound => OpError::Io { code: 2, context: "not found".into() },
+            FsError::NotFound => OpError::Io {
+                code: 2,
+                context: "not found".into(),
+            },
             FsError::PermissionDenied => OpError::PermissionDenied("permission denied".into()),
             FsError::AlreadyExists => OpError::DestinationExists("already exists".into()),
             FsError::NotADirectory => OpError::NotADirectory("not a directory".into()),
@@ -58,8 +61,14 @@ impl From<FsError> for OpError {
             FsError::ReadOnly => OpError::ReadOnly("read only".into()),
             FsError::Unsupported => OpError::Unsupported("backend unsupported".into()),
             FsError::Cancelled => OpError::Cancelled,
-            FsError::Io(code) => OpError::Io { code, context: "I/O error".into() },
-            FsError::Other(msg) => OpError::Io { code: -1, context: msg.to_string() },
+            FsError::Io(code) => OpError::Io {
+                code,
+                context: "I/O error".into(),
+            },
+            FsError::Other(msg) => OpError::Io {
+                code: -1,
+                context: msg.to_string(),
+            },
         }
     }
 }

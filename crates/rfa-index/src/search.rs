@@ -1,13 +1,13 @@
 //! Search implementation for the name index.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use crossbeam_channel::{bounded, Receiver};
+use crossbeam_channel::{Receiver, bounded};
 
 use crate::index::NameIndex;
-use crate::matchers::{Query};
+use crate::matchers::Query;
 use crate::types::{IndexFlags, NameId, NodeId};
 
 /// Configuration for a search operation.
@@ -195,10 +195,7 @@ impl Searcher {
 
     /// Performs a search and streams results through a channel.
     /// Returns a receiver that yields results as they are found.
-    pub fn search_stream(
-        self,
-        query: Query,
-    ) -> (Receiver<SearchResult>, Receiver<SearchStats>) {
+    pub fn search_stream(self, query: Query) -> (Receiver<SearchResult>, Receiver<SearchStats>) {
         let (result_tx, result_rx) = bounded(100);
         let (stats_tx, stats_rx) = bounded(1);
 
@@ -266,12 +263,10 @@ impl Searcher {
                 }
 
                 if config.sort_results {
-                    results.sort_by(|a, b| {
-                        match (a.is_dir, b.is_dir) {
-                            (true, false) => std::cmp::Ordering::Less,
-                            (false, true) => std::cmp::Ordering::Greater,
-                            _ => a.name.cmp(&b.name),
-                        }
+                    results.sort_by(|a, b| match (a.is_dir, b.is_dir) {
+                        (true, false) => std::cmp::Ordering::Less,
+                        (false, true) => std::cmp::Ordering::Greater,
+                        _ => a.name.cmp(&b.name),
                     });
                 }
 

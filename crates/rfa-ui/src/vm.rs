@@ -84,7 +84,9 @@ fn node_vm(state: &AppState, node: &FsNode, selected: bool, focused: bool) -> No
     let dimensions_label = node
         .dimensions
         .map_or_else(String::new, |(w, h)| format!("{w} × {h}"));
-    let duration_label = node.duration_sec.map_or_else(String::new, logic::format_duration);
+    let duration_label = node
+        .duration_sec
+        .map_or_else(String::new, logic::format_duration);
 
     NodeVm {
         id: s(&node.id),
@@ -97,7 +99,9 @@ fn node_vm(state: &AppState, node: &FsNode, selected: bool, focused: bool) -> No
         type_label: s(&chip.type_label),
         modified_label: s(&modified_label),
         modified_full_label: s(&logic::format_date_time(node.modified_at)),
-        deleted_label: s(&node.trashed_at.map_or_else(String::new, logic::format_short_date)),
+        deleted_label: s(&node
+            .trashed_at
+            .map_or_else(String::new, logic::format_short_date)),
         trashed_from: s(node.trashed_from_path.as_deref().unwrap_or("")),
         dimensions_label: s(&dimensions_label),
         duration_label: s(&duration_label),
@@ -473,17 +477,32 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             "{} free",
             logic::format_bytes(capacity_bytes.saturating_sub(used_bytes))
         )),
-        storage_used_label: s(&format!("{} used of 128 GB", logic::format_bytes(used_bytes))),
+        storage_used_label: s(&format!(
+            "{} used of 128 GB",
+            logic::format_bytes(used_bytes)
+        )),
         storage_percent: pct,
         seg_images: 28.0,
         seg_videos: 32.0,
         seg_docs: 18.0,
         seg_other: 22.0,
         legend: model(vec![
-            LegendVm { label: s("Images"), color: hex_color("#FB8C00") },
-            LegendVm { label: s("Video"), color: hex_color("#9C27B0") },
-            LegendVm { label: s("Docs"), color: hex_color("#5E6E82") },
-            LegendVm { label: s("Other"), color: hex_color("#8E8A94") },
+            LegendVm {
+                label: s("Images"),
+                color: hex_color("#FB8C00"),
+            },
+            LegendVm {
+                label: s("Video"),
+                color: hex_color("#9C27B0"),
+            },
+            LegendVm {
+                label: s("Docs"),
+                color: hex_color("#5E6E82"),
+            },
+            LegendVm {
+                label: s("Other"),
+                color: hex_color("#8E8A94"),
+            },
         ]),
         categories: model(categories),
         tools: model(tools),
@@ -546,7 +565,12 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
 
     let browser = BrowserVm {
         dual: state.dual_pane,
-        primary: build_pane_vm(state, &state.primary_pane, "primary", state.active_pane == 0),
+        primary: build_pane_vm(
+            state,
+            &state.primary_pane,
+            "primary",
+            state.active_pane == 0,
+        ),
         secondary: build_pane_vm(
             state,
             &state.secondary_pane,
@@ -562,10 +586,26 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
     let inspector = if let Some(n) = focused_node {
         let nvm = node_vm(state, n, false, true);
         let props = vec![
-            PropertyVm { label: s("Kind"), value: nvm.type_label.clone(), mono: false },
-            PropertyVm { label: s("Size"), value: nvm.size_label.clone(), mono: false },
-            PropertyVm { label: s("Modified"), value: nvm.modified_full_label.clone(), mono: false },
-            PropertyVm { label: s("Path"), value: nvm.path.clone(), mono: true },
+            PropertyVm {
+                label: s("Kind"),
+                value: nvm.type_label.clone(),
+                mono: false,
+            },
+            PropertyVm {
+                label: s("Size"),
+                value: nvm.size_label.clone(),
+                mono: false,
+            },
+            PropertyVm {
+                label: s("Modified"),
+                value: nvm.modified_full_label.clone(),
+                mono: false,
+            },
+            PropertyVm {
+                label: s("Path"),
+                value: nvm.path.clone(),
+                mono: true,
+            },
         ];
         InspectorVm {
             visible: state.inspector_open,
@@ -615,7 +655,10 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             done: j.status == JobStatus::Done,
             can_pause: j.status == JobStatus::Running,
             can_resume: j.status == JobStatus::Paused,
-            can_cancel: matches!(j.status, JobStatus::Running | JobStatus::Paused | JobStatus::Queued),
+            can_cancel: matches!(
+                j.status,
+                JobStatus::Running | JobStatus::Paused | JobStatus::Queued
+            ),
         })
         .collect();
 
@@ -658,7 +701,11 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             pin: s(&p.pairing_pin),
             distance_label: s(&p.distance_label),
             initials: s(&p.name.chars().take(2).collect::<String>()),
-            status_label: s(if p.trusted { "Trusted" } else { "Needs pairing" }),
+            status_label: s(if p.trusted {
+                "Trusted"
+            } else {
+                "Needs pairing"
+            }),
             is_selected: state.selected_peer_id.as_deref() == Some(p.id.as_str()),
         })
         .collect();
@@ -699,9 +746,21 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         queued: model(queued),
         visibility: s(state.settings.ferry_visibility.as_str()),
         visibility_options: model(vec![
-            opt("off", "Off", state.settings.ferry_visibility == FerryVisibility::Off),
-            opt("trusted", "Trusted", state.settings.ferry_visibility == FerryVisibility::Trusted),
-            opt("everyone", "Everyone", state.settings.ferry_visibility == FerryVisibility::Everyone),
+            opt(
+                "off",
+                "Off",
+                state.settings.ferry_visibility == FerryVisibility::Off,
+            ),
+            opt(
+                "trusted",
+                "Trusted",
+                state.settings.ferry_visibility == FerryVisibility::Trusted,
+            ),
+            opt(
+                "everyone",
+                "Everyone",
+                state.settings.ferry_visibility == FerryVisibility::Everyone,
+            ),
         ]),
         pairing: pairing_peer.is_some(),
         pairing_pin: s(pairing_peer.map_or("", |p| p.pairing_pin.as_str())),
@@ -723,8 +782,16 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             username: s(&r.username),
             auth_label: s(r.auth_method.as_str()),
             connected: r.connected,
-            last_connected_label: s(&r.last_connected_at.map_or_else(|| "Never".into(), logic::format_short_date)),
-            path_label: s(&format!("{}://{}@{}:{}", r.protocol.as_str(), r.username, r.host, r.port)),
+            last_connected_label: s(&r
+                .last_connected_at
+                .map_or_else(|| "Never".into(), logic::format_short_date)),
+            path_label: s(&format!(
+                "{}://{}@{}:{}",
+                r.protocol.as_str(),
+                r.username,
+                r.host,
+                r.port
+            )),
             icon: s("server"),
         })
         .collect();
@@ -740,29 +807,60 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
     let settings = SettingsVm {
         theme: s(state.settings.theme.as_str()),
         theme_options: model(vec![
-            opt("system", "System", state.settings.theme == ThemeMode::System),
+            opt(
+                "system",
+                "System",
+                state.settings.theme == ThemeMode::System,
+            ),
             opt("light", "Light", state.settings.theme == ThemeMode::Light),
             opt("dark", "Dark", state.settings.theme == ThemeMode::Dark),
         ]),
         dynamic_color: state.settings.dynamic_color,
         density: s(state.settings.density.as_str()),
         density_options: model(vec![
-            opt("standard", "Standard", state.settings.density == Density::Standard),
-            opt("compact", "Compact", state.settings.density == Density::Compact),
+            opt(
+                "standard",
+                "Standard",
+                state.settings.density == Density::Standard,
+            ),
+            opt(
+                "compact",
+                "Compact",
+                state.settings.density == Density::Compact,
+            ),
         ]),
         default_sort: s(state.settings.default_sort.as_str()),
         sort_options: model(vec![
-            opt("name", "Name", state.settings.default_sort == SortField::Name),
-            opt("size", "Size", state.settings.default_sort == SortField::Size),
-            opt("modifiedAt", "Date", state.settings.default_sort == SortField::ModifiedAt),
-            opt("type", "Type", state.settings.default_sort == SortField::Type),
+            opt(
+                "name",
+                "Name",
+                state.settings.default_sort == SortField::Name,
+            ),
+            opt(
+                "size",
+                "Size",
+                state.settings.default_sort == SortField::Size,
+            ),
+            opt(
+                "modifiedAt",
+                "Date",
+                state.settings.default_sort == SortField::ModifiedAt,
+            ),
+            opt(
+                "type",
+                "Type",
+                state.settings.default_sort == SortField::Type,
+            ),
         ]),
         show_hidden: state.settings.show_hidden,
         thumbnails: state.settings.thumbnails_enabled,
         name_index: state.settings.name_index_enabled,
         cache_used_label: s(&format!("{} MB used", state.settings.cache_used_mb)),
         cache_budget_label: s(&format!("{} MB", state.settings.cache_budget_mb)),
-        cache_percent: ((state.settings.cache_used_mb as f32 / state.settings.cache_budget_mb.max(1) as f32) * 100.0).min(100.0),
+        cache_percent: ((state.settings.cache_used_mb as f32
+            / state.settings.cache_budget_mb.max(1) as f32)
+            * 100.0)
+            .min(100.0),
         cache_options: model(vec![
             opt("32", "32 MB", state.settings.cache_budget_mb == 32),
             opt("64", "64 MB", state.settings.cache_budget_mb == 64),
@@ -770,9 +868,21 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         ]),
         ferry_visibility: s(state.settings.ferry_visibility.as_str()),
         ferry_options: model(vec![
-            opt("off", "Off", state.settings.ferry_visibility == FerryVisibility::Off),
-            opt("trusted", "Trusted", state.settings.ferry_visibility == FerryVisibility::Trusted),
-            opt("everyone", "Everyone", state.settings.ferry_visibility == FerryVisibility::Everyone),
+            opt(
+                "off",
+                "Off",
+                state.settings.ferry_visibility == FerryVisibility::Off,
+            ),
+            opt(
+                "trusted",
+                "Trusted",
+                state.settings.ferry_visibility == FerryVisibility::Trusted,
+            ),
+            opt(
+                "everyone",
+                "Everyone",
+                state.settings.ferry_visibility == FerryVisibility::Everyone,
+            ),
         ]),
         trash_retention: s(&state.settings.trash_retention_days.to_string()),
         retention_options: model(vec![
@@ -823,10 +933,26 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         regex_error: s(bulk_preview.regex_error.as_deref().unwrap_or("")),
         transform: s(state.bulk.options.case_transform.as_str()),
         transform_options: model(vec![
-            opt("none", "None", state.bulk.options.case_transform == CaseTransform::None),
-            opt("lower", "lower", state.bulk.options.case_transform == CaseTransform::Lower),
-            opt("upper", "UPPER", state.bulk.options.case_transform == CaseTransform::Upper),
-            opt("title", "Title", state.bulk.options.case_transform == CaseTransform::Title),
+            opt(
+                "none",
+                "None",
+                state.bulk.options.case_transform == CaseTransform::None,
+            ),
+            opt(
+                "lower",
+                "lower",
+                state.bulk.options.case_transform == CaseTransform::Lower,
+            ),
+            opt(
+                "upper",
+                "UPPER",
+                state.bulk.options.case_transform == CaseTransform::Upper,
+            ),
+            opt(
+                "title",
+                "Title",
+                state.bulk.options.case_transform == CaseTransform::Title,
+            ),
         ]),
         number_position: s(state.bulk.options.number_position.as_str()),
         start_number: s(&state.bulk.start_number_text),
@@ -863,10 +989,26 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             visible: true,
             title: s(&format!("Properties — {}", n.name)),
             rows: model(vec![
-                PropertyVm { label: s("Type"), value: nvm.type_label.clone(), mono: false },
-                PropertyVm { label: s("Size"), value: nvm.size_label.clone(), mono: false },
-                PropertyVm { label: s("Path"), value: nvm.path.clone(), mono: true },
-                PropertyVm { label: s("Modified"), value: nvm.modified_full_label.clone(), mono: false },
+                PropertyVm {
+                    label: s("Type"),
+                    value: nvm.type_label.clone(),
+                    mono: false,
+                },
+                PropertyVm {
+                    label: s("Size"),
+                    value: nvm.size_label.clone(),
+                    mono: false,
+                },
+                PropertyVm {
+                    label: s("Path"),
+                    value: nvm.path.clone(),
+                    mono: true,
+                },
+                PropertyVm {
+                    label: s("Modified"),
+                    value: nvm.modified_full_label.clone(),
+                    mono: false,
+                },
             ]),
             node: nvm,
             digest: s(&logic::compute_sha256_hex(&n.name)),
@@ -992,7 +1134,10 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         sidebar_locations: model(sidebar_locations),
         sidebar_pinned: model(sidebar_pinned),
         storage_percent: pct,
-        storage_label: s(&format!("{} used of 128 GB", logic::format_bytes(used_bytes))),
+        storage_label: s(&format!(
+            "{} used of 128 GB",
+            logic::format_bytes(used_bytes)
+        )),
         storage_side_title: s("Internal storage"),
         pending_transfers,
         remote_enabled: state.settings.remote_enabled,
@@ -1038,11 +1183,27 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             filter: s(state.search_filter.as_str()),
             filters: model(vec![
                 opt("all", "All", state.search_filter == SearchFilter::All),
-                opt("folder", "Folders", state.search_filter == SearchFilter::Folder),
-                opt("image", "Images", state.search_filter == SearchFilter::Image),
-                opt("document", "Docs", state.search_filter == SearchFilter::Document),
+                opt(
+                    "folder",
+                    "Folders",
+                    state.search_filter == SearchFilter::Folder,
+                ),
+                opt(
+                    "image",
+                    "Images",
+                    state.search_filter == SearchFilter::Image,
+                ),
+                opt(
+                    "document",
+                    "Docs",
+                    state.search_filter == SearchFilter::Document,
+                ),
                 opt("code", "Code", state.search_filter == SearchFilter::Code),
-                opt("archive", "Archives", state.search_filter == SearchFilter::Archive),
+                opt(
+                    "archive",
+                    "Archives",
+                    state.search_filter == SearchFilter::Archive,
+                ),
                 opt("media", "Media", state.search_filter == SearchFilter::Media),
             ]),
             indexed_label: s(&format!(
@@ -1119,9 +1280,21 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                 .map_or("", |c| c.existing_name.as_str())),
             policy: s(state.conflict.policy.as_str()),
             policy_options: model(vec![
-                opt("replace", "Replace", state.conflict.policy == ConflictPolicy::Replace),
-                opt("keep_both", "Keep both", state.conflict.policy == ConflictPolicy::KeepBoth),
-                opt("skip", "Skip", state.conflict.policy == ConflictPolicy::Skip),
+                opt(
+                    "replace",
+                    "Replace",
+                    state.conflict.policy == ConflictPolicy::Replace,
+                ),
+                opt(
+                    "keep_both",
+                    "Keep both",
+                    state.conflict.policy == ConflictPolicy::KeepBoth,
+                ),
+                opt(
+                    "skip",
+                    "Skip",
+                    state.conflict.policy == ConflictPolicy::Skip,
+                ),
             ]),
             count: state
                 .conflict
@@ -1158,10 +1331,17 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             format: s(state.compress.format.as_str()),
             format_options: model(vec![
                 opt("zip", "ZIP", state.compress.format == ArchiveFormat::Zip),
-                opt("tar.gz", "TAR.GZ", state.compress.format == ArchiveFormat::TarGz),
+                opt(
+                    "tar.gz",
+                    "TAR.GZ",
+                    state.compress.format == ArchiveFormat::TarGz,
+                ),
                 opt("7z", "7Z", state.compress.format == ArchiveFormat::SevenZ),
             ]),
-            item_count_label: s(&format!("{} items selected", state.compress.source_ids.len())),
+            item_count_label: s(&format!(
+                "{} items selected",
+                state.compress.source_ids.len()
+            )),
             confirm_label: s("Compress"),
             error: s(state.compress.error.as_deref().unwrap_or("")),
             message: s("Archive will be created in the current folder."),

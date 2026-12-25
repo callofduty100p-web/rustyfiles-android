@@ -41,7 +41,9 @@ pub fn format_short_date(ts_ms: i64) -> String {
     let days = secs / 86400;
     // Compute date from days since epoch (UTC)
     let (year, month, day) = days_to_ymd(days);
-    const MONTHS: &[&str] = &["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: &[&str] = &[
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     format!("{:02} {} {}", day, MONTHS[(month - 1) as usize], year)
 }
 
@@ -50,7 +52,9 @@ pub fn format_short_date_day_month(ts_ms: i64) -> String {
     let secs = ts_ms / 1000;
     let days = secs / 86400;
     let (_, month, day) = days_to_ymd(days);
-    const MONTHS: &[&str] = &["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: &[&str] = &[
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     format!("{} {}", day, MONTHS[(month - 1) as usize])
 }
 
@@ -96,7 +100,11 @@ fn days_to_ymd(mut days: i64) -> (i32, u32, u32) {
     const DAYS: [i64; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     let mut month = 1;
     for &dim in &DAYS {
-        let dim_adj = if month == 2 && is_leap_year(year) { dim + 1 } else { dim };
+        let dim_adj = if month == 2 && is_leap_year(year) {
+            dim + 1
+        } else {
+            dim
+        };
         if days >= dim_adj {
             days -= dim_adj;
             month += 1;
@@ -127,7 +135,8 @@ pub fn get_file_category(node: &FsNode) -> FileCategory {
     match ext.as_str() {
         "jpg" | "jpeg" | "png" | "webp" | "gif" | "svg" | "heic" => FileCategory::Image,
         "pdf" | "doc" | "docx" | "xlsx" | "csv" | "txt" | "md" | "rtf" => FileCategory::Document,
-        "rs" | "ts" | "tsx" | "js" | "mjs" | "json" | "toml" | "yaml" | "yml" | "kt" | "gradle" | "css" | "html" | "sh" | "py" => FileCategory::Code,
+        "rs" | "ts" | "tsx" | "js" | "mjs" | "json" | "toml" | "yaml" | "yml" | "kt" | "gradle"
+        | "css" | "html" | "sh" | "py" => FileCategory::Code,
         "zip" | "tar" | "gz" | "7z" | "rar" | "iso" | "bz2" | "xz" => FileCategory::Archive,
         "mp3" | "flac" | "wav" | "ogg" | "m4a" => FileCategory::Audio,
         "mp4" | "mkv" | "mov" | "webm" => FileCategory::Video,
@@ -138,7 +147,8 @@ pub fn get_file_category(node: &FsNode) -> FileCategory {
 pub fn get_extension(name: &str) -> String {
     let trimmed = name.trim();
     if let Some(dot) = trimmed.rfind('.')
-        && dot > 0 && dot < trimmed.len() - 1
+        && dot > 0
+        && dot < trimmed.len() - 1
     {
         return trimmed[dot + 1..].to_lowercase();
     }
@@ -147,7 +157,8 @@ pub fn get_extension(name: &str) -> String {
 
 pub fn split_name_and_ext(name: &str) -> (String, String) {
     if let Some(dot) = name.rfind('.')
-        && dot > 0 && dot < name.len() - 1
+        && dot > 0
+        && dot < name.len() - 1
     {
         return (name[..dot].to_string(), name[dot..].to_string());
     }
@@ -177,23 +188,49 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
 
     let ext = get_extension(name);
     match ext.as_str() {
-        "pdf" => ChipMeta { label: "PDF".to_string(), type_label: "PDF document".to_string(), bg_token: "--chip-pdf-bg", fg_token: "--chip-pdf-fg" },
+        "pdf" => ChipMeta {
+            label: "PDF".to_string(),
+            type_label: "PDF document".to_string(),
+            bg_token: "--chip-pdf-bg",
+            fg_token: "--chip-pdf-fg",
+        },
         "zip" | "tar" | "gz" | "7z" => ChipMeta {
-            label: if ext == "gz" { "TGZ".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext == "gz" {
+                "TGZ".to_string()
+            } else {
+                ext.to_uppercase()[..3.min(ext.len())].to_string()
+            },
             type_label: "Archive".to_string(),
             bg_token: "--chip-zip-bg",
             fg_token: "--chip-zip-fg",
         },
-        "xls" | "xlsx" | "csv" => ChipMeta { label: "XLS".to_string(), type_label: "Spreadsheet".to_string(), bg_token: "--chip-xls-bg", fg_token: "--chip-xls-fg" },
+        "xls" | "xlsx" | "csv" => ChipMeta {
+            label: "XLS".to_string(),
+            type_label: "Spreadsheet".to_string(),
+            bg_token: "--chip-xls-bg",
+            fg_token: "--chip-xls-fg",
+        },
         "jpg" | "jpeg" | "png" | "webp" => ChipMeta {
-            label: if ext == "jpeg" { "JPG".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext == "jpeg" {
+                "JPG".to_string()
+            } else {
+                ext.to_uppercase()[..3.min(ext.len())].to_string()
+            },
             type_label: "Image".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
         },
         "txt" | "md" | "log" => ChipMeta {
-            label: if ext == "md" { "MD".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
-            type_label: if ext == "md" { "Markdown".to_string() } else { "Text document".to_string() },
+            label: if ext == "md" {
+                "MD".to_string()
+            } else {
+                ext.to_uppercase()[..3.min(ext.len())].to_string()
+            },
+            type_label: if ext == "md" {
+                "Markdown".to_string()
+            } else {
+                "Text document".to_string()
+            },
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
         },
@@ -204,12 +241,21 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             fg_token: "--chip-neutral-fg",
         },
         "flac" | "mp3" | "wav" => ChipMeta {
-            label: if ext == "flac" { "FLC".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext == "flac" {
+                "FLC".to_string()
+            } else {
+                ext.to_uppercase()[..3.min(ext.len())].to_string()
+            },
             type_label: "Audio".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
         },
-        "apk" => ChipMeta { label: "APK".to_string(), type_label: "Android package".to_string(), bg_token: "--chip-zip-bg", fg_token: "--chip-zip-fg" },
+        "apk" => ChipMeta {
+            label: "APK".to_string(),
+            type_label: "Android package".to_string(),
+            bg_token: "--chip-zip-bg",
+            fg_token: "--chip-zip-fg",
+        },
         "rs" | "ts" | "tsx" | "json" | "toml" => ChipMeta {
             label: match ext.as_str() {
                 "json" => "JSN".to_string(),
@@ -221,7 +267,11 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             fg_token: "--chip-xls-fg",
         },
         _ => ChipMeta {
-            label: if ext.is_empty() { "DOC".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
+            label: if ext.is_empty() {
+                "DOC".to_string()
+            } else {
+                ext.to_uppercase()[..3.min(ext.len())].to_string()
+            },
             type_label: "File".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
@@ -244,8 +294,12 @@ pub fn compute_preview_digest(input: &str) -> String {
         let ch_val = ch as u32;
         h1 = h1.wrapping_mul(2654435761).wrapping_add(ch_val);
         h2 = h2.wrapping_mul(1597334677).wrapping_add(ch_val);
-        h3 = h3.wrapping_mul(2246822507).wrapping_add(ch_val.wrapping_add(i as u32));
-        h4 = h4.wrapping_mul(3266489909).wrapping_add(ch_val.wrapping_mul(31));
+        h3 = h3
+            .wrapping_mul(2246822507)
+            .wrapping_add(ch_val.wrapping_add(i as u32));
+        h4 = h4
+            .wrapping_mul(3266489909)
+            .wrapping_add(ch_val.wrapping_mul(31));
     }
 
     let hex = |n: u32| format!("{:08x}", n);
@@ -270,9 +324,17 @@ pub fn compute_sha256_hex(input: &str) -> String {
 pub fn window_text_lines(text: &str, max_lines: usize) -> WindowedText {
     let all: Vec<String> = text.lines().map(|s| s.to_string()).collect();
     if all.len() <= max_lines {
-        return WindowedText { lines: all.clone(), total_lines: all.len(), truncated: false };
+        return WindowedText {
+            lines: all.clone(),
+            total_lines: all.len(),
+            truncated: false,
+        };
     }
-    WindowedText { lines: all[..max_lines].to_vec(), total_lines: all.len(), truncated: true }
+    WindowedText {
+        lines: all[..max_lines].to_vec(),
+        total_lines: all.len(),
+        truncated: true,
+    }
 }
 
 /// Format hex dump (ports formatHexDump).
@@ -287,7 +349,11 @@ pub fn format_hex_dump(text: &str, max_bytes: usize) -> Vec<HexRow> {
         for (i, &b) in slice.iter().enumerate() {
             if i < 16 {
                 hex_parts.push(format!("{:02x}", b));
-                ascii.push(if (32..=126).contains(&b) { b as char } else { '.' });
+                ascii.push(if (32..=126).contains(&b) {
+                    b as char
+                } else {
+                    '.'
+                });
             }
         }
         // Pad to 16
@@ -296,7 +362,11 @@ pub fn format_hex_dump(text: &str, max_bytes: usize) -> Vec<HexRow> {
             ascii.push(' ');
         }
         let hex_bytes = format!("{}  {}", hex_parts[..8].join(" "), hex_parts[8..].join(" "));
-        rows.push(HexRow { offset: format!("{:08x}", offset), hex_bytes, ascii });
+        rows.push(HexRow {
+            offset: format!("{:08x}", offset),
+            hex_bytes,
+            ascii,
+        });
     }
     rows
 }
@@ -304,8 +374,41 @@ pub fn format_hex_dump(text: &str, max_bytes: usize) -> Vec<HexRow> {
 /// Tokenize a single code line (ports tokenizeCodeLine).
 pub fn tokenize_code_line(line: &str) -> Vec<CodeToken> {
     const KEYWORDS: &[&str] = &[
-        "pub", "fn", "struct", "enum", "impl", "const", "let", "mut", "if", "else", "match", "return", "use", "mod", "for", "in", "while", "where", "true", "false", "self", "Self", "async", "await",
-        "import", "export", "type", "interface", "function", "from", "class", "extends", "new", "null", "undefined",
+        "pub",
+        "fn",
+        "struct",
+        "enum",
+        "impl",
+        "const",
+        "let",
+        "mut",
+        "if",
+        "else",
+        "match",
+        "return",
+        "use",
+        "mod",
+        "for",
+        "in",
+        "while",
+        "where",
+        "true",
+        "false",
+        "self",
+        "Self",
+        "async",
+        "await",
+        "import",
+        "export",
+        "type",
+        "interface",
+        "function",
+        "from",
+        "class",
+        "extends",
+        "new",
+        "null",
+        "undefined",
     ];
     let keywords: HashSet<&str> = KEYWORDS.iter().copied().collect();
 
@@ -315,7 +418,10 @@ pub fn tokenize_code_line(line: &str) -> Vec<CodeToken> {
     while i < chars.len() {
         // Line comment
         if i + 1 < chars.len() && chars[i] == '/' && chars[i + 1] == '/' {
-            tokens.push(CodeToken { kind: TokenKind::Comment, text: chars[i..].iter().collect() });
+            tokens.push(CodeToken {
+                kind: TokenKind::Comment,
+                text: chars[i..].iter().collect(),
+            });
             break;
         }
         // String literal
@@ -333,17 +439,32 @@ pub fn tokenize_code_line(line: &str) -> Vec<CodeToken> {
                 }
                 j += 1;
             }
-            tokens.push(CodeToken { kind: TokenKind::String, text: chars[i..j].iter().collect() });
+            tokens.push(CodeToken {
+                kind: TokenKind::String,
+                text: chars[i..j].iter().collect(),
+            });
             i = j;
             continue;
         }
         // Number
-        if chars[i].is_ascii_digit() && (i == 0 || !chars[i - 1].is_alphanumeric() && chars[i - 1] != '_') {
+        if chars[i].is_ascii_digit()
+            && (i == 0 || !chars[i - 1].is_alphanumeric() && chars[i - 1] != '_')
+        {
             let mut j = i + 1;
-            while j < chars.len() && (chars[j].is_ascii_digit() || chars[j].is_ascii_hexdigit() || chars[j] == '.' || chars[j] == 'x' || chars[j] == 'X' || chars[j] == '_') {
+            while j < chars.len()
+                && (chars[j].is_ascii_digit()
+                    || chars[j].is_ascii_hexdigit()
+                    || chars[j] == '.'
+                    || chars[j] == 'x'
+                    || chars[j] == 'X'
+                    || chars[j] == '_')
+            {
                 j += 1;
             }
-            tokens.push(CodeToken { kind: TokenKind::Number, text: chars[i..j].iter().collect() });
+            tokens.push(CodeToken {
+                kind: TokenKind::Number,
+                text: chars[i..j].iter().collect(),
+            });
             i = j;
             continue;
         }
@@ -356,7 +477,9 @@ pub fn tokenize_code_line(line: &str) -> Vec<CodeToken> {
             let word: String = chars[i..j].iter().collect();
             let kind = if keywords.contains(word.as_str()) {
                 TokenKind::Keyword
-            } else if word.chars().next().is_some_and(|c| c.is_ascii_uppercase()) && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            } else if word.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            {
                 TokenKind::Type
             } else {
                 TokenKind::Plain
@@ -367,10 +490,19 @@ pub fn tokenize_code_line(line: &str) -> Vec<CodeToken> {
         }
         // Plain character(s)
         let mut j = i + 1;
-        while j < chars.len() && !chars[j].is_ascii_alphanumeric() && chars[j] != '_' && chars[j] != '"' && chars[j] != '\'' && chars[j] != '/' {
+        while j < chars.len()
+            && !chars[j].is_ascii_alphanumeric()
+            && chars[j] != '_'
+            && chars[j] != '"'
+            && chars[j] != '\''
+            && chars[j] != '/'
+        {
             j += 1;
         }
-        tokens.push(CodeToken { kind: TokenKind::Plain, text: chars[i..j].iter().collect() });
+        tokens.push(CodeToken {
+            kind: TokenKind::Plain,
+            text: chars[i..j].iter().collect(),
+        });
         i = j;
     }
     tokens
@@ -396,9 +528,15 @@ fn build_name_index(nodes: &[FsNode], show_hidden: bool) -> Vec<SearchIndexEntry
     }
     let mut entries = Vec::new();
     for node in nodes {
-        if node.backend == BackendKind::Trash { continue; }
-        if node.id.starts_with("root:") { continue; }
-        if !show_hidden && (node.hidden || node.name.starts_with('.')) { continue; }
+        if node.backend == BackendKind::Trash {
+            continue;
+        }
+        if node.id.starts_with("root:") {
+            continue;
+        }
+        if !show_hidden && (node.hidden || node.name.starts_with('.')) {
+            continue;
+        }
         let parent_path = if let Some(pid) = &node.parent_id {
             get_display_path(nodes, pid)
         } else {
@@ -415,13 +553,21 @@ fn build_name_index(nodes: &[FsNode], show_hidden: bool) -> Vec<SearchIndexEntry
 }
 
 /// Search nodes (ports queryNameIndex + buildNameIndex).
-pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: SearchFilter) -> Vec<SearchHit> {
+pub fn search_nodes(
+    nodes: &[FsNode],
+    show_hidden: bool,
+    query: &str,
+    filter: SearchFilter,
+) -> Vec<SearchHit> {
     let index = build_name_index(nodes, show_hidden);
     let query = query.trim().to_lowercase();
     let has_wildcard = query.contains('*') || query.contains('?');
     let wildcard_regex = if has_wildcard {
         let pattern = query
-            .replace(['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'], "\\$&")
+            .replace(
+                ['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'],
+                "\\$&",
+            )
             .replace('*', ".*")
             .replace('?', ".");
         Regex::new(&format!("^{}$", pattern)).ok()
@@ -434,14 +580,18 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
         // Filter
         let cat_match = match filter {
             SearchFilter::All => true,
-            SearchFilter::Media => entry.category == FileCategory::Audio || entry.category == FileCategory::Video,
+            SearchFilter::Media => {
+                entry.category == FileCategory::Audio || entry.category == FileCategory::Video
+            }
             SearchFilter::Folder => entry.category == FileCategory::Folder,
             SearchFilter::Image => entry.category == FileCategory::Image,
             SearchFilter::Document => entry.category == FileCategory::Document,
             SearchFilter::Code => entry.category == FileCategory::Code,
             SearchFilter::Archive => entry.category == FileCategory::Archive,
         };
-        if !cat_match { continue; }
+        if !cat_match {
+            continue;
+        }
 
         if query.is_empty() {
             matched.push((entry, 0));
@@ -456,7 +606,13 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
         }
 
         if let Some(idx) = entry.lower_name.find(&query) {
-            let score = if entry.lower_name == query { 100 } else if idx == 0 { 50 } else { 25 };
+            let score = if entry.lower_name == query {
+                100
+            } else if idx == 0 {
+                50
+            } else {
+                25
+            };
             matched.push((entry, score));
             continue;
         }
@@ -477,16 +633,34 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
 
     matched.sort_by(|a, b| {
         let score_cmp = b.1.cmp(&a.1);
-        if score_cmp != std::cmp::Ordering::Equal { return score_cmp; }
-        let a_dir = if a.0.node_id.starts_with("dir:") { 0 } else { 1 }; // approximation
-        let b_dir = if b.0.node_id.starts_with("dir:") { 0 } else { 1 };
+        if score_cmp != std::cmp::Ordering::Equal {
+            return score_cmp;
+        }
+        let a_dir = if a.0.node_id.starts_with("dir:") {
+            0
+        } else {
+            1
+        }; // approximation
+        let b_dir = if b.0.node_id.starts_with("dir:") {
+            0
+        } else {
+            1
+        };
         let dir_cmp = a_dir.cmp(&b_dir);
-        if dir_cmp != std::cmp::Ordering::Equal { return dir_cmp; }
+        if dir_cmp != std::cmp::Ordering::Equal {
+            return dir_cmp;
+        }
         // Natural name compare
         natural_compare(&a.0.lower_name, &b.0.lower_name)
     });
 
-    matched.into_iter().map(|(e, _)| SearchHit { node_id: e.node_id, parent_path: e.parent_path }).collect()
+    matched
+        .into_iter()
+        .map(|(e, _)| SearchHit {
+            node_id: e.node_id,
+            parent_path: e.parent_path,
+        })
+        .collect()
 }
 
 /// Count indexed nodes (ports indexedCount).
@@ -506,16 +680,26 @@ pub fn natural_compare(a: &str, b: &str) -> std::cmp::Ordering {
         if ca.is_ascii_digit() && cb.is_ascii_digit() {
             // Parse numbers
             let mut ni = i;
-            while ni < a_bytes.len() && a_bytes[ni].is_ascii_digit() { ni += 1; }
+            while ni < a_bytes.len() && a_bytes[ni].is_ascii_digit() {
+                ni += 1;
+            }
             let mut nj = j;
-            while nj < b_bytes.len() && b_bytes[nj].is_ascii_digit() { nj += 1; }
+            while nj < b_bytes.len() && b_bytes[nj].is_ascii_digit() {
+                nj += 1;
+            }
             let na: i64 = a[i..ni].parse().unwrap_or(0);
             let nb: i64 = b[j..nj].parse().unwrap_or(0);
-            if na != nb { return na.cmp(&nb); }
-            i = ni; j = nj;
+            if na != nb {
+                return na.cmp(&nb);
+            }
+            i = ni;
+            j = nj;
         } else {
-            if ca != cb { return ca.cmp(&cb); }
-            i += 1; j += 1;
+            if ca != cb {
+                return ca.cmp(&cb);
+            }
+            i += 1;
+            j += 1;
         }
     }
     a_bytes.len().cmp(&b_bytes.len())
@@ -530,21 +714,21 @@ pub fn apply_case(value: &str, mode: CaseTransform) -> String {
     match mode {
         CaseTransform::Lower => value.to_lowercase(),
         CaseTransform::Upper => value.to_uppercase(),
-        CaseTransform::Title => {
-            value.to_lowercase()
-                .split_whitespace()
-                .map(|w| {
-                    let mut chars = w.chars();
-                    match chars.next() {
-                        None => String::new(),
-                        Some(c) => c.to_uppercase().chain(chars).collect(),
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(" ")
-        }
+        CaseTransform::Title => value
+            .to_lowercase()
+            .split_whitespace()
+            .map(|w| {
+                let mut chars = w.chars();
+                match chars.next() {
+                    None => String::new(),
+                    Some(c) => c.to_uppercase().chain(chars).collect(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
         CaseTransform::Kebab => {
-            value.trim()
+            value
+                .trim()
                 .replace([' ', '_'], "-")
                 .chars()
                 .fold(String::new(), |mut acc, c| {
@@ -556,7 +740,8 @@ pub fn apply_case(value: &str, mode: CaseTransform) -> String {
                 })
         }
         CaseTransform::Snake => {
-            value.trim()
+            value
+                .trim()
                 .replace([' ', '-'], "_")
                 .chars()
                 .fold(String::new(), |mut acc, c| {
@@ -572,11 +757,18 @@ pub fn apply_case(value: &str, mode: CaseTransform) -> String {
 }
 
 /// Bulk rename preview (ports previewBulkRename).
-pub fn bulk_rename_preview(targets: &[FsNode], opts: &BulkRenameOptions, sibling_names: &[String]) -> BulkRenamePreview {
+pub fn bulk_rename_preview(
+    targets: &[FsNode],
+    opts: &BulkRenameOptions,
+    sibling_names: &[String],
+) -> BulkRenamePreview {
     let mut regex: Option<Regex> = None;
     if !opts.find.is_empty() && opts.use_regex {
         let _flags = if opts.case_sensitive { "" } else { "i" };
-        regex = RegexBuilder::new(&opts.find).case_insensitive(!opts.case_sensitive).build().ok();
+        regex = RegexBuilder::new(&opts.find)
+            .case_insensitive(!opts.case_sensitive)
+            .build()
+            .ok();
     }
 
     let target_old_names: HashSet<String> = targets.iter().map(|t| t.name.to_lowercase()).collect();
@@ -585,7 +777,11 @@ pub fn bulk_rename_preview(targets: &[FsNode], opts: &BulkRenameOptions, sibling
 
     for (idx, item) in targets.iter().enumerate() {
         let keep_ext = opts.preserve_extension && item.kind != NodeKind::Dir;
-        let (mut stem, ext) = if keep_ext { split_name_and_ext(&item.name) } else { (item.name.clone(), String::new()) };
+        let (mut stem, ext) = if keep_ext {
+            split_name_and_ext(&item.name)
+        } else {
+            (item.name.clone(), String::new())
+        };
 
         // Find/replace
         if !opts.find.is_empty() {
@@ -647,13 +843,16 @@ pub fn bulk_rename_preview(targets: &[FsNode], opts: &BulkRenameOptions, sibling
     }
 
     // Collision check
-    let static_siblings: HashSet<String> = sibling_names.iter()
+    let static_siblings: HashSet<String> = sibling_names
+        .iter()
         .map(|s| s.to_lowercase())
         .filter(|s| !target_old_names.contains(s))
         .collect();
 
     for row in &mut rows {
-        if row.error.is_some() { continue; }
+        if row.error.is_some() {
+            continue;
+        }
         let lower = row.new_name.to_lowercase();
         if seen_new_names.get(&lower).copied().unwrap_or(0) > 1 {
             row.error = Some("Duplicate name in batch.".to_string());
@@ -665,7 +864,12 @@ pub fn bulk_rename_preview(targets: &[FsNode], opts: &BulkRenameOptions, sibling
     let has_errors = rows.iter().any(|r| r.error.is_some());
     let change_count = rows.iter().filter(|r| r.changed).count();
 
-    BulkRenamePreview { rows, regex_error: None, has_errors, change_count }
+    BulkRenamePreview {
+        rows,
+        regex_error: None,
+        has_errors,
+        change_count,
+    }
 }
 
 // ============================================================================
@@ -674,11 +878,31 @@ pub fn bulk_rename_preview(targets: &[FsNode], opts: &BulkRenameOptions, sibling
 
 /// Big file thresholds (ports BIG_FILE_THRESHOLDS).
 pub const BIG_FILE_THRESHOLDS: &[SizeThreshold] = &[
-    SizeThreshold { id: "all", label: "All", min_bytes: 0 },
-    SizeThreshold { id: "1mb", label: "> 1 MB", min_bytes: 1024 * 1024 },
-    SizeThreshold { id: "5mb", label: "> 5 MB", min_bytes: 5 * 1024 * 1024 },
-    SizeThreshold { id: "10mb", label: "> 10 MB", min_bytes: 10 * 1024 * 1024 },
-    SizeThreshold { id: "50mb", label: "> 50 MB", min_bytes: 50 * 1024 * 1024 },
+    SizeThreshold {
+        id: "all",
+        label: "All",
+        min_bytes: 0,
+    },
+    SizeThreshold {
+        id: "1mb",
+        label: "> 1 MB",
+        min_bytes: 1024 * 1024,
+    },
+    SizeThreshold {
+        id: "5mb",
+        label: "> 5 MB",
+        min_bytes: 5 * 1024 * 1024,
+    },
+    SizeThreshold {
+        id: "10mb",
+        label: "> 10 MB",
+        min_bytes: 10 * 1024 * 1024,
+    },
+    SizeThreshold {
+        id: "50mb",
+        label: "> 50 MB",
+        min_bytes: 50 * 1024 * 1024,
+    },
 ];
 
 /// Get big files (ports getBigFiles).
@@ -686,16 +910,26 @@ pub fn big_files(nodes: &[FsNode], min_bytes: u64, show_hidden: bool) -> Vec<FsN
     let mut result: Vec<FsNode> = nodes
         .iter()
         .filter(|n| {
-            if n.kind == NodeKind::Dir { return false; }
-            if n.backend == BackendKind::Remote { return false; }
-            if n.backend == BackendKind::Trash { return false; }
-            if !show_hidden && n.hidden { return false; }
+            if n.kind == NodeKind::Dir {
+                return false;
+            }
+            if n.backend == BackendKind::Remote {
+                return false;
+            }
+            if n.backend == BackendKind::Trash {
+                return false;
+            }
+            if !show_hidden && n.hidden {
+                return false;
+            }
             n.size >= min_bytes
         })
         .cloned()
         .collect();
     result.sort_by(|a, b| {
-        b.size.cmp(&a.size).then_with(|| natural_compare(&a.name, &b.name))
+        b.size
+            .cmp(&a.size)
+            .then_with(|| natural_compare(&a.name, &b.name))
     });
     result
 }
@@ -703,11 +937,19 @@ pub fn big_files(nodes: &[FsNode], min_bytes: u64, show_hidden: bool) -> Vec<FsN
 /// Summarize big files (ports summarizeBigFiles).
 pub fn summarize_big_files(files: &[FsNode]) -> BigFilesSummary {
     if files.is_empty() {
-        return BigFilesSummary { count: 0, total_bytes: 0, largest: None };
+        return BigFilesSummary {
+            count: 0,
+            total_bytes: 0,
+            largest: None,
+        };
     }
     let total_bytes: u64 = files.iter().map(|f| f.size).sum();
     let largest = files.iter().max_by_key(|f| f.size).cloned();
-    BigFilesSummary { count: files.len(), total_bytes, largest }
+    BigFilesSummary {
+        count: files.len(),
+        total_bytes,
+        largest,
+    }
 }
 
 // ============================================================================
@@ -723,8 +965,12 @@ pub fn storage_breakdown(nodes: &[FsNode]) -> StorageBreakdown {
     let mut total_files = 0usize;
 
     for node in nodes {
-        if node.kind == NodeKind::Dir { continue; }
-        if node.backend == BackendKind::Remote { continue; }
+        if node.kind == NodeKind::Dir {
+            continue;
+        }
+        if node.backend == BackendKind::Remote {
+            continue;
+        }
 
         let bytes = node.size;
         let key = if node.backend == BackendKind::Trash {
@@ -754,19 +1000,35 @@ pub fn storage_breakdown(nodes: &[FsNode]) -> StorageBreakdown {
     }
 
     let total_bytes = local_bytes + trash_bytes;
-    let mut buckets: Vec<StorageBucket> = totals.into_iter()
+    let mut buckets: Vec<StorageBucket> = totals
+        .into_iter()
         .map(|(key, (bytes, count))| {
             let (label, color) = key.meta();
             let percent = if total_bytes > 0 {
                 ((bytes as f64 / total_bytes as f64) * 1000.0).round() / 10.0
-            } else { 0.0 };
-            StorageBucket { key, label: label.to_string(), bytes, count, percent: percent as f32, color: color.to_string() }
+            } else {
+                0.0
+            };
+            StorageBucket {
+                key,
+                label: label.to_string(),
+                bytes,
+                count,
+                percent: percent as f32,
+                color: color.to_string(),
+            }
         })
         .filter(|b| b.bytes > 0 || b.count > 0)
         .collect();
     buckets.sort_by(|a, b| b.bytes.cmp(&a.bytes).then_with(|| a.label.cmp(&b.label)));
 
-    StorageBreakdown { total_bytes, total_files, local_bytes, trash_bytes, buckets }
+    StorageBreakdown {
+        total_bytes,
+        total_files,
+        local_bytes,
+        trash_bytes,
+        buckets,
+    }
 }
 
 // ============================================================================
@@ -784,7 +1046,9 @@ pub fn favorite_nodes(nodes: &[FsNode], pinned_ids: &[String]) -> Vec<FsNode> {
     result.sort_by(|a, b| {
         let a_dir = if a.kind == NodeKind::Dir { 0 } else { 1 };
         let b_dir = if b.kind == NodeKind::Dir { 0 } else { 1 };
-        a_dir.cmp(&b_dir).then_with(|| natural_compare(&a.name, &b.name))
+        a_dir
+            .cmp(&b_dir)
+            .then_with(|| natural_compare(&a.name, &b.name))
     });
     result
 }
@@ -799,7 +1063,12 @@ pub fn toggle_pinned(pinned: &mut Vec<String>, id: &str) {
 }
 
 /// Update incoming transfer status (helper).
-pub fn update_incoming_transfer(transfers: &mut [IncomingTransfer], id: &str, status: &str, progress: u32) {
+pub fn update_incoming_transfer(
+    transfers: &mut [IncomingTransfer],
+    id: &str,
+    status: &str,
+    progress: u32,
+) {
     for t in transfers {
         if t.id == id {
             t.status = match status {
@@ -821,12 +1090,18 @@ pub fn update_incoming_transfer(transfers: &mut [IncomingTransfer], id: &str, st
 /// Get display path (ports getDisplayPath).
 pub fn get_display_path(nodes: &[FsNode], node_id: &str) -> String {
     let crumbs = get_breadcrumbs(nodes, node_id);
-    crumbs.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(" / ")
+    crumbs
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect::<Vec<_>>()
+        .join(" / ")
 }
 
 /// Get slash path (ports getSlashPath).
 pub fn get_slash_path(nodes: &[FsNode], node_id: Option<&str>) -> String {
-    let Some(node_id) = node_id else { return "/".to_string(); };
+    let Some(node_id) = node_id else {
+        return "/".to_string();
+    };
     let by_id: HashMap<String, &FsNode> = nodes.iter().map(|n| (n.id.clone(), n)).collect();
     let mut parts = Vec::new();
     let mut cursor = by_id.get(node_id);
@@ -837,10 +1112,16 @@ pub fn get_slash_path(nodes: &[FsNode], node_id: Option<&str>) -> String {
         }
         cursor = n.parent_id.as_ref().and_then(|pid| by_id.get(pid));
         guard += 1;
-        if guard > 32 { break; }
+        if guard > 32 {
+            break;
+        }
     }
     parts.reverse();
-    if parts.is_empty() { "/".to_string() } else { format!("/{}", parts.join("/")) }
+    if parts.is_empty() {
+        "/".to_string()
+    } else {
+        format!("/{}", parts.join("/"))
+    }
 }
 
 /// Get breadcrumbs (ports getBreadcrumbs).
@@ -850,7 +1131,9 @@ pub fn get_breadcrumbs(nodes: &[FsNode], node_id: &str) -> Vec<FsNode> {
     let mut cursor = by_id.get(node_id);
     let mut visited = HashSet::new();
     while let Some(n) = cursor {
-        if !visited.insert(n.id.clone()) { break; }
+        if !visited.insert(n.id.clone()) {
+            break;
+        }
         chain.push((*n).clone());
         cursor = n.parent_id.as_ref().and_then(|pid| by_id.get(pid));
     }
@@ -860,31 +1143,55 @@ pub fn get_breadcrumbs(nodes: &[FsNode], node_id: &str) -> Vec<FsNode> {
 
 /// Count direct children (ports countDirectChildren).
 pub fn count_direct_children(nodes: &[FsNode], dir_id: &str, show_hidden: bool) -> usize {
-    nodes.iter()
-        .filter(|n| n.parent_id.as_deref() == Some(dir_id) && n.backend != BackendKind::Trash && (show_hidden || (!n.hidden && !n.name.starts_with('.'))))
+    nodes
+        .iter()
+        .filter(|n| {
+            n.parent_id.as_deref() == Some(dir_id)
+                && n.backend != BackendKind::Trash
+                && (show_hidden || (!n.hidden && !n.name.starts_with('.')))
+        })
         .count()
 }
 
 /// List archive subdir (ports listArchiveSubdir).
 pub fn list_archive_subdir(archive: &FsNode, sub_path: &str) -> Vec<ArchiveListingEntry> {
-    let entries = archive.archive_entries.as_ref().map_or(&[][..], |v| v.as_slice());
-    let prefix = if sub_path.is_empty() { String::new() } else { format!("{}/", sub_path.trim_matches('/')) };
+    let entries = archive
+        .archive_entries
+        .as_ref()
+        .map_or(&[][..], |v| v.as_slice());
+    let prefix = if sub_path.is_empty() {
+        String::new()
+    } else {
+        format!("{}/", sub_path.trim_matches('/'))
+    };
     let mut dirs: HashMap<String, (String, i64, u64, u64)> = HashMap::new(); // name -> (fullPath, modifiedAt, size, compressedSize)
     let mut files = Vec::new();
 
     for raw in entries {
         let safe = sanitize_archive_path(&raw.path);
-        if safe.is_none() { continue; }
+        if safe.is_none() {
+            continue;
+        }
         let safe = safe.unwrap();
-        if !prefix.is_empty() && !safe.starts_with(&prefix) { continue; }
-        let remainder = if prefix.is_empty() { safe.clone() } else { safe[prefix.len()..].to_string() };
-        if remainder.is_empty() { continue; }
+        if !prefix.is_empty() && !safe.starts_with(&prefix) {
+            continue;
+        }
+        let remainder = if prefix.is_empty() {
+            safe.clone()
+        } else {
+            safe[prefix.len()..].to_string()
+        };
+        if remainder.is_empty() {
+            continue;
+        }
 
         let slash_idx = remainder.find('/');
         if slash_idx.is_some() || raw.is_dir {
             let dir_name = slash_idx.map_or(remainder.clone(), |idx| remainder[..idx].to_string());
             let full_path = format!("{}{}", prefix, dir_name);
-            let entry = dirs.entry(dir_name.clone()).or_insert((full_path, raw.modified_at, 0, 0));
+            let entry = dirs
+                .entry(dir_name.clone())
+                .or_insert((full_path, raw.modified_at, 0, 0));
             entry.2 += raw.size;
             entry.3 += raw.compressed_size;
             entry.1 = entry.1.max(raw.modified_at);
@@ -902,10 +1209,20 @@ pub fn list_archive_subdir(archive: &FsNode, sub_path: &str) -> Vec<ArchiveListi
         }
     }
 
-    let mut dir_items: Vec<ArchiveListingEntry> = dirs.into_iter()
-        .map(|(name, (full_path, modified_at, size, compressed_size))| ArchiveListingEntry {
-            name, full_path, is_dir: true, size, compressed_size, modified_at, content: None, image_url: None,
-        })
+    let mut dir_items: Vec<ArchiveListingEntry> = dirs
+        .into_iter()
+        .map(
+            |(name, (full_path, modified_at, size, compressed_size))| ArchiveListingEntry {
+                name,
+                full_path,
+                is_dir: true,
+                size,
+                compressed_size,
+                modified_at,
+                content: None,
+                image_url: None,
+            },
+        )
         .collect();
     dir_items.sort_by(|a, b| natural_compare(&a.name, &b.name));
     files.sort_by(|a, b| natural_compare(&a.name, &b.name));
@@ -917,18 +1234,37 @@ pub fn list_archive_subdir(archive: &FsNode, sub_path: &str) -> Vec<ArchiveListi
 
 /// Sanitize archive path (ports sanitizeArchivePath).
 pub fn sanitize_archive_path(raw_path: &str) -> Option<String> {
-    let normalized = raw_path.replace('\\', "/").trim_start_matches(|c: char| c.is_ascii_alphabetic() && raw_path.chars().nth(1) == Some(':')).trim_start_matches('/').to_string();
-    if normalized.is_empty() { return None; }
-    let parts: Vec<&str> = normalized.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
-    if parts.is_empty() { return None; }
-    if parts.contains(&"..") { return None; }
+    let normalized = raw_path
+        .replace('\\', "/")
+        .trim_start_matches(|c: char| {
+            c.is_ascii_alphabetic() && raw_path.chars().nth(1) == Some(':')
+        })
+        .trim_start_matches('/')
+        .to_string();
+    if normalized.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = normalized
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if parts.is_empty() {
+        return None;
+    }
+    if parts.contains(&"..") {
+        return None;
+    }
     Some(parts.join("/"))
 }
 
 /// Check if filename looks like archive (from fsOps.ts isArchiveName).
 pub fn is_archive_name(name: &str) -> bool {
     let lower = name.to_lowercase();
-    lower.ends_with(".zip") || lower.ends_with(".tar.gz") || lower.ends_with(".tgz") || lower.ends_with(".7z") || lower.ends_with(".tar")
+    lower.ends_with(".zip")
+        || lower.ends_with(".tar.gz")
+        || lower.ends_with(".tgz")
+        || lower.ends_with(".7z")
+        || lower.ends_with(".tar")
 }
 
 #[cfg(test)]
@@ -966,13 +1302,22 @@ mod tests {
     #[test]
     fn test_get_file_category() {
         let nodes = initial_nodes();
-        let pdf = nodes.iter().find(|n| n.name == "invoice_2026-01.pdf").unwrap();
+        let pdf = nodes
+            .iter()
+            .find(|n| n.name == "invoice_2026-01.pdf")
+            .unwrap();
         assert_eq!(get_file_category(pdf), FileCategory::Document);
-        let jpg = nodes.iter().find(|n| n.name == "IMG_20260314_142233.jpg").unwrap();
+        let jpg = nodes
+            .iter()
+            .find(|n| n.name == "IMG_20260314_142233.jpg")
+            .unwrap();
         assert_eq!(get_file_category(jpg), FileCategory::Image);
         let rs = nodes.iter().find(|n| n.name == "types.rs").unwrap();
         assert_eq!(get_file_category(rs), FileCategory::Code);
-        let zip = nodes.iter().find(|n| n.name == "delivery_photos.zip").unwrap();
+        let zip = nodes
+            .iter()
+            .find(|n| n.name == "delivery_photos.zip")
+            .unwrap();
         assert_eq!(get_file_category(zip), FileCategory::Archive);
         let dir = nodes.iter().find(|n| n.id == "dir:download").unwrap();
         assert_eq!(get_file_category(dir), FileCategory::Folder);
@@ -981,7 +1326,10 @@ mod tests {
     #[test]
     fn test_chip_meta() {
         assert_eq!(chip_meta("Q3-report.pdf", NodeKind::File).label, "PDF");
-        assert_eq!(chip_meta("Q3-report.pdf", NodeKind::File).type_label, "PDF document");
+        assert_eq!(
+            chip_meta("Q3-report.pdf", NodeKind::File).type_label,
+            "PDF document"
+        );
         assert_eq!(chip_meta("site-plan.zip", NodeKind::Archive).label, "ZIP");
         assert_eq!(chip_meta("budget.xlsx", NodeKind::File).label, "XLS");
         assert_eq!(chip_meta("team-photo.jpg", NodeKind::File).label, "JPG");
@@ -1024,9 +1372,21 @@ mod tests {
     #[test]
     fn test_tokenize_code_line() {
         let tokens = tokenize_code_line("pub struct BackendId(pub u16); // id");
-        assert!(tokens.iter().any(|t| t.kind == TokenKind::Keyword && t.text == "pub"));
-        assert!(tokens.iter().any(|t| t.kind == TokenKind::Keyword && t.text == "struct"));
-        assert!(tokens.iter().any(|t| t.kind == TokenKind::Type && t.text == "BackendId"));
+        assert!(
+            tokens
+                .iter()
+                .any(|t| t.kind == TokenKind::Keyword && t.text == "pub")
+        );
+        assert!(
+            tokens
+                .iter()
+                .any(|t| t.kind == TokenKind::Keyword && t.text == "struct")
+        );
+        assert!(
+            tokens
+                .iter()
+                .any(|t| t.kind == TokenKind::Type && t.text == "BackendId")
+        );
         assert!(tokens.iter().any(|t| t.kind == TokenKind::Comment));
     }
 
@@ -1054,10 +1414,58 @@ mod tests {
     #[test]
     fn test_bulk_rename_preview() {
         let targets = vec![
-            FsNode { id: "1".to_string(), name: "Photo A.jpg".to_string(), parent_id: None, kind: NodeKind::File, backend: BackendKind::Local, size: 0, modified_at: 0, hidden: false, mime: None, content: None, image_url: None, dimensions: None, duration_sec: None, archive_format: None, archive_entries: None, trashed_from_parent_id: None, trashed_from_path: None, trashed_at: None, remote_id: None },
-            FsNode { id: "2".to_string(), name: "Photo B.jpg".to_string(), parent_id: None, kind: NodeKind::File, backend: BackendKind::Local, size: 0, modified_at: 0, hidden: false, mime: None, content: None, image_url: None, dimensions: None, duration_sec: None, archive_format: None, archive_entries: None, trashed_from_parent_id: None, trashed_from_path: None, trashed_at: None, remote_id: None },
+            FsNode {
+                id: "1".to_string(),
+                name: "Photo A.jpg".to_string(),
+                parent_id: None,
+                kind: NodeKind::File,
+                backend: BackendKind::Local,
+                size: 0,
+                modified_at: 0,
+                hidden: false,
+                mime: None,
+                content: None,
+                image_url: None,
+                dimensions: None,
+                duration_sec: None,
+                archive_format: None,
+                archive_entries: None,
+                trashed_from_parent_id: None,
+                trashed_from_path: None,
+                trashed_at: None,
+                remote_id: None,
+            },
+            FsNode {
+                id: "2".to_string(),
+                name: "Photo B.jpg".to_string(),
+                parent_id: None,
+                kind: NodeKind::File,
+                backend: BackendKind::Local,
+                size: 0,
+                modified_at: 0,
+                hidden: false,
+                mime: None,
+                content: None,
+                image_url: None,
+                dimensions: None,
+                duration_sec: None,
+                archive_format: None,
+                archive_entries: None,
+                trashed_from_parent_id: None,
+                trashed_from_path: None,
+                trashed_at: None,
+                remote_id: None,
+            },
         ];
-        let opts = BulkRenameOptions { find: "Photo ".to_string(), replace: "trip_".to_string(), case_transform: CaseTransform::Lower, enable_numbering: true, number_start: 1, number_pad: 2, ..Default::default() };
+        let opts = BulkRenameOptions {
+            find: "Photo ".to_string(),
+            replace: "trip_".to_string(),
+            case_transform: CaseTransform::Lower,
+            enable_numbering: true,
+            number_start: 1,
+            number_pad: 2,
+            ..Default::default()
+        };
         let res = bulk_rename_preview(&targets, &opts, &[]);
         assert!(!res.has_errors);
         assert_eq!(res.rows[0].new_name, "trip_a_01.jpg");
@@ -1083,13 +1491,22 @@ mod tests {
         assert!(breakdown.total_files > 0);
         assert!(!breakdown.buckets.is_empty());
         // Trash should be a bucket
-        assert!(breakdown.buckets.iter().any(|b| b.key == StorageBucketKey::Trash));
+        assert!(
+            breakdown
+                .buckets
+                .iter()
+                .any(|b| b.key == StorageBucketKey::Trash)
+        );
     }
 
     #[test]
     fn test_favorite_nodes() {
         let nodes = initial_nodes();
-        let pinned = vec!["dir:download".to_string(), "dir:documents".to_string(), "dir:camera".to_string()];
+        let pinned = vec![
+            "dir:download".to_string(),
+            "dir:documents".to_string(),
+            "dir:camera".to_string(),
+        ];
         let favs = favorite_nodes(&nodes, &pinned);
         assert_eq!(favs.len(), 3);
         // Should be sorted: folders first
@@ -1117,7 +1534,10 @@ mod tests {
         let nodes = initial_nodes();
         assert_eq!(get_slash_path(&nodes, Some("root:internal")), "/");
         assert_eq!(get_slash_path(&nodes, Some("dir:documents")), "/Documents");
-        assert_eq!(get_slash_path(&nodes, Some("dir:reports")), "/Documents/Reports");
+        assert_eq!(
+            get_slash_path(&nodes, Some("dir:reports")),
+            "/Documents/Reports"
+        );
         assert_eq!(get_slash_path(&nodes, None), "/");
     }
 
@@ -1155,8 +1575,14 @@ mod tests {
     #[test]
     fn test_sanitize_archive_path() {
         assert_eq!(sanitize_archive_path("../../etc/passwd"), None);
-        assert_eq!(sanitize_archive_path("/abs/path/file.txt"), Some("abs/path/file.txt".to_string()));
-        assert_eq!(sanitize_archive_path("folder\\nested\\img.jpg"), Some("folder/nested/img.jpg".to_string()));
+        assert_eq!(
+            sanitize_archive_path("/abs/path/file.txt"),
+            Some("abs/path/file.txt".to_string())
+        );
+        assert_eq!(
+            sanitize_archive_path("folder\\nested\\img.jpg"),
+            Some("folder/nested/img.jpg".to_string())
+        );
         assert_eq!(sanitize_archive_path("a/../b.txt"), None);
     }
 }

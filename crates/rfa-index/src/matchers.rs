@@ -97,7 +97,9 @@ impl Query {
 
     /// Returns true if the query matches the given name.
     pub fn matches(&self, name: &str) -> bool {
-        self.patterns.iter().any(|p| p.matches(name, self.case_sensitive, self.turkish))
+        self.patterns
+            .iter()
+            .any(|p| p.matches(name, self.case_sensitive, self.turkish))
     }
 }
 
@@ -115,11 +117,10 @@ impl Pattern {
         match self {
             Pattern::Prefix(p) => name.starts_with(p),
             Pattern::Substring(p) => name.contains(p),
-            Pattern::Extension(p) => {
-                name.rsplit_once('.')
-                    .map(|(_, ext)| ext == p.as_str())
-                    .unwrap_or(false)
-            }
+            Pattern::Extension(p) => name
+                .rsplit_once('.')
+                .map(|(_, ext)| ext == p.as_str())
+                .unwrap_or(false),
             Pattern::Glob(p) => glob_match(name, p),
             Pattern::Fuzzy(p) => fuzzy_match(name, p, 2),
         }
@@ -129,20 +130,35 @@ impl Pattern {
         match self {
             Pattern::Prefix(p) => case_insensitive_starts_with(name, p, turkish),
             Pattern::Substring(p) => case_insensitive_contains(name, p, turkish),
-            Pattern::Extension(p) => {
-                name.rsplit_once('.')
-                    .map(|(_, ext)| case_insensitive_eq(ext, p, turkish))
-                    .unwrap_or(false)
-            }
+            Pattern::Extension(p) => name
+                .rsplit_once('.')
+                .map(|(_, ext)| case_insensitive_eq(ext, p, turkish))
+                .unwrap_or(false),
             Pattern::Glob(p) => {
                 // For glob, fold both and use case-sensitive glob match
-                let name_folded = if turkish { fold_case(name, true) } else { name.to_lowercase() };
-                let pat_folded = if turkish { fold_case(p, true) } else { p.to_lowercase() };
+                let name_folded = if turkish {
+                    fold_case(name, true)
+                } else {
+                    name.to_lowercase()
+                };
+                let pat_folded = if turkish {
+                    fold_case(p, true)
+                } else {
+                    p.to_lowercase()
+                };
                 glob_match(&name_folded, &pat_folded)
             }
             Pattern::Fuzzy(p) => {
-                let name_folded = if turkish { fold_case(name, true) } else { name.to_lowercase() };
-                let pat_folded = if turkish { fold_case(p, true) } else { p.to_lowercase() };
+                let name_folded = if turkish {
+                    fold_case(name, true)
+                } else {
+                    name.to_lowercase()
+                };
+                let pat_folded = if turkish {
+                    fold_case(p, true)
+                } else {
+                    p.to_lowercase()
+                };
                 fuzzy_match(&name_folded, &pat_folded, 2)
             }
         }
@@ -151,7 +167,11 @@ impl Pattern {
     #[allow(dead_code)]
     fn as_str(&self) -> &str {
         match self {
-            Pattern::Prefix(s) | Pattern::Substring(s) | Pattern::Glob(s) | Pattern::Extension(s) | Pattern::Fuzzy(s) => s,
+            Pattern::Prefix(s)
+            | Pattern::Substring(s)
+            | Pattern::Glob(s)
+            | Pattern::Extension(s)
+            | Pattern::Fuzzy(s) => s,
         }
     }
 }
@@ -316,10 +336,8 @@ fn fuzzy_match(name: &str, pattern: &str, max_dist: usize) -> bool {
         curr[0] = i + 1;
         for (j, pc) in pattern.chars().enumerate() {
             let cost = if nc == pc { 0 } else { 1 };
-            curr[j + 1] = std::cmp::min(
-                std::cmp::min(prev[j + 1] + 1, curr[j] + 1),
-                prev[j] + cost,
-            );
+            curr[j + 1] =
+                std::cmp::min(std::cmp::min(prev[j + 1] + 1, curr[j] + 1), prev[j] + cost);
         }
         // Early exit if minimum in row > max_dist
         if *curr.iter().min().unwrap() > max_dist {

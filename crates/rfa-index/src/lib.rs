@@ -25,14 +25,18 @@ mod search;
 mod types;
 mod watcher;
 
-pub use build::{IndexManager, BuildProgress};
-pub use crawl::{Crawler, CrawlConfig, CrawlStats, ExclusionSet, IndexBuilder, IndexBuildConfig, BuilderSink};
+pub use build::{BuildProgress, IndexManager};
+pub use crawl::{
+    BuilderSink, CrawlConfig, CrawlStats, Crawler, ExclusionSet, IndexBuildConfig, IndexBuilder,
+};
 pub use index::{NameIndex, OwnedNameIndex};
 pub use matchers::{MatchKind, Pattern, Query};
-pub use persist::{IndexHeader, IndexPersistence, PersistError, MAGIC, VERSION, current_time_ms};
-pub use search::{Searcher, SearchConfig, SearchResult, SearchStats};
-pub use types::{IndexLocation, RootConfig, IndexEntry, IndexFlags, NameId, NodeId, ROOT_NODE_ID, SerBackendId};
-pub use watcher::{IndexWatcher, WatcherConfig, WatchEvent};
+pub use persist::{IndexHeader, IndexPersistence, MAGIC, PersistError, VERSION, current_time_ms};
+pub use search::{SearchConfig, SearchResult, SearchStats, Searcher};
+pub use types::{
+    IndexEntry, IndexFlags, IndexLocation, NameId, NodeId, ROOT_NODE_ID, RootConfig, SerBackendId,
+};
+pub use watcher::{IndexWatcher, WatchEvent, WatcherConfig};
 
 #[cfg(test)]
 mod tests {

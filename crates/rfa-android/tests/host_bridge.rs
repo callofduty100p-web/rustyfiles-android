@@ -5,19 +5,19 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use rfa_api::{
-    Bitmap, CancelToken, FsError, JobHost, JobId, Kind, ListingSink, MediaBridge, Meta, Mode,
-    OwnedFd, Platform, RawEntry, SafBridge, Volume, VolumeKind, VolumeProvider,
-};
 use rfa_android::bridge::AndroidBridge;
 use rfa_android::callbacks::CallbackRegistry;
 use rfa_android::codec;
 use rfa_android::events::{EventBus, ShellEvent};
 use rfa_android::exception::map_java_exception;
 use rfa_android::global_ref::{RefCounters, RefLease};
+use rfa_android::jni_backend::JniBackend;
 use rfa_android::native::{ListPage, ListRecord, NativeBackend};
 use rfa_android::shell::{AccessState, Shell, ShellBackend};
-use rfa_android::jni_backend::JniBackend;
+use rfa_api::{
+    Bitmap, CancelToken, FsError, JobHost, JobId, Kind, ListingSink, MediaBridge, Meta, Mode,
+    OwnedFd, Platform, RawEntry, SafBridge, Volume, VolumeKind, VolumeProvider,
+};
 use rfa_mock::fakes::{
     FakeJobHost, FakeMediaBridge, FakePlatform, FakeSafBridge, FakeVolumeProvider, JobHostEvent,
 };
@@ -49,7 +49,10 @@ fn codec_field_escaping_round_trips_special_characters() {
         "unicode 😀 name",
     ] {
         let encoded = codec::escape_field(raw);
-        assert!(!encoded.contains('\n') && !encoded.contains('\t'), "{raw:?}");
+        assert!(
+            !encoded.contains('\n') && !encoded.contains('\t'),
+            "{raw:?}"
+        );
         assert_eq!(codec::unescape_field(&encoded), raw);
     }
 }
@@ -119,7 +122,10 @@ fn codec_stat_string_list_and_meta_conversion() {
 
     let hidden = record(".secret", Kind::File, 1, 2, "application/octet-stream");
     let meta = codec::meta_from_record(&hidden);
-    assert_eq!(meta.attributes & rfa_api::attrs::HIDDEN, rfa_api::attrs::HIDDEN);
+    assert_eq!(
+        meta.attributes & rfa_api::attrs::HIDDEN,
+        rfa_api::attrs::HIDDEN
+    );
     assert_eq!(meta.mime.unwrap().as_str(), "application/octet-stream");
     let plain = record(
         "x",
@@ -158,7 +164,10 @@ fn java_exceptions_map_to_typed_fs_errors() {
         FsError::Unsupported
     );
     assert_eq!(
-        map_java_exception("java.io.IOException", "write failed: ENOSPC (No space left on device)"),
+        map_java_exception(
+            "java.io.IOException",
+            "write failed: ENOSPC (No space left on device)"
+        ),
         FsError::OutOfSpace
     );
     assert_eq!(
@@ -190,7 +199,10 @@ fn java_exceptions_map_to_typed_fs_errors() {
 #[test]
 fn ref_counters_track_live_references_and_leases_release_on_drop() {
     let counters = RefCounters::new();
-    assert_eq!((counters.created(), counters.deleted(), counters.live()), (0, 0, 0));
+    assert_eq!(
+        (counters.created(), counters.deleted(), counters.live()),
+        (0, 0, 0)
+    );
     {
         let _a = RefLease::acquire(&counters);
         {
@@ -203,7 +215,11 @@ fn ref_counters_track_live_references_and_leases_release_on_drop() {
     assert_eq!(counters.live(), 0);
     assert_eq!(counters.created(), 2);
     assert_eq!(counters.deleted(), 2);
-    assert_eq!(rfa_android::GLOBAL_REFS.live(), 0, "no test created JNI refs");
+    assert_eq!(
+        rfa_android::GLOBAL_REFS.live(),
+        0,
+        "no test created JNI refs"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -305,7 +321,13 @@ impl NativeBackend for FakeNative {
         }
     }
 
-    fn saf_create(&self, tree: &str, parent: &str, name: &str, kind: Kind) -> Result<String, FsError> {
+    fn saf_create(
+        &self,
+        tree: &str,
+        parent: &str,
+        name: &str,
+        kind: Kind,
+    ) -> Result<String, FsError> {
         Ok(format!("content://new/{tree}/{parent}/{name}/{kind:?}"))
     }
 
@@ -368,23 +390,36 @@ impl NativeBackend for FakeNative {
         _private_key_pem: Option<&str>,
         _private_key_passphrase: Option<&str>,
     ) -> Result<(), FsError> {
-        Err(FsError::Other("keystore store not implemented in test fake".into()))
+        Err(FsError::Other(
+            "keystore store not implemented in test fake".into(),
+        ))
     }
 
-    fn keystore_retrieve(&self, _handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
-        Err(FsError::Other("keystore retrieve not implemented in test fake".into()))
+    fn keystore_retrieve(
+        &self,
+        _handle_id: &str,
+    ) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
+        Err(FsError::Other(
+            "keystore retrieve not implemented in test fake".into(),
+        ))
     }
 
     fn keystore_delete(&self, _handle_id: &str) -> Result<(), FsError> {
-        Err(FsError::Other("keystore delete not implemented in test fake".into()))
+        Err(FsError::Other(
+            "keystore delete not implemented in test fake".into(),
+        ))
     }
 
     fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
-        Err(FsError::Other("keystore list not implemented in test fake".into()))
+        Err(FsError::Other(
+            "keystore list not implemented in test fake".into(),
+        ))
     }
 
     fn keystore_exists(&self, _handle_id: &str) -> Result<bool, FsError> {
-        Err(FsError::Other("keystore exists not implemented in test fake".into()))
+        Err(FsError::Other(
+            "keystore exists not implemented in test fake".into(),
+        ))
     }
 }
 
@@ -422,7 +457,13 @@ fn bridge_volumes_stat_and_metadata_conversion() {
         }]),
         ..Default::default()
     };
-    *native.stat.lock().unwrap() = Ok(record(".hidden", Kind::Dir, 9, 77, "vnd.android.document/directory"));
+    *native.stat.lock().unwrap() = Ok(record(
+        ".hidden",
+        Kind::Dir,
+        9,
+        77,
+        "vnd.android.document/directory",
+    ));
     let bridge = AndroidBridge::new(native);
     assert_eq!(bridge.volumes().len(), 1);
 
@@ -431,7 +472,10 @@ fn bridge_volumes_stat_and_metadata_conversion() {
     assert_eq!(meta.size, 9);
     assert_eq!(meta.modified_ms, 77);
     assert_eq!(meta.attributes, rfa_api::attrs::HIDDEN);
-    assert_eq!(meta.mime.unwrap().as_str(), "vnd.android.document/directory");
+    assert_eq!(
+        meta.mime.unwrap().as_str(),
+        "vnd.android.document/directory"
+    );
 
     *bridge.backend().stat.lock().unwrap() = Err(FsError::PermissionDenied);
     assert_eq!(bridge.stat("tree", "doc"), Err(FsError::PermissionDenied));
@@ -466,13 +510,19 @@ fn bridge_lists_pages_progressively_and_closes_session() {
         .unwrap();
 
     assert_eq!(sink.batches.len(), 2);
-    assert_eq!(sink.batches[0], vec![("a".into(), Kind::File), ("b".into(), Kind::Dir)]);
+    assert_eq!(
+        sink.batches[0],
+        vec![("a".into(), Kind::File), ("b".into(), Kind::Dir)]
+    );
     assert_eq!(sink.batches[1], vec![("c".into(), Kind::File)]);
     assert_eq!(sink.metas.len(), 3);
     assert_eq!(sink.metas[0].0, 0);
     assert_eq!(sink.metas[2].0, 2);
     assert_eq!(sink.metas[2].1.modified_ms, 30);
-    assert_eq!(bridge.backend().opened.lock().unwrap().as_slice(), [("tree://1".into(), "doc".into())]);
+    assert_eq!(
+        bridge.backend().opened.lock().unwrap().as_slice(),
+        [("tree://1".into(), "doc".into())]
+    );
     assert_eq!(*bridge.backend().page_limits.lock().unwrap(), vec![2, 2]);
     assert_eq!(*bridge.backend().closed.lock().unwrap(), vec![1]);
 }
@@ -544,10 +594,16 @@ fn bridge_fd_create_rename_remove_validation() {
     let native = FakeNative::default();
     *native.open_fd.lock().unwrap() = Ok(77);
     let bridge = AndroidBridge::new(native);
-    assert_eq!(bridge.open_fd("content://doc/1", Mode::Read).unwrap(), OwnedFd(77));
+    assert_eq!(
+        bridge.open_fd("content://doc/1", Mode::Read).unwrap(),
+        OwnedFd(77)
+    );
     assert_eq!(bridge.open_fd("", Mode::Read), Err(FsError::NotFound));
     *bridge.backend().open_fd.lock().unwrap() = Ok(-1);
-    assert!(matches!(bridge.open_fd("content://doc/1", Mode::Read), Err(FsError::Other(_))));
+    assert!(matches!(
+        bridge.open_fd("content://doc/1", Mode::Read),
+        Err(FsError::Other(_))
+    ));
 
     assert_eq!(
         bridge.create("t", "p", "new.txt", Kind::File).unwrap(),
@@ -557,18 +613,34 @@ fn bridge_fd_create_rename_remove_validation() {
         bridge.create("t", "p", "dir", Kind::Dir).unwrap(),
         "content://new/t/p/dir/Dir"
     );
-    assert!(matches!(bridge.create("t", "p", "", Kind::File), Err(FsError::Other(_))));
-    assert!(matches!(bridge.create("t", "p", "a/b", Kind::File), Err(FsError::Other(_))));
-    assert_eq!(bridge.create("t", "p", "link", Kind::Symlink), Err(FsError::Unsupported));
+    assert!(matches!(
+        bridge.create("t", "p", "", Kind::File),
+        Err(FsError::Other(_))
+    ));
+    assert!(matches!(
+        bridge.create("t", "p", "a/b", Kind::File),
+        Err(FsError::Other(_))
+    ));
+    assert_eq!(
+        bridge.create("t", "p", "link", Kind::Symlink),
+        Err(FsError::Unsupported)
+    );
     assert_eq!(
         bridge.rename("t", "d", "renamed").unwrap(),
         "content://renamed/t/d/renamed"
     );
-    assert!(matches!(bridge.rename("t", "d", ""), Err(FsError::Other(_))));
+    assert!(matches!(
+        bridge.rename("t", "d", ""),
+        Err(FsError::Other(_))
+    ));
     bridge.remove("t", "d").unwrap();
     assert_eq!(
         bridge.backend().recorded.lock().unwrap().events,
-        vec!["open:content://doc/1:Read", "open:content://doc/1:Read", "remove:d"]
+        vec![
+            "open:content://doc/1:Read",
+            "open:content://doc/1:Read",
+            "remove:d"
+        ]
     );
 }
 
@@ -604,7 +676,10 @@ fn bridge_media_jobs_platform_and_callback_dispatch() {
 
     bridge.multicast_lock(true);
     bridge.multicast_lock(false);
-    assert_eq!(*bridge.backend().multicast.lock().unwrap(), vec![true, false]);
+    assert_eq!(
+        *bridge.backend().multicast.lock().unwrap(),
+        vec![true, false]
+    );
 }
 
 #[test]
@@ -675,11 +750,17 @@ impl ShellBackend for FakeShell {
         self.clipboard.lock().unwrap().clone()
     }
     fn share_file(&self, path: &str, mime: &str, title: &str) -> bool {
-        self.calls.lock().unwrap().push(format!("share:{path}:{mime}:{title}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("share:{path}:{mime}:{title}"));
         true
     }
     fn open_file(&self, path: &str, mime: &str) -> bool {
-        self.calls.lock().unwrap().push(format!("open:{path}:{mime}"));
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("open:{path}:{mime}"));
         true
     }
 }
@@ -689,16 +770,33 @@ fn shell_access_states_and_revocation_events() {
     let events = Arc::new(EventBus::new());
     let seen = Arc::new(Mutex::new(Vec::new()));
     let seen_clone = Arc::clone(&seen);
-    events.subscribe(Box::new(move |event| seen_clone.lock().unwrap().push(event)));
+    events.subscribe(Box::new(move |event| {
+        seen_clone.lock().unwrap().push(event)
+    }));
 
     let shell = Shell::new(FakeShell::default(), Arc::clone(&events));
     let state = shell.access_state();
     assert_eq!(state, AccessState::Denied);
     assert!(state.explanation().contains("denied"));
 
-    shell.backend().grants.lock().unwrap().push("content://tree/ok".into());
-    shell.backend().grants.lock().unwrap().push("content://tree/gone".into());
-    shell.backend().valid_grants.lock().unwrap().push("content://tree/ok".into());
+    shell
+        .backend()
+        .grants
+        .lock()
+        .unwrap()
+        .push("content://tree/ok".into());
+    shell
+        .backend()
+        .grants
+        .lock()
+        .unwrap()
+        .push("content://tree/gone".into());
+    shell
+        .backend()
+        .valid_grants
+        .lock()
+        .unwrap()
+        .push("content://tree/ok".into());
     let state = shell.access_state();
     assert_eq!(
         state,
@@ -760,7 +858,9 @@ fn event_bus_isolates_panicking_listener_and_keeps_others() {
     bus.subscribe(Box::new(|_| panic!("listener failure")));
     let seen = Arc::new(Mutex::new(Vec::new()));
     let seen_clone = Arc::clone(&seen);
-    bus.subscribe(Box::new(move |event| seen_clone.lock().unwrap().push(event)));
+    bus.subscribe(Box::new(move |event| {
+        seen_clone.lock().unwrap().push(event)
+    }));
     assert_eq!(bus.listener_count(), 2);
     bus.emit(ShellEvent::TextCommitted("abc".into()));
     bus.emit(ShellEvent::TreePicked("content://tree/1".into()));
@@ -783,7 +883,10 @@ fn jni_backend_without_vm_fails_gracefully() {
     assert_eq!(backend.volumes(), Err(FsError::Unsupported));
     assert_eq!(backend.saf_list_open("t", "d"), Err(FsError::Unsupported));
     assert_eq!(backend.saf_stat("t", "d"), Err(FsError::Unsupported));
-    assert_eq!(backend.saf_open_fd("u", Mode::Read), Err(FsError::Unsupported));
+    assert_eq!(
+        backend.saf_open_fd("u", Mode::Read),
+        Err(FsError::Unsupported)
+    );
     assert!(backend.media_thumbnail("u", 32).is_none());
     assert!(!backend.all_files_access());
     assert_eq!(backend.persisted_tree_uris(), Vec::<String>::new());
@@ -798,9 +901,11 @@ fn jni_backend_without_vm_fails_gracefully() {
     assert!(bridge.volumes().is_empty());
     assert!(bridge.stat("t", "d").is_err());
     let mut sink = CollectSink::default();
-    assert!(bridge
-        .list_children("t", "d", &mut sink, &CancelToken::new())
-        .is_err());
+    assert!(
+        bridge
+            .list_children("t", "d", &mut sink, &CancelToken::new())
+            .is_err()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -814,13 +919,25 @@ fn rfa_mock_fakes_implement_all_bridge_traits() {
 
     let saf: &dyn SafBridge = &FakeSafBridge::standard();
     let mut sink = CollectSink::default();
-    saf.list_children("tree", "1k", &mut sink, &CancelToken::new()).unwrap();
+    saf.list_children("tree", "1k", &mut sink, &CancelToken::new())
+        .unwrap();
     assert_eq!(sink.batches.iter().map(Vec::len).sum::<usize>(), 1_000);
     assert_eq!(sink.metas.len(), 1_000);
     assert_eq!(saf.stat("tree", "1k").unwrap().kind, Kind::Dir);
-    assert_eq!(saf.open_fd("content://doc/1", Mode::Read).unwrap(), OwnedFd(1000));
-    assert!(saf.create("tree", "root", "new.txt", Kind::File).unwrap().contains("new.txt"));
-    assert!(saf.rename("tree", "doc", "b.txt").unwrap().ends_with("b.txt"));
+    assert_eq!(
+        saf.open_fd("content://doc/1", Mode::Read).unwrap(),
+        OwnedFd(1000)
+    );
+    assert!(
+        saf.create("tree", "root", "new.txt", Kind::File)
+            .unwrap()
+            .contains("new.txt")
+    );
+    assert!(
+        saf.rename("tree", "doc", "b.txt")
+            .unwrap()
+            .ends_with("b.txt")
+    );
     saf.remove("tree", "doc").unwrap();
 
     let media: &dyn MediaBridge = &FakeMediaBridge::new();

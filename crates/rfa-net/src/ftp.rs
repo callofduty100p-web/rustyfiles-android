@@ -1,17 +1,17 @@
 //! FTP/FTPS backend implementation using `suppaftp` (pure Rust).
 
 use std::collections::HashMap;
-use std::future::Future;
 use std::fmt;
+use std::future::Future;
 use std::time::Duration;
 
 use tokio::sync::Mutex as TokioMutex;
 use tokio::time::timeout;
 
-use rfa_api::{CancelToken, FsError, Kind, ListingSink, Location, Meta, ReadAt, WriteAt};
+use crate::NetLocation;
 use crate::credentials::NetCredentials;
 use crate::error::{NetError, NetResult};
-use crate::NetLocation;
+use rfa_api::{CancelToken, FsError, Kind, ListingSink, Location, Meta, ReadAt, WriteAt};
 
 /// Maximum time to wait for connection establishment.
 #[allow(dead_code)]
@@ -67,7 +67,13 @@ impl FtpBackend {
 
     /// Get or create an FTP connection for the given location.
     async fn get_connection(&self, loc: &NetLocation) -> NetResult<FtpSessionHandle> {
-        let key = format!("{}://{}@{}:{}", loc.scheme(), loc.username(), loc.host(), loc.port());
+        let key = format!(
+            "{}://{}@{}:{}",
+            loc.scheme(),
+            loc.username(),
+            loc.host(),
+            loc.port()
+        );
 
         // Try to get existing connection
         {
@@ -209,7 +215,9 @@ impl FtpBackend {
     pub async fn open_read(&self, loc: &NetLocation) -> NetResult<Box<dyn ReadAt>> {
         let _session = self.get_connection(loc).await?;
 
-        Err(NetError::Unsupported("FTP open_read not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "FTP open_read not yet implemented".into(),
+        ))
     }
 
     /// Create file or directory (stub).
@@ -217,27 +225,43 @@ impl FtpBackend {
         let _session = self.get_connection(loc).await?;
 
         match kind {
-            Kind::Dir => Err(NetError::Unsupported("FTP mkdir not yet implemented".into())),
-            Kind::File => Err(NetError::Unsupported("FTP create not yet implemented".into())),
-            _ => Err(NetError::Unsupported(format!("create kind {kind:?} not supported"))),
+            Kind::Dir => Err(NetError::Unsupported(
+                "FTP mkdir not yet implemented".into(),
+            )),
+            Kind::File => Err(NetError::Unsupported(
+                "FTP create not yet implemented".into(),
+            )),
+            _ => Err(NetError::Unsupported(format!(
+                "create kind {kind:?} not supported"
+            ))),
         }
     }
 
     /// Rename/move file (stub).
     pub async fn rename(&self, from: &NetLocation, to: &NetLocation) -> NetResult<()> {
-        if from.host() != to.host() || from.port() != to.port() || from.username() != to.username() || from.scheme() != to.scheme() {
-            return Err(NetError::Unsupported("cross-server rename not supported".into()));
+        if from.host() != to.host()
+            || from.port() != to.port()
+            || from.username() != to.username()
+            || from.scheme() != to.scheme()
+        {
+            return Err(NetError::Unsupported(
+                "cross-server rename not supported".into(),
+            ));
         }
         let _session = self.get_connection(from).await?;
 
-        Err(NetError::Unsupported("FTP rename not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "FTP rename not yet implemented".into(),
+        ))
     }
 
     /// Remove file or directory (stub).
     pub async fn remove(&self, loc: &NetLocation) -> NetResult<()> {
         let _session = self.get_connection(loc).await?;
 
-        Err(NetError::Unsupported("FTP remove not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "FTP remove not yet implemented".into(),
+        ))
     }
 }
 

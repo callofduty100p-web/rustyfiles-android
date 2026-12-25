@@ -341,7 +341,10 @@ impl NativeBackend for JniBackend {
         ))
     }
 
-    fn keystore_retrieve(&self, _handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
+    fn keystore_retrieve(
+        &self,
+        _handle_id: &str,
+    ) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
         Err(FsError::Other(
             "keystore retrieve not yet implemented on NativeBackend".into(),
         ))
@@ -387,12 +390,7 @@ impl ShellBackend for JniBackend {
     }
 
     fn has_tree_grant(&self, uri: &str) -> bool {
-        call_bool(
-            "hasTreeGrant",
-            "(Ljava/lang/String;)Z",
-            &[Arg::Str(uri)],
-        )
-        .unwrap_or(false)
+        call_bool("hasTreeGrant", "(Ljava/lang/String;)Z", &[Arg::Str(uri)]).unwrap_or(false)
     }
 
     fn release_tree_grant(&self, uri: &str) -> bool {
@@ -413,7 +411,11 @@ impl ShellBackend for JniBackend {
     }
 
     fn keyboard_commit_text(&self, text: &str) {
-        let _ = call_void("keyboardCommitText", "(Ljava/lang/String;)V", &[Arg::Str(text)]);
+        let _ = call_void(
+            "keyboardCommitText",
+            "(Ljava/lang/String;)V",
+            &[Arg::Str(text)],
+        );
     }
 
     fn clipboard_set_text(&self, text: &str) -> bool {

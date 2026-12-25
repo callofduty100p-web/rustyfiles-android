@@ -1,12 +1,14 @@
 //! Core types for the name index.
 
-use std::ffi::OsString;
-use std::path::PathBuf;
 use rfa_api::{BackendId, Location};
 use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
+use std::path::PathBuf;
 
 /// Wrapper for BackendId that implements Serialize/Deserialize.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct SerBackendId(pub u16);
 
 impl From<BackendId> for SerBackendId {
@@ -23,18 +25,24 @@ impl From<SerBackendId> for BackendId {
 
 /// Unique identifier for a node in the index (file or directory).
 /// NodeId(0) is always the root of a rooted index.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct NodeId(pub u32);
 
 /// Unique identifier for a deduplicated name in the name table.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct NameId(pub u32);
 
 /// Root node ID constant.
 pub const ROOT_NODE_ID: NodeId = NodeId(0);
 
 /// Flags for an index entry (1 byte).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct IndexFlags(pub u8);
 
 impl std::ops::BitOr for IndexFlags {
@@ -170,7 +178,10 @@ pub struct IndexLocation {
 
 impl IndexLocation {
     pub fn new(backend: BackendId, path: PathBuf) -> Self {
-        Self { backend: backend.into(), path }
+        Self {
+            backend: backend.into(),
+            path,
+        }
     }
 
     pub fn to_location(&self) -> Location {

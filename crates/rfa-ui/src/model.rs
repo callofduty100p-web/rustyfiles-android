@@ -651,7 +651,11 @@ pub struct JournalPatch {
 }
 
 impl JournalPatch {
-    pub fn new_undo(added_ids: Vec<String>, removed_nodes: Vec<FsNode>, updated_before: Vec<FsNode>) -> Self {
+    pub fn new_undo(
+        added_ids: Vec<String>,
+        removed_nodes: Vec<FsNode>,
+        updated_before: Vec<FsNode>,
+    ) -> Self {
         Self {
             added_ids,
             removed_nodes,
@@ -661,7 +665,11 @@ impl JournalPatch {
             updated_after: Vec::new(),
         }
     }
-    pub fn new_redo(added_nodes: Vec<FsNode>, removed_ids: Vec<String>, updated_after: Vec<FsNode>) -> Self {
+    pub fn new_redo(
+        added_nodes: Vec<FsNode>,
+        removed_ids: Vec<String>,
+        updated_after: Vec<FsNode>,
+    ) -> Self {
         Self {
             added_ids: Vec::new(),
             removed_nodes: Vec::new(),

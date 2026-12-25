@@ -1,16 +1,12 @@
 //! Benchmark tests for rfa-thumb — run with `cargo test -p rfa-thumb --release --test bench -- --nocapture`
 
-use rfa_thumb::{
-    DiskCache, DiskCacheConfig,
-    MemCache, MemCacheConfig,
-    decode_image, DecodeConfig,
-    LowMemoryRegistry,
-    FakeMediaBridgeExt,
-    PlaceholderKind, generate_placeholder,
-    ThumbnailService, ThumbnailServiceConfig,
-};
-use rfa_api::{Bitmap, CancelToken, Platform, MediaBridge};
+use rfa_api::{Bitmap, CancelToken, MediaBridge, Platform};
 use rfa_mock::fakes::FakePlatform;
+use rfa_thumb::{
+    DecodeConfig, DiskCache, DiskCacheConfig, FakeMediaBridgeExt, LowMemoryRegistry, MemCache,
+    MemCacheConfig, PlaceholderKind, ThumbnailService, ThumbnailServiceConfig, decode_image,
+    generate_placeholder,
+};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
@@ -70,14 +66,19 @@ where
 {
     let mut times = Vec::with_capacity(iterations);
     // Warmup
-    for _ in 0..3 { let _ = f(); }
+    for _ in 0..3 {
+        let _ = f();
+    }
     for _ in 0..iterations {
         times.push(f());
     }
     let median = median_ms(&times);
     let min = times.iter().min().unwrap().as_secs_f64() * 1000.0;
     let max = times.iter().max().unwrap().as_secs_f64() * 1000.0;
-    println!("{}: median={:.3} ms, min={:.3} ms, max={:.3} ms (n={})", name, median, min, max, iterations);
+    println!(
+        "{}: median={:.3} ms, min={:.3} ms, max={:.3} ms (n={})",
+        name, median, min, max, iterations
+    );
 }
 
 #[test]
@@ -113,7 +114,9 @@ fn bench_decode() {
 
 #[test]
 fn bench_memory_cache() {
-    let cache = MemCache::new(MemCacheConfig { max_bytes: 24 * 1024 * 1024 });
+    let cache = MemCache::new(MemCacheConfig {
+        max_bytes: 24 * 1024 * 1024,
+    });
     let key = rfa_thumb::ThumbRequestKey::new("bench.jpg", 1000, 100, 256);
     let bitmap = Bitmap::new_rgba8(256, 256, vec![128; 256 * 256 * 4]).unwrap();
 
@@ -196,7 +199,9 @@ fn bench_disk_cache() {
 fn bench_low_memory() {
     let platform = FakePlatform::new();
     let registry = Arc::new(LowMemoryRegistry::new());
-    let cache = MemCache::new(MemCacheConfig { max_bytes: 24 * 1024 * 1024 });
+    let cache = MemCache::new(MemCacheConfig {
+        max_bytes: 24 * 1024 * 1024,
+    });
     let bitmap = Bitmap::new_rgba8(256, 256, vec![128; 256 * 256 * 4]).unwrap();
     // Fill cache to ~24 MiB
     for i in 0..400 {

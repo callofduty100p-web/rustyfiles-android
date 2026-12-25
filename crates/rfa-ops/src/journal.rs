@@ -1,14 +1,14 @@
 //! Persistent undo/redo journal with crash-safe writes.
 
+use crate::error::{JournalError, OpError, OpResult};
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use crate::error::{OpError, OpResult, JournalError};
 
 /// Maximum journal entries to keep in memory and on disk.
 const MAX_JOURNAL_ENTRIES: usize = 1000;
@@ -119,7 +119,8 @@ pub struct Journal {
 impl Journal {
     /// Opens or creates a journal at the given directory.
     pub fn new(journal_dir: &Path) -> OpResult<Self> {
-        fs::create_dir_all(journal_dir).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+        fs::create_dir_all(journal_dir)
+            .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
         let path = journal_dir.join(JOURNAL_FILE);
 
         let entries = if path.exists() {
@@ -139,12 +140,15 @@ impl Journal {
 
     /// Loads journal entries from disk.
     fn load_entries(path: &Path) -> OpResult<VecDeque<JournalEntry>> {
-        let file = File::open(path).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+        let file =
+            File::open(path).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
         let mut reader = BufReader::new(file);
 
         // Read header
         let mut header = [0u8; 8];
-        reader.read_exact(&mut header).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+        reader
+            .read_exact(&mut header)
+            .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
         let version = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
         let entry_count = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
 
@@ -159,14 +163,19 @@ impl Journal {
         for _ in 0..entry_count {
             // Read entry length
             let mut len_bytes = [0u8; 4];
-            reader.read_exact(&mut len_bytes).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+            reader
+                .read_exact(&mut len_bytes)
+                .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
             let len = u32::from_le_bytes(len_bytes) as usize;
 
             // Read entry data
             let mut buf = vec![0u8; len];
-            reader.read_exact(&mut buf).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+            reader
+                .read_exact(&mut buf)
+                .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
 
-            let entry: JournalEntry = bincode::deserialize(&buf).map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?;
+            let entry: JournalEntry = bincode::deserialize(&buf)
+                .map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?;
             entries.push_back(entry);
         }
 
@@ -178,9 +187,9 @@ impl Journal {
         let _persist_guard = self.persist_lock.lock().unwrap();
         // Unique temp path: separate Journal instances sharing a directory
         // cannot clobber each other's in-flight snapshot.
-        let temp_path = self
-            .path
-            .with_file_name(format!("{}.{}.tmp", JOURNAL_FILE, Uuid::new_v4()));
+        let temp_path =
+            self.path
+                .with_file_name(format!("{}.{}.tmp", JOURNAL_FILE, Uuid::new_v4()));
         {
             let file = OpenOptions::new()
                 .create(true)
@@ -192,19 +201,33 @@ impl Journal {
 
             // Write header
             let entries = self.entries.lock().unwrap();
-            writer.write_all(&JOURNAL_VERSION.to_le_bytes()).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
-            writer.write_all(&(entries.len() as u32).to_le_bytes()).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+            writer
+                .write_all(&JOURNAL_VERSION.to_le_bytes())
+                .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+            writer
+                .write_all(&(entries.len() as u32).to_le_bytes())
+                .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
 
             // Write entries
             for entry in entries.iter() {
-                let data = bincode::serialize(entry).map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?;
-                writer.write_all(&(data.len() as u32).to_le_bytes()).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
-                writer.write_all(&data).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+                let data = bincode::serialize(entry)
+                    .map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?;
+                writer
+                    .write_all(&(data.len() as u32).to_le_bytes())
+                    .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+                writer
+                    .write_all(&data)
+                    .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
             }
 
-            writer.flush().map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+            writer
+                .flush()
+                .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
             // Ensure data is on disk
-            writer.get_ref().sync_all().map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+            writer
+                .get_ref()
+                .sync_all()
+                .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
         }
 
         // Atomic rename
@@ -239,7 +262,13 @@ impl Journal {
     }
 
     /// Updates an entry's status and progress.
-    pub fn update(&self, id: &str, status: OpStatus, bytes_processed: u64, error: Option<String>) -> OpResult<()> {
+    pub fn update(
+        &self,
+        id: &str,
+        status: OpStatus,
+        bytes_processed: u64,
+        error: Option<String>,
+    ) -> OpResult<()> {
         let mut updated = false;
         {
             let mut entries = self.entries.lock().unwrap();
@@ -284,16 +313,32 @@ impl Journal {
     /// Gets the most recent undoable entry (Committed, not Trash restore).
     pub fn last_undoable(&self) -> OpResult<Option<JournalEntry>> {
         let entries = self.entries.lock().unwrap();
-        Ok(entries.iter().rev().find(|e| {
-            e.status == OpStatus::Committed
-                && matches!(e.op_type, OpType::Copy | OpType::Move | OpType::Delete | OpType::Trash | OpType::Rename | OpType::Mkdir)
-        }).cloned())
+        Ok(entries
+            .iter()
+            .rev()
+            .find(|e| {
+                e.status == OpStatus::Committed
+                    && matches!(
+                        e.op_type,
+                        OpType::Copy
+                            | OpType::Move
+                            | OpType::Delete
+                            | OpType::Trash
+                            | OpType::Rename
+                            | OpType::Mkdir
+                    )
+            })
+            .cloned())
     }
 
     /// Gets the most recent redoable entry (RolledBack).
     pub fn last_redoable(&self) -> OpResult<Option<JournalEntry>> {
         let entries = self.entries.lock().unwrap();
-        Ok(entries.iter().rev().find(|e| e.status == OpStatus::RolledBack).cloned())
+        Ok(entries
+            .iter()
+            .rev()
+            .find(|e| e.status == OpStatus::RolledBack)
+            .cloned())
     }
 
     /// Lists all entries (for UI).
@@ -353,41 +398,101 @@ pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
         OpType::Copy => {
             // Undo copy = delete the destination
             Ok(UndoAction::Delete {
-                paths: vec![entry.destination.as_ref().ok_or_else(|| OpError::Journal(JournalError::InvalidState("copy has no destination".into())))?.clone()],
+                paths: vec![
+                    entry
+                        .destination
+                        .as_ref()
+                        .ok_or_else(|| {
+                            OpError::Journal(JournalError::InvalidState(
+                                "copy has no destination".into(),
+                            ))
+                        })?
+                        .clone(),
+                ],
             })
         }
         OpType::Move => {
             // Undo move = move back from destination to source
             Ok(UndoAction::MoveBack {
-                from: entry.destination.as_ref().ok_or_else(|| OpError::Journal(JournalError::InvalidState("move has no destination".into())))?.clone(),
-                to: entry.sources.first().ok_or_else(|| OpError::Journal(JournalError::InvalidState("move has no source".into())))?.clone(),
+                from: entry
+                    .destination
+                    .as_ref()
+                    .ok_or_else(|| {
+                        OpError::Journal(JournalError::InvalidState(
+                            "move has no destination".into(),
+                        ))
+                    })?
+                    .clone(),
+                to: entry
+                    .sources
+                    .first()
+                    .ok_or_else(|| {
+                        OpError::Journal(JournalError::InvalidState("move has no source".into()))
+                    })?
+                    .clone(),
             })
         }
         OpType::Delete => {
             // Undo delete = restore from trash (need trash ID)
             Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| OpError::Journal(JournalError::InvalidState("delete has no trash ID".into())))?,
-                original_path: entry.sources.first().ok_or_else(|| OpError::Journal(JournalError::InvalidState("delete has no source".into())))?.clone(),
+                trash_id: entry.trash_id.clone().ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState("delete has no trash ID".into()))
+                })?,
+                original_path: entry
+                    .sources
+                    .first()
+                    .ok_or_else(|| {
+                        OpError::Journal(JournalError::InvalidState("delete has no source".into()))
+                    })?
+                    .clone(),
             })
         }
         OpType::Trash => {
             // Undo trash = restore from trash
             Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| OpError::Journal(JournalError::InvalidState("trash has no trash ID".into())))?,
-                original_path: entry.sources.first().ok_or_else(|| OpError::Journal(JournalError::InvalidState("trash has no source".into())))?.clone(),
+                trash_id: entry.trash_id.clone().ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState("trash has no trash ID".into()))
+                })?,
+                original_path: entry
+                    .sources
+                    .first()
+                    .ok_or_else(|| {
+                        OpError::Journal(JournalError::InvalidState("trash has no source".into()))
+                    })?
+                    .clone(),
             })
         }
         OpType::Rename => {
             // Undo rename = rename back to old name
             Ok(UndoAction::RenameBack {
-                path: entry.destination.as_ref().ok_or_else(|| OpError::Journal(JournalError::InvalidState("rename has no destination".into())))?.clone(),
-                old_name: entry.old_name.clone().ok_or_else(|| OpError::Journal(JournalError::InvalidState("rename has no old name".into())))?,
+                path: entry
+                    .destination
+                    .as_ref()
+                    .ok_or_else(|| {
+                        OpError::Journal(JournalError::InvalidState(
+                            "rename has no destination".into(),
+                        ))
+                    })?
+                    .clone(),
+                old_name: entry.old_name.clone().ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState("rename has no old name".into()))
+                })?,
             })
         }
         OpType::Mkdir => {
             // Undo mkdir = remove directory
             Ok(UndoAction::Delete {
-                paths: vec![entry.destination.as_ref().ok_or_else(|| OpError::Journal(JournalError::InvalidState("mkdir has no destination".into())))?.clone()],
+                paths: vec![
+                    entry
+                        .destination
+                        .as_ref()
+                        .ok_or_else(|| {
+                            OpError::Journal(JournalError::InvalidState(
+                                "mkdir has no destination".into(),
+                            ))
+                        })?
+                        .clone(),
+                ],
             })
         }
     }
@@ -398,12 +503,16 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
     match entry.op_type {
         OpType::Copy => Ok(RedoAction::Copy {
             sources: entry.sources.clone(),
-            destination: entry.destination.clone().ok_or_else(|| OpError::Journal(JournalError::InvalidState("copy has no destination".into())))?,
+            destination: entry.destination.clone().ok_or_else(|| {
+                OpError::Journal(JournalError::InvalidState("copy has no destination".into()))
+            })?,
             conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
         }),
         OpType::Move => Ok(RedoAction::Move {
             sources: entry.sources.clone(),
-            destination: entry.destination.clone().ok_or_else(|| OpError::Journal(JournalError::InvalidState("move has no destination".into())))?,
+            destination: entry.destination.clone().ok_or_else(|| {
+                OpError::Journal(JournalError::InvalidState("move has no destination".into()))
+            })?,
             conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
         }),
         OpType::Delete => Ok(RedoAction::Delete {
@@ -413,15 +522,36 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
             paths: entry.sources.clone(),
         }),
         OpType::Rename => Ok(RedoAction::Rename {
-            path: entry.sources.first().ok_or_else(|| OpError::Journal(JournalError::InvalidState("rename has no source".into())))?.clone(),
-            new_name: entry.destination.as_ref().ok_or_else(|| OpError::Journal(JournalError::InvalidState("rename has no destination".into())))?
+            path: entry
+                .sources
+                .first()
+                .ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState("rename has no source".into()))
+                })?
+                .clone(),
+            new_name: entry
+                .destination
+                .as_ref()
+                .ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState(
+                        "rename has no destination".into(),
+                    ))
+                })?
                 .file_name()
-                .ok_or_else(|| OpError::Journal(JournalError::InvalidState("rename destination has no filename".into())))?
+                .ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState(
+                        "rename destination has no filename".into(),
+                    ))
+                })?
                 .to_string_lossy()
                 .into_owned(),
         }),
         OpType::Mkdir => Ok(RedoAction::Mkdir {
-            path: entry.destination.clone().ok_or_else(|| OpError::Journal(JournalError::InvalidState("mkdir has no destination".into())))?,
+            path: entry.destination.clone().ok_or_else(|| {
+                OpError::Journal(JournalError::InvalidState(
+                    "mkdir has no destination".into(),
+                ))
+            })?,
         }),
     }
 }
@@ -429,21 +559,49 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
 /// Action to perform for undo.
 #[derive(Debug, Clone)]
 pub enum UndoAction {
-    Delete { paths: Vec<PathBuf> },
-    MoveBack { from: PathBuf, to: PathBuf },
-    RestoreFromTrash { trash_id: String, original_path: PathBuf },
-    RenameBack { path: PathBuf, old_name: String },
+    Delete {
+        paths: Vec<PathBuf>,
+    },
+    MoveBack {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    RestoreFromTrash {
+        trash_id: String,
+        original_path: PathBuf,
+    },
+    RenameBack {
+        path: PathBuf,
+        old_name: String,
+    },
 }
 
 /// Action to perform for redo.
 #[derive(Debug, Clone)]
 pub enum RedoAction {
-    Copy { sources: Vec<PathBuf>, destination: PathBuf, conflict_policy: String },
-    Move { sources: Vec<PathBuf>, destination: PathBuf, conflict_policy: String },
-    Delete { paths: Vec<PathBuf> },
-    Trash { paths: Vec<PathBuf> },
-    Rename { path: PathBuf, new_name: String },
-    Mkdir { path: PathBuf },
+    Copy {
+        sources: Vec<PathBuf>,
+        destination: PathBuf,
+        conflict_policy: String,
+    },
+    Move {
+        sources: Vec<PathBuf>,
+        destination: PathBuf,
+        conflict_policy: String,
+    },
+    Delete {
+        paths: Vec<PathBuf>,
+    },
+    Trash {
+        paths: Vec<PathBuf>,
+    },
+    Rename {
+        path: PathBuf,
+        new_name: String,
+    },
+    Mkdir {
+        path: PathBuf,
+    },
 }
 
 #[cfg(test)]
@@ -552,11 +710,8 @@ mod tests {
         let action = create_undo_action(&entry).unwrap();
         assert!(matches!(action, UndoAction::MoveBack { .. }));
 
-        let mut entry = JournalEntry::new(
-            OpType::Trash,
-            vec![PathBuf::from("/src/file.txt")],
-            None,
-        );
+        let mut entry =
+            JournalEntry::new(OpType::Trash, vec![PathBuf::from("/src/file.txt")], None);
         entry.trash_id = Some("trash-123".into());
         let action = create_undo_action(&entry).unwrap();
         assert!(matches!(action, UndoAction::RestoreFromTrash { .. }));

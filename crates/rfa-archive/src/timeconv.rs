@@ -18,14 +18,7 @@ pub fn unix_ms(t: SystemTime) -> i64 {
 
 /// DOS local time fields -> `SystemTime` (UTC based). In the hour a DST change repeats,
 /// the earlier instant wins, like Windows.
-pub fn dos_local_to_systemtime(
-    y: u16,
-    mo: u8,
-    d: u8,
-    h: u8,
-    mi: u8,
-    s: u8,
-) -> Option<SystemTime> {
+pub fn dos_local_to_systemtime(y: u16, mo: u8, d: u8, h: u8, mi: u8, s: u8) -> Option<SystemTime> {
     let naive = NaiveDate::from_ymd_opt(y as i32, mo as u32, d as u32)?
         .and_hms_opt(h as u32, mi as u32, s as u32)?;
     let local = Local.from_local_datetime(&naive).earliest()?;

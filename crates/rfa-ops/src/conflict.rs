@@ -1,9 +1,9 @@
 //! Conflict resolution for file operations.
 
+pub use crate::error::{ConflictError, ConflictPolicy, OpError, OpResult};
+use rfa_api::FsError;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use rfa_api::FsError;
-pub use crate::error::{ConflictError, ConflictPolicy, OpError, OpResult};
 
 /// Resolves a conflict for a destination path.
 pub fn resolve_conflict(
@@ -40,9 +40,7 @@ pub fn resolve_conflict(
         (ConflictPolicy::Skip, _, _) => {
             Ok(None) // Skip this file
         }
-        (ConflictPolicy::KeepBoth, _, _) => {
-            Ok(Some(generate_unique_name(dest)))
-        }
+        (ConflictPolicy::KeepBoth, _, _) => Ok(Some(generate_unique_name(dest))),
         (ConflictPolicy::Ask, _, _) => {
             // In automatic mode, treat as skip with error
             if is_dir && !dest_is_dir {
@@ -70,8 +68,15 @@ pub fn resolve_conflict(
 pub fn generate_unique_name(path: &Path) -> PathBuf {
     let parent = path.parent().unwrap_or(Path::new(""));
     let file_name = path.file_name().and_then(OsStr::to_str).unwrap_or("file");
-    let stem = path.file_stem().and_then(OsStr::to_str).unwrap_or(file_name);
-    let extension = path.extension().and_then(OsStr::to_str).map(|e| format!(".{}", e)).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .and_then(OsStr::to_str)
+        .unwrap_or(file_name);
+    let extension = path
+        .extension()
+        .and_then(OsStr::to_str)
+        .map(|e| format!(".{}", e))
+        .unwrap_or_default();
 
     for n in 2..10000 {
         let new_name = format!("{} ({}){}", stem, n, extension);
