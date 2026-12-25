@@ -8,7 +8,6 @@ use rfa_thumb::{
     FakeMediaBridgeExt,
     PlaceholderKind, generate_placeholder,
     ThumbnailService, ThumbnailServiceConfig,
-    ThumbRequestKey,
 };
 use rfa_api::{Bitmap, CancelToken, Platform, MediaBridge};
 use rfa_mock::fakes::FakePlatform;
@@ -126,7 +125,7 @@ fn bench_memory_cache() {
     });
     // Fill cache for hit benchmark
     for i in 0..100 {
-        let k = rfa_thumb::ThumbRequestKey::new(&format!("key{}", i), 1000, 100, 256);
+        let k = rfa_thumb::ThumbRequestKey::new(format!("key{}", i), 1000, 100, 256);
         cache.insert(k, bitmap.clone());
     }
     run_benchmark("mem cache hit", 10000, || {
@@ -173,7 +172,7 @@ fn bench_disk_cache() {
     })
     .unwrap();
     for i in 0..1000 {
-        let k = rfa_thumb::ThumbRequestKey::new(&format!("key{}", i), 1000, 100, 256);
+        let k = rfa_thumb::ThumbRequestKey::new(format!("key{}", i), 1000, 100, 256);
         cache2.insert(&k, &bitmap).unwrap();
     }
     run_benchmark("disk cache load 1000 entries (rebuild index)", 5, || {
@@ -201,7 +200,7 @@ fn bench_low_memory() {
     let bitmap = Bitmap::new_rgba8(256, 256, vec![128; 256 * 256 * 4]).unwrap();
     // Fill cache to ~24 MiB
     for i in 0..400 {
-        let k = rfa_thumb::ThumbRequestKey::new(&format!("key{}", i), 1000, 100, 256);
+        let k = rfa_thumb::ThumbRequestKey::new(format!("key{}", i), 1000, 100, 256);
         cache.insert(k, bitmap.clone());
     }
     registry.register(move || {

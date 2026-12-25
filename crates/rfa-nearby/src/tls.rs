@@ -16,6 +16,7 @@ use crate::identity::Identity;
 pub const ALPN: &[u8] = b"rustyfiles-nearby/1";
 
 fn provider() -> Arc<CryptoProvider> {
+    #[allow(deprecated)]
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
