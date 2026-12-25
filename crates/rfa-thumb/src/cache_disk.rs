@@ -182,6 +182,7 @@ struct DiskCacheIndex {
     entries: std::collections::HashMap<u64, IndexEntry>,
     total_bytes: usize,
     max_bytes: usize,
+    access_clock: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -195,15 +196,6 @@ struct IndexEntry {
     max_dimension: u32,
 }
 
-impl IndexEntry {
-    fn touch(&mut self) {
-        self.last_access_ms = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
-    }
-}
-
 impl DiskCache {
     /// Creates a new disk cache, loading the index from disk.
     pub fn new(config: DiskCacheConfig) -> Result<Self, DiskCacheError> {
@@ -213,6 +205,7 @@ impl DiskCache {
             entries: std::collections::HashMap::new(),
             total_bytes: 0,
             max_bytes: config.max_bytes,
+            access_clock: 0,
         };
 
         // Load existing index
@@ -294,10 +287,15 @@ impl DiskCache {
             return None;
         }
 
-        // Update LRU - get mutable reference to update last_access_ms
+        // Update LRU with a strictly increasing timestamp so entries inserted or
+        // touched within the same millisecond still have a deterministic order.
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let access_time = index.next_access_time(now);
         if let Some(entry_mut) = index.entries.get_mut(&key_hash) {
-            entry_mut.last_access_ms = cache_entry.last_access_ms;
-            entry_mut.touch();
+            entry_mut.last_access_ms = access_time;
         }
 
         metrics.hit_count += 1;
@@ -334,6 +332,8 @@ impl DiskCache {
         let mut index = self.index.lock().unwrap();
         let mut metrics = self.metrics.lock().unwrap();
 
+        let access_time = index.next_access_time(entry.last_access_ms);
+
         // Evict LRU entries if needed
         while index.total_bytes + entry_size > index.max_bytes {
             if let Some((_, oldest)) = index
@@ -354,7 +354,7 @@ impl DiskCache {
             key_hash,
             file_name,
             disk_size: entry_size,
-            last_access_ms: entry.last_access_ms,
+            last_access_ms: access_time,
             mtime_ms: key.mtime_ms,
             size: key.size,
             max_dimension: key.max_dimension,
@@ -451,9 +451,16 @@ impl DiskCache {
 }
 
 impl DiskCacheIndex {
+    fn next_access_time(&mut self, now_ms: u64) -> u64 {
+        let next = now_ms.max(self.access_clock.saturating_add(1));
+        self.access_clock = next;
+        next
+    }
+
     fn load(&mut self, root_dir: &Path) -> Result<(), DiskCacheError> {
         self.entries.clear();
         self.total_bytes = 0;
+        self.access_clock = 0;
 
         for entry in std::fs::read_dir(root_dir)? {
             let entry = entry?;
@@ -482,6 +489,7 @@ impl DiskCacheIndex {
                         size: cache_entry.size,
                         max_dimension: cache_entry.max_dimension,
                     };
+                    self.access_clock = self.access_clock.max(index_entry.last_access_ms);
                     self.entries.insert(key_hash, index_entry);
                     self.total_bytes += disk_size;
                 }
