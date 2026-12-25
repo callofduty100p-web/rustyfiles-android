@@ -1001,7 +1001,7 @@ Priorities, in order:
             modified_at: d(2026, 3, 12, 16, 10),
             hidden: false,
             mime: Some("application/json".to_string()),
-            content: Some(r#"{
+            content: Some(r##"{
   "theme": "warm-parchment-and-espresso",
   "light": {
     "background": "#F5F1EA",
@@ -1016,7 +1016,7 @@ Priorities, in order:
     "accent": "#E8622C"
   },
   "touchTargetMinDp": 48
-}"#.to_string()),
+}"##.to_string()),
             image_url: None,
             dimensions: None,
             duration_sec: None,
