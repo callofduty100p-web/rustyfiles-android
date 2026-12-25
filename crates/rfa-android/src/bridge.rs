@@ -6,7 +6,7 @@ use rfa_api::{
 };
 
 use crate::codec::meta_from_record;
-use crate::native::{ListPage, NativeBackend};
+use crate::native::{KeystoreCredential, ListPage, NativeBackend};
 
 /// Maximum entries requested per SAF page (bounded allocation per JNI call).
 pub const DEFAULT_SAF_PAGE_SIZE: u32 = 512;
@@ -209,6 +209,7 @@ impl<B: NativeBackend> Platform for AndroidBridge<B> {
 // --- Keystore passthrough (WP-13) ---
 // AndroidBridge exposes the NativeBackend keystore methods so that
 // rfa-net's AndroidKeystore can delegate to the Java-side Bridge.
+#[allow(dead_code)]
 impl<B: NativeBackend> AndroidBridge<B> {
     fn keystore_store(
         &self,
@@ -229,7 +230,7 @@ impl<B: NativeBackend> AndroidBridge<B> {
         )
     }
 
-    fn keystore_retrieve(&self, handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
+    fn keystore_retrieve(&self, handle_id: &str) -> KeystoreCredential {
         self.backend.keystore_retrieve(handle_id)
     }
 

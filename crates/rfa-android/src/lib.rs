@@ -30,5 +30,5 @@ pub use callbacks::{dispatch_low_memory, register_low_memory};
 pub use events::{EventBus, ShellEvent};
 pub use global_ref::{GLOBAL_REFS, RefCounters};
 pub use jni_backend::JniBackend;
-pub use native::{ListPage, ListRecord, NativeBackend};
+pub use native::{KeystoreCredential, ListPage, ListRecord, NativeBackend};
 pub use shell::{AccessState, Shell, ShellBackend};

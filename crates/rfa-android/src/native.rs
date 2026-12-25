@@ -39,6 +39,9 @@ impl ListPage {
 /// `saf_list_open`/`saf_list_page`/`saf_list_close` model a server-side cursor
 /// session: Rust owns the session id and always closes it (even on cancel or
 /// error) via a drop guard in [`crate::bridge::AndroidBridge`].
+/// Return type for keystore retrieve: (password, private_key_pem, private_key_passphrase).
+pub type KeystoreCredential = Result<(Option<String>, Option<String>, Option<String>), FsError>;
+
 pub trait NativeBackend: Send + Sync {
     fn volumes(&self) -> Result<Vec<Volume>, FsError>;
 
@@ -81,8 +84,7 @@ pub trait NativeBackend: Send + Sync {
 
     /// Retrieve credentials from the Android Keystore by handle ID.
     /// Returns (password, private_key_pem, private_key_passphrase).
-    fn keystore_retrieve(&self, handle_id: &str)
-        -> Result<(Option<String>, Option<String>, Option<String>), FsError>;
+    fn keystore_retrieve(&self, handle_id: &str) -> KeystoreCredential;
 
     /// Delete credentials from the Android Keystore by handle ID.
     fn keystore_delete(&self, handle_id: &str) -> Result<(), FsError>;
