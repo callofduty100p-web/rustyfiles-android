@@ -3,7 +3,6 @@
 //! Supports: prefix, substring, glob, extension, and fuzzy matching.
 //! Unicode-aware with Turkish I/ı/İ/i case folding.
 
-use std::borrow::Cow;
 use unicase::UniCase;
 use unicode_normalization::UnicodeNormalization;
 

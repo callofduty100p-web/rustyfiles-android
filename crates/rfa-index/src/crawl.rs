@@ -1,16 +1,16 @@
 //! Incremental background crawler for the name index.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{bounded, Receiver, Sender};
+use crossbeam_channel::Sender;
 
 use rfa_api::{CancelToken, FsBackend, FsError, Location, RawEntry};
-use rfa_fs::{DirStamp, WatchBatch, WatchGuard, watch};
+use rfa_fs::{WatchBatch, WatchGuard, watch};
 
 use crate::index::NameIndex;
 use crate::types::{IndexFlags, IndexLocation, NodeId, RootConfig, ROOT_NODE_ID};
@@ -714,7 +714,6 @@ impl rfa_api::ListingSink for RefreshSink<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
 
     #[test]
     fn exclusion_set_default() {

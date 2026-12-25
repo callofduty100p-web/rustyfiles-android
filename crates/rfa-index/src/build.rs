@@ -1,13 +1,12 @@
 //! Index builder for creating and updating the name index.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
 
-use rfa_api::{CancelToken, FsBackend, Location};
+use rfa_api::{CancelToken, FsBackend};
 
 use crate::crawl::{CrawlConfig, Crawler, CrawlerHandle, IndexBuildConfig, BuilderSink};
 use crate::index::NameIndex;
-use crate::types::{IndexLocation, RootConfig};
+use crate::types::IndexLocation;
 use crate::watcher::{IndexWatcher, WatcherConfig, WatcherHandle};
 use crate::persist::PersistError;
 
@@ -159,13 +158,11 @@ impl IndexManager {
 }
 
 use std::sync::Arc;
-use crossbeam_channel;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::NameIndex;
-    use crate::types::{IndexFlags, IndexLocation, RootConfig};
+    use crate::types::{IndexLocation, RootConfig};
     use rfa_api::{BackendId, FsBackend, FsError, Location, RawEntry, ListingSink, Meta, Kind};
     use std::sync::Arc;
 

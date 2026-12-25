@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::types::{IndexEntry, IndexFlags, NameId, NodeId, ROOT_NODE_ID};
+use crate::types::{IndexFlags, NameId, NodeId, ROOT_NODE_ID};
 use crate::persist::{IndexHeader, IndexPersistence, PersistError};
 
 /// The in-memory name index.
