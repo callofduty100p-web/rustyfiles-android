@@ -28,6 +28,15 @@ The demo UI is **deterministic and in-memory**: all data comes from
 `seed::initial_nodes()` / `AppState::seeded()`. It is deliberately **NOT** wired to live
 Android engines — live engine integration remains a Wave 2 gap (see below).
 
+### Persistence (`localStorage`) — intentionally deferred (not a parity gap)
+
+The Rust UI is a deterministic, in-memory demo seeded from `seed::initial_nodes()` /
+`AppState::seeded()`. There is no `localStorage`/workspace persistence in this crate:
+nothing is written to disk and no session or workspace is restored across restarts.
+This is intentional and is **not** treated as a parity gap against the prototype. Real
+persistence is deferred to Wave 2 / the real app + Android storage integration (SAF,
+all-files access, Android storage APIs), not to a browser `localStorage` port.
+
 ## G1 decision (fixed, unchanged)
 
 Slint 1.19.1, Slint Royalty-free License 2.0 (dual GPL-3.0-only / Slint Royalty-free 2.0
