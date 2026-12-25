@@ -125,7 +125,7 @@ fn invalid_names_are_rejected_before_touching_the_os() {
     let dir = TempDir::new("odd-invalid");
     let fs_backend = backend();
     let parent = loc(dir.path());
-    let mut invalid: Vec<OsString> = vec![
+    let invalid: Vec<OsString> = vec![
         "".into(),
         ".".into(),
         "..".into(),

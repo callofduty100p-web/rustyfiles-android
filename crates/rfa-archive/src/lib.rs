@@ -3172,7 +3172,7 @@ mod tests {
         let out = tmp("solid-stop");
         let arch = solid_7z(&out, &[("a/one.bin".into(), vec![0; 3 << 20]), ("b/two.bin".into(), vec![1; 3 << 20])]);
         let opts = Options { max_bytes: Some(4 << 20), ..Default::default() };
-        let err = extract_with(&arch, &out.join("capped"), &opts, &mut |_| {}, &|| false).unwrap_err();
+        let err = extract_with(&arch, out.join("capped"), &opts, &mut |_| {}, &|| false).unwrap_err();
         assert!(format!("{err:#}").contains("büyük"), "{err:#}");
         // a folder can't be made where a file is: the pool fails on the last member, after the decoder is done
         let blocked = out.join("blocked");
@@ -3512,11 +3512,11 @@ mod tests {
             zw.finish().unwrap();
         }
         assert!(needs_password(&arch).unwrap());
-        let e = extract(&arch, &out.join("d"), &mut |_| {}, &|| false).unwrap_err();
+        let e = extract(&arch, out.join("d"), &mut |_| {}, &|| false).unwrap_err();
         assert!(is_pw(&e, PasswordError::Required));
-        let e = extract_with(&arch, &out.join("d"), &pw_opts("nope"), &mut |_| {}, &|| false).unwrap_err();
+        let e = extract_with(&arch, out.join("d"), &pw_opts("nope"), &mut |_| {}, &|| false).unwrap_err();
         assert!(is_pw(&e, PasswordError::Wrong), "{e:?}");
-        extract_with(&arch, &out.join("d"), &pw_opts("pw"), &mut |_| {}, &|| false).unwrap();
+        extract_with(&arch, out.join("d"), &pw_opts("pw"), &mut |_| {}, &|| false).unwrap();
         assert_eq!(fs::read(out.join("d/x.txt")).unwrap(), b"zipcrypto icerik");
         let _ = fs::remove_dir_all(&out);
     }
@@ -3542,12 +3542,12 @@ mod tests {
         let root = make_tree();
         let out = tmp("pwz");
         let co = CompressOptions { password: Some("x".into()), ..Default::default() };
-        let e = compress_with(std::slice::from_ref(&root), &out.join("a.tar.zst"), Format::TarZst, 5, &co, &mut |_| {}, &|| false).unwrap_err();
+        let e = compress_with(std::slice::from_ref(&root), out.join("a.tar.zst"), Format::TarZst, 5, &co, &mut |_| {}, &|| false).unwrap_err();
         assert!(e.to_string().contains("parolayı desteklemiyor"));
         assert!(!out.join("a.tar.zst").exists());
-        compress(std::slice::from_ref(&root), &out.join("a.7z"), Format::SevenZ, 3, &mut |_| {}, &|| false).unwrap();
-        compress(std::slice::from_ref(&root), &out.join("a.zip"), Format::Zip, 3, &mut |_| {}, &|| false).unwrap();
-        assert!(!needs_password(&out.join("a.7z")).unwrap() && !needs_password(&out.join("a.zip")).unwrap());
+        compress(std::slice::from_ref(&root), out.join("a.7z"), Format::SevenZ, 3, &mut |_| {}, &|| false).unwrap();
+        compress(std::slice::from_ref(&root), out.join("a.zip"), Format::Zip, 3, &mut |_| {}, &|| false).unwrap();
+        assert!(!needs_password(out.join("a.7z")).unwrap() && !needs_password(out.join("a.zip")).unwrap());
         let _ = fs::remove_dir_all(root.parent().unwrap());
         let _ = fs::remove_dir_all(&out);
     }
@@ -3630,7 +3630,7 @@ mod tests {
         fs::write(out.join("x.001"), b"0123").unwrap();
         fs::write(out.join("x.002"), b"").unwrap();
         fs::write(out.join("x.003"), b"456789").unwrap();
-        let set = volume_set(&out.join("x.001"));
+        let set = volume_set(out.join("x.001"));
         assert_eq!(set.len(), 3);
         let mut r = volume::VolumeReader::open(&set).unwrap();
         let mut all = Vec::new();
@@ -3689,7 +3689,7 @@ mod tests {
         assert_eq!(es.renamed, 2);
         assert!(dest.join("proje/a (2).txt").exists());
         // cancellation leaves no temp / partial files
-        let c = extract(&arch, &out.join("c"), &mut |_| {}, &|| true).unwrap_err();
+        let c = extract(&arch, out.join("c"), &mut |_| {}, &|| true).unwrap_err();
         assert!(c.downcast_ref::<Cancelled>().is_some(), "{c:?}");
         let _ = fs::remove_dir_all(&out);
     }
@@ -3814,10 +3814,10 @@ mod tests {
             let names: Vec<String> = list(&p).unwrap().into_iter().map(|e| e.path).collect();
             assert_eq!(names, ["bir.txt", "iki.txt"], "{open}");
         }
-        assert_eq!(volume_set(&out.join("m.part2.rar")).len(), 2);
-        assert_eq!(smart_extract_dir(&out.join("m.part1.rar")).file_name().unwrap(), "m");
+        assert_eq!(volume_set(out.join("m.part2.rar")).len(), 2);
+        assert_eq!(smart_extract_dir(out.join("m.part1.rar")).file_name().unwrap(), "m");
         let dest = out.join("d");
-        assert_eq!(extract(&out.join("m.part2.rar"), &dest, &mut |_| {}, &|| false).unwrap().files, 2);
+        assert_eq!(extract(out.join("m.part2.rar"), &dest, &mut |_| {}, &|| false).unwrap().files, 2);
         assert_eq!(fs::read(dest.join("iki.txt")).unwrap(), b"22");
         let _ = fs::remove_dir_all(&out);
     }
@@ -3828,10 +3828,10 @@ mod tests {
         let out = tmp("rarold");
         fs::write(out.join("o.rar"), volume(&[Item::File("a.txt", b"a")], 0, true)).unwrap();
         fs::write(out.join("o.r00"), volume(&[Item::File("b.txt", b"b")], 1, false)).unwrap();
-        assert_eq!(volume_set(&out.join("o.r00")).len(), 2);
-        assert_eq!(volume_set(&out.join("o.rar")).len(), 2);
-        assert!(is_supported(&out.join("o.r00")));
-        let names: Vec<String> = list(&out.join("o.r00")).unwrap().into_iter().map(|e| e.path).collect();
+        assert_eq!(volume_set(out.join("o.r00")).len(), 2);
+        assert_eq!(volume_set(out.join("o.rar")).len(), 2);
+        assert!(is_supported(out.join("o.r00")));
+        let names: Vec<String> = list(out.join("o.r00")).unwrap().into_iter().map(|e| e.path).collect();
         assert_eq!(names, ["a.txt", "b.txt"]);
         let _ = fs::remove_dir_all(&out);
     }
@@ -3840,8 +3840,8 @@ mod tests {
     fn rar_garbage_is_an_error_not_a_panic() {
         let out = tmp("rarbad");
         fs::write(out.join("kotu.rar"), b"bu bir rar degil").unwrap();
-        assert!(list(&out.join("kotu.rar")).is_err());
-        let e = extract(&out.join("kotu.rar"), &out.join("d"), &mut |_| {}, &|| false).unwrap_err();
+        assert!(list(out.join("kotu.rar")).is_err());
+        let e = extract(out.join("kotu.rar"), out.join("d"), &mut |_| {}, &|| false).unwrap_err();
         assert!(e.to_string().contains("arşiv değil"), "{e}");
         let _ = fs::remove_dir_all(&out);
     }
@@ -3856,17 +3856,17 @@ mod tests {
             fs::copy(vols.join(f), out.join(f)).unwrap();
         }
         let dest = out.join("d");
-        let e = extract(&out.join("vol.part1.rar"), &dest, &mut |_| {}, &|| false).unwrap_err();
+        let e = extract(out.join("vol.part1.rar"), &dest, &mut |_| {}, &|| false).unwrap_err();
         assert!(e.to_string().contains("parçası eksik"), "{e}");
         assert!(!dest.exists() || fs::read_dir(&dest).unwrap().next().is_none(), "nothing written");
         // the names still list
-        assert!(!list(&out.join("vol.part1.rar")).unwrap().is_empty());
+        assert!(!list(out.join("vol.part1.rar")).unwrap().is_empty());
 
         // RAR 1.3 / 1.4 (signature "RE~^")
         let mut old = b"RE~^".to_vec();
         old.extend_from_slice(&[0u8; 64]);
         fs::write(out.join("eski.rar"), &old).unwrap();
-        let e = extract(&out.join("eski.rar"), &out.join("d2"), &mut |_| {}, &|| false).unwrap_err();
+        let e = extract(out.join("eski.rar"), out.join("d2"), &mut |_| {}, &|| false).unwrap_err();
         assert!(e.to_string().contains("RAR 1.3/1.4"), "{e}");
         let _ = fs::remove_dir_all(&out);
     }
@@ -3958,10 +3958,10 @@ mod tests {
         let o = UdfOptions::default().with_id(UdfId::Volume, "UDFTEST");
         let file = fs::File::options().read(true).write(true).create(true).truncate(true).open(out.join("w.iso")).unwrap();
         hadris_udf::sync::write(hadris_storage::host::FileDevice::new(file).unwrap(), &tree, &o).unwrap();
-        let l = list(&out.join("w.iso")).unwrap();
+        let l = list(out.join("w.iso")).unwrap();
         assert!(l.iter().any(|e| e.path == "Windows Kurulum/sources/install.wim" && e.size == 50_000), "{l:?}");
         assert!(l.iter().any(|e| e.path == "T\u{fc}rk\u{e7}e.txt"), "{l:?}");
-        let es = extract(&out.join("w.iso"), &out.join("d"), &mut |_| {}, &|| false).unwrap();
+        let es = extract(out.join("w.iso"), out.join("d"), &mut |_| {}, &|| false).unwrap();
         assert_eq!(es.files, 2);
         assert_eq!(fs::read(out.join("d/Windows Kurulum/sources/install.wim")).unwrap(), vec![9u8; 50_000]);
         let _ = fs::remove_dir_all(&out);
@@ -3971,7 +3971,7 @@ mod tests {
     fn iso_garbage_is_an_error() {
         let out = tmp("isobad");
         fs::write(out.join("x.iso"), vec![7u8; 100_000]).unwrap();
-        assert!(list(&out.join("x.iso")).is_err());
+        assert!(list(out.join("x.iso")).is_err());
         let _ = fs::remove_dir_all(&out);
     }
 
