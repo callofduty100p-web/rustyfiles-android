@@ -226,3 +226,20 @@ and `cargo clippy --workspace --all-targets -- -D warnings` on Linux CI.
 - `tests/bench.rs`: fixed source/destination setup (`src/` subdirectory) and naive loop timing; all heavy benchmarks marked `#[ignore = "... --ignored --nocapture"]`.
 - `tests/odd_names.rs`: Windows-invalid names skipped on Windows only; added Linux-valid Windows-invalid character/reserved-name coverage; Linux assertions require success; deep-path test creates destination parents and asserts success on non-Windows.
 - Prior host numbers in §4 are retained solely as pre-audit measurements; no post-audit measurements exist yet.
+## 11. CI verification (GitHub Actions Host Tests, 2026-12-25/26)
+
+Run `51843256987` on `rust-rewrite` commit `9deee70` (Linux x86_64 GitHub runner, Rust 1.100.1)
+passed the complete Host Tests job:
+
+- `cargo clippy --workspace --all-targets -- -D warnings` -> pass
+- `cargo test --workspace` -> pass; rfa-ops results: lib 30 passed; fault_injection 12 passed;
+  kill_recover 13 passed; odd_names 12 passed; bench 0 run / 6 ignored by default
+- `cargo test -p rfa-net --features net` -> 22 passed
+- `cargo test --release -p rfa-core --test bench -- --ignored` -> 1 passed
+- `cargo deny check` -> pass (bincode/lru/chrono advisories ignored with reasons in `deny.toml`)
+- `cargo fmt --all -- --check` -> pass
+
+Android Build Check passed on `c94041f` (same code, formatting-only difference).
+The heavy rfa-ops benchmarks remain ignored by default; run explicitly with
+`cargo test -p rfa-ops --test bench -- --ignored --nocapture`. No post-audit 10k-file timing
+or device measurement has been recorded; the prior 19 Dec host table is retained as historical.

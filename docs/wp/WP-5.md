@@ -234,3 +234,19 @@ cargo test -p rfa-archive -- --ignored generate_fixtures
 - `crates/rfa-archive/Cargo.toml` (updated deps)
 - `docs/wp/WP-5.md` (new)
 - `UPSTREAM.md` (updated with rows)
+
+---
+
+## 11. CI verification (GitHub Actions Host Tests, 2026-12-25/26)
+
+Run `51843256987` on `rust-rewrite` commit `9deee70` (Linux x86_64 GitHub runner, Rust 1.100.1)
+passed all Host Tests gates including `cargo clippy --workspace --all-targets -- -D warnings`,
+`cargo test --workspace`, `cargo test -p rfa-net --features net`,
+`cargo test --release -p rfa-core --test bench -- --ignored`, `cargo deny check`, and
+`cargo fmt --all -- --check`.
+
+rfa-archive results in that run: lib unit tests 111 passed / 2 ignored; `archive_tests`
+63 passed / 1 ignored; `fixtures` 0 passed / 1 ignored (fixtures are now generated lazily
+once in `archive_tests.rs` when `tests/data/generated/test.zip`/`test.iso` are absent, and
+committed `generated/src` files are preserved). Benchmarks were not run; no new benchmark
+numbers are claimed. Device testing remains unverified (G1.5).
