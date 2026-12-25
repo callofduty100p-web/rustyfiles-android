@@ -575,7 +575,7 @@ pub fn apply_case(value: &str, mode: CaseTransform) -> String {
 pub fn bulk_rename_preview(targets: &[FsNode], opts: &BulkRenameOptions, sibling_names: &[String]) -> BulkRenamePreview {
     let mut regex: Option<Regex> = None;
     if !opts.find.is_empty() && opts.use_regex {
-        let flags = if opts.case_sensitive { "" } else { "i" };
+        let _flags = if opts.case_sensitive { "" } else { "i" };
         regex = RegexBuilder::new(&opts.find).case_insensitive(!opts.case_sensitive).build().ok();
     }
 

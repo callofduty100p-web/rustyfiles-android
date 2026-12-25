@@ -423,8 +423,8 @@ pub fn apply_transfer_with_policy(
     let mut updated_before = Vec::new();
     let mut updated_after = Vec::new();
     let mut applied_count = 0;
-    let mut skipped_count = 0;
-    let mut bytes_moved = 0u64;
+    let mut _skipped_count = 0;
+    let mut _bytes_moved = 0u64;
 
     // Helper to clone subtree
     fn clone_subtree(
@@ -475,7 +475,7 @@ pub fn apply_transfer_with_policy(
         let existing = siblings.iter().find(|n| n.id != src.id && n.name.to_lowercase() == src.name.to_lowercase());
         let policy_to_use = existing.map(|_| policy).unwrap_or(ConflictPolicy::KeepBoth);
 
-        if let Some(existing) = existing {
+        if let Some(_existing) = existing {
             if policy_to_use == ConflictPolicy::Skip {
                 skipped_count += 1;
                 continue;
@@ -483,7 +483,7 @@ pub fn apply_transfer_with_policy(
         }
 
         let mut final_name = src.name.clone();
-        if let Some(existing) = existing {
+        if let Some(_existing) = existing {
             if policy_to_use == ConflictPolicy::KeepBoth {
                 let sibling_names: HashSet<String> = siblings.iter().map(|s| s.name.clone()).collect();
                 final_name = make_keep_both_name(&sibling_names, &src.name);
@@ -1001,7 +1001,7 @@ mod tests {
     #[test]
     fn test_restore_trashed_nodes() {
         let nodes = initial_nodes();
-        let (trashed_nodes, _, _) = trash_nodes(&nodes, &["f:inv1".to_string()], 3000).unwrap();
+        let (trashed_nodes, _) = trash_nodes(&nodes, &["f:inv1".to_string()], 3000).unwrap();
         let (restored_nodes, journal, count) = restore_trashed_nodes(&trashed_nodes, &["f:inv1".to_string()], 4000);
         assert_eq!(count, 1);
         let restored = restored_nodes.iter().find(|n| n.id == "f:inv1").unwrap();
@@ -1012,7 +1012,7 @@ mod tests {
     #[test]
     fn test_delete_permanently() {
         let nodes = initial_nodes();
-        let (trashed_nodes, _, _) = trash_nodes(&nodes, &["f:inv1".to_string()], 3000).unwrap();
+        let (trashed_nodes, _) = trash_nodes(&nodes, &["f:inv1".to_string()], 3000).unwrap();
         let deleted = delete_permanently(&trashed_nodes, &["f:inv1".to_string()]);
         assert!(!deleted.iter().any(|n| n.id == "f:inv1"));
     }
