@@ -4,6 +4,79 @@ import { AppIcon } from "icons.slint";
 import { VmStore, AppActions } from "types.slint";
 import { RfButton, Badge, ToggleSwitch, Segmented, EmptyState } from "widgets.slint";
 
+// ============================================================
+// Section header component (defined before SettingsView)
+// ============================================================
+component SettingsSection inherits Rectangle {
+    in property <string> title;
+
+    width: 100%;
+    padding: 16px;
+
+    Text {
+        text: title;
+        font-size: 12px;
+        font-weight: 600;
+        color: #55525A;
+    }
+}
+
+// ============================================================
+// Row component (defined before SettingsView)
+// ============================================================
+component SettingsRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+
+    width: 100%;
+    height: 56px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 16px;
+
+        // Label side
+        VerticalLayout {
+            width: root.width < 768px ? 100% : 45%;
+            spacing: 2px;
+
+            if label != "" : Text {
+                text: label;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            if description != "" : Text {
+                text: description;
+                font-size: 12px;
+                color: #55525A;
+                overflow: elide;
+                wrap: root.width < 768px ? word-wrap : no-wrap;
+            }
+        }
+    }
+}
+
+// ============================================================
+// Divider component (defined before SettingsView)
+// ============================================================
+component Divider inherits Rectangle {
+    width: 100%;
+    height: 1px;
+    background: #EBE7EF;
+}
+
+// ============================================================
+// Settings view
+// ============================================================
 export component SettingsView inherits Rectangle {
     width: 100%;
     height: 100%;
@@ -462,68 +535,4 @@ export component SettingsView inherits Rectangle {
             }
         }
     }
-}
-
-// Section header component
-component SettingsSection {
-    in property <string> title;
-
-    width: 100%;
-    padding: 16px;
-
-    Text {
-        text: title;
-        font-size: 12px;
-        font-weight: 600;
-        color: #55525A;
-    }
-}
-
-// Row component
-component SettingsRow {
-    in property <string> label;
-    in property <string> description;
-
-    width: 100%;
-    height: 56px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
-
-    HorizontalLayout {
-        width: 100%;
-        alignment: center;
-        spacing: 16px;
-
-        // Label side
-        VerticalLayout {
-            width: root.width < 768px ? 100% : 45%;
-            spacing: 2px;
-
-            if label != "" : Text {
-                text: label;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            if description != "" : Text {
-                text: description;
-                font-size: 12px;
-                color: #55525A;
-                overflow: elide;
-                wrap: root.width < 768px ? word-wrap : no-wrap;
-            }
-        }
-    }
-}
-
-// Divider component
-component Divider {
-    width: 100%;
-    height: 1px;
-    background: #EBE7EF;
 }
