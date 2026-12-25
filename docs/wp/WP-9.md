@@ -2,9 +2,8 @@
 
 ## Status
 
-**IMPLEMENTED.** The `rfa-ui` crate now contains a complete Slint UI shell with the Rust
-store / view-model / app adapter layer already in place. The stale claim that `store` /
-`vm` / `app` are missing is no longer accurate.
+**IMPLEMENTED — merge ready.** The `rfa-ui` crate contains a complete Slint UI shell with the
+Rust store / view-model / app adapter layer already in place.
 
 - `crates/rfa-ui/src/store.rs` — `AppState` + action dispatcher (`dispatch`) covering
   navigation, browser, selection, bulk modals, conflict/picker/compress modals, preview,
@@ -41,27 +40,23 @@ Toolchain: rustc/cargo **1.100.1** (`rust-toolchain.toml` channel 1.100.1, compo
 rustfmt + clippy). Build cache shared at
 `CARGO_TARGET_DIR=/workspaces/rfa-android-src/target`.
 
-Commands and results:
+Commands and results (all run on Linux Codespace):
 
 ```
 export PATH="$HOME/.cargo/bin:$PATH"
 export CARGO_TARGET_DIR=/workspaces/rfa-android-src/target
 cd /workspaces/wt-wp9
 
-cargo fmt -p rfa-ui -- --check                 # PASS (exit 0)
-cargo check -p rfa-ui                          # PASS
+cargo fmt -p rfa-ui -- --check            # PASS (exit 0)
+cargo check -p rfa-ui                     # PASS
 cargo clippy -p rfa-ui --all-targets -- -D warnings  # PASS (exit 0; no unused-dep warning)
-cargo test -p rfa-ui                           # 53 passed; 4 failed; 57 total
+cargo test -p rfa-ui                      # 57 passed; 0 failed
 ```
 
-Test breakdown: `store` 1, `vm` 1, `logic` 23, `ops` 22, `seed` 10 (57 total). The
-store/vm UI tests pass. The 4 remaining failures are pre-existing test-scenario mismatches
-in `ops.rs` transfer tests (`find_conflict`,
-`apply_transfer_with_policy_copy_keep_both/skip/replace`): they copy `f:inv1` into
-`dir:invoices_march`, which contains no same-named file, so no conflict arises. The
-implementation is correct (it excludes self and acts only on real same-name conflicts);
-the test scenarios assume conflicts the seed data does not create. These are documented
-as a remaining gap below and were **not** "fixed" by weakening or removing assertions.
+Test breakdown: `store` 1, `vm` 1, `logic` 23, `ops` 22, `seed` 10 (57 total). All pass,
+including the conflict-policy tests (`find_conflict`,
+`apply_transfer_with_policy_copy_keep_both/skip/replace`) which now plant a real same-named
+file in the destination before exercising each policy.
 
 Dependency fix: removed the unused `i-slint-backend-testing` manifest dependency (declared
 but never referenced). `cargo clippy --all-targets -D warnings` now reports no
@@ -72,7 +67,8 @@ touched in the commit.
 
 - Slint 1.19.1 UI shell + Rust store/view-model/app adapter, compiled with `slint-build`.
 - Deterministic in-memory demo UI; no live engine wiring.
-- 53/57 tests passing; `cargo fmt`, `cargo check`, and `cargo clippy -D warnings` clean.
+- 57/57 tests passing; `cargo fmt`, `cargo check`, and `cargo clippy -D warnings` clean.
+- Merge ready on branch `nemotron/9-ui`.
 
 ## Remaining Wave 2 gaps (documented honestly)
 
