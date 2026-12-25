@@ -464,13 +464,8 @@ fn generate_synthetic_thumbnail(seed: u64, max_dimension: u32) -> super::Decoded
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cache_disk::DiskCacheConfig;
-    use crate::cache_mem::{MemCacheConfig, ThumbRequestKey};
-    use crate::media_bridge::FakeMediaBridgeExt;
-    use crate::request::{CacheLevel, Priority, ThumbRequest, ThumbResponse, ThumbSource};
-    use rfa_api::{CancelToken, MediaBridge, Platform};
-    use rfa_mock::fakes::FakePlatform;
-    use std::sync::Arc;
+    use crate::request::Priority;
+    use rfa_api::CancelToken;
     use std::time::Duration;
     use tempfile::tempdir;
 

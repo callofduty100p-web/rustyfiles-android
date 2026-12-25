@@ -92,7 +92,6 @@ pub trait ReleasableCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rfa_api::Platform;
     use rfa_mock::fakes::FakePlatform;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;

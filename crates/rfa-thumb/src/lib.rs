@@ -199,7 +199,7 @@ pub enum ThumbServiceError {
 mod tests {
     use super::*;
     use crate::media_bridge::FakeMediaBridgeExt;
-    use rfa_api::{Bitmap, CancelToken, MediaBridge, Platform};
+    use rfa_api::{CancelToken, MediaBridge, Platform};
     use rfa_mock::fakes::FakePlatform;
     use std::sync::Arc;
     use tempfile::tempdir;

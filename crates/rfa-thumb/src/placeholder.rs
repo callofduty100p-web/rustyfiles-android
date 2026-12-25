@@ -234,7 +234,6 @@ fn draw_kind_indicator(img: &mut ImageBuffer<Rgba<u8>, Vec<u8>>, kind: Placehold
 mod tests {
     use super::*;
     use crate::decode::DecodeError;
-    use rfa_api::Bitmap;
 
     #[test]
     fn placeholder_kind_from_source() {

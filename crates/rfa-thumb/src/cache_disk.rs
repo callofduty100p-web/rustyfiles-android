@@ -694,7 +694,7 @@ mod tests {
             .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("thumb"))
             .collect();
         assert_eq!(files.len(), 1);
-        std::fs::write(&files[0].path(), b"corrupted data").unwrap();
+        std::fs::write(files[0].path(), b"corrupted data").unwrap();
 
         // New instance should not load corrupted entry (it's skipped during load)
         let cache2 = DiskCache::new(config).unwrap();
