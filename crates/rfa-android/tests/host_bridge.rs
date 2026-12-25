@@ -414,7 +414,7 @@ impl ListingSink for CollectSink {
 
 #[test]
 fn bridge_volumes_stat_and_metadata_conversion() {
-    let mut native = FakeNative {
+    let native = FakeNative {
         volumes: Ok(vec![Volume {
             id: "primary".into(),
             label: "Internal".into(),
