@@ -3,25 +3,19 @@
 use crate::cache_mem::ThumbRequestKey;
 use crossbeam_channel::Sender;
 use rfa_api::{Bitmap, CancelToken};
-use std::sync::Arc;
 
 /// Priority for thumbnail requests.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Priority {
     /// Low priority: background/prefetch thumbnails.
     Low = 0,
     /// Normal priority: visible thumbnails during scrolling.
+    #[default]
     Normal = 1,
     /// High priority: immediately visible thumbnails (e.g., first few rows).
     High = 2,
     /// Critical priority: placeholder replacement, user interaction.
     Critical = 3,
-}
-
-impl Default for Priority {
-    fn default() -> Self {
-        Priority::Normal
-    }
 }
 
 /// Source of a thumbnail request.
@@ -134,6 +128,8 @@ impl RequestQueue {
         }
     }
 
+    // The queue returns the rejected request intact so callers can recover its response channel.
+    #[allow(clippy::result_large_err)]
     pub fn push(&mut self, request: ThumbRequest) -> Result<(), ThumbRequest> {
         if self.requests.len() >= self.max_size {
             // Drop lowest priority request if new request is higher priority

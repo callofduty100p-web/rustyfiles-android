@@ -89,10 +89,7 @@ impl<B: NativeBackend> SafBridge for AndroidBridge<B> {
             if cancel.is_cancelled() {
                 return Err(FsError::Cancelled);
             }
-            let page = match self.backend.saf_list_page(session, self.page_size) {
-                Ok(page) => page,
-                Err(error) => return Err(error),
-            };
+            let page = self.backend.saf_list_page(session, self.page_size)?;
             emit_page(&page, &mut emitted, sink)?;
             if page.done {
                 break;

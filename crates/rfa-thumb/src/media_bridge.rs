@@ -1,7 +1,6 @@
 //! MediaBridge integration for video thumbnails, audio covers, and APK icons.
 
 use rfa_api::{Bitmap, MediaBridge, MAX_BITMAP_BYTES};
-use std::sync::Arc;
 
 /// Extension trait for MediaBridge to provide typed thumbnail sources.
 pub trait MediaBridgeExt {
@@ -167,7 +166,7 @@ impl MediaBridgeExt for FakeMediaBridgeExt {
         let edge = if max_px >= 4 { 4 } else { 2 };
         let mut pixels = Vec::with_capacity((edge * edge * 4) as usize);
         for _y in 0..edge {
-            for x in 0..edge {
+            for _x in 0..edge {
                 pixels.extend_from_slice(&[0xE8, 0x62, 0x2C, 0xFF]);
             }
         }

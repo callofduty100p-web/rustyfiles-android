@@ -6,7 +6,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
@@ -329,7 +329,7 @@ impl DiskCache {
         while index.total_bytes + entry_size > index.max_bytes {
             if let Some((_, oldest)) = index.entries.iter()
                 .min_by_key(|(_, e)| e.last_access_ms)
-                .map(|(k, v)| (k.clone(), v.clone()))
+                .map(|(k, v)| (*k, v.clone()))
             {
                 Self::evict_entry(&mut index, &self.config.root_dir, &oldest)?;
                 metrics.eviction_count += 1;
@@ -443,34 +443,32 @@ impl DiskCacheIndex {
         for entry in std::fs::read_dir(root_dir)? {
             let entry = entry?;
             let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) == Some("thumb") {
-                if let Some(file_name) = path.file_name().and_then(|s| s.to_str()) {
-                    // Parse key_hash from filename
-                    if let Some(hash_str) = file_name.strip_suffix(".thumb") {
-                        if let Ok(key_hash) = u64::from_str_radix(hash_str, 16) {
-                            // Read and verify entry
-                            let mut file = std::fs::File::open(&path)?;
-                            let mut data = Vec::new();
-                            if file.read_to_end(&mut data).is_ok() {
-                                if let Ok(cache_entry) = bincode::deserialize::<DiskCacheEntry>(&data) {
-                                    if cache_entry.verify() && cache_entry.key_hash == key_hash {
-                                        let disk_size = cache_entry.disk_size();
-                                        let index_entry = IndexEntry {
-                                            key_hash,
-                                            file_name: file_name.to_string(),
-                                            disk_size,
-                                            last_access_ms: cache_entry.last_access_ms,
-                                            mtime_ms: cache_entry.mtime_ms,
-                                            size: cache_entry.size,
-                                            max_dimension: cache_entry.max_dimension,
-                                        };
-                                        self.entries.insert(key_hash, index_entry);
-                                        self.total_bytes += disk_size;
-                                    }
-                                }
-                            }
-                        }
-                    }
+            if path.extension().and_then(|s| s.to_str()) == Some("thumb")
+                && let Some(file_name) = path.file_name().and_then(|s| s.to_str())
+                // Parse key_hash from filename
+                && let Some(hash_str) = file_name.strip_suffix(".thumb")
+                && let Ok(key_hash) = u64::from_str_radix(hash_str, 16)
+            {
+                // Read and verify entry
+                let mut file = std::fs::File::open(&path)?;
+                let mut data = Vec::new();
+                if file.read_to_end(&mut data).is_ok()
+                    && let Ok(cache_entry) = bincode::deserialize::<DiskCacheEntry>(&data)
+                    && cache_entry.verify()
+                    && cache_entry.key_hash == key_hash
+                {
+                    let disk_size = cache_entry.disk_size();
+                    let index_entry = IndexEntry {
+                        key_hash,
+                        file_name: file_name.to_string(),
+                        disk_size,
+                        last_access_ms: cache_entry.last_access_ms,
+                        mtime_ms: cache_entry.mtime_ms,
+                        size: cache_entry.size,
+                        max_dimension: cache_entry.max_dimension,
+                    };
+                    self.entries.insert(key_hash, index_entry);
+                    self.total_bytes += disk_size;
                 }
             }
         }

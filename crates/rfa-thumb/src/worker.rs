@@ -2,17 +2,16 @@
 
 use crate::cache_disk::{DiskCache, DiskCacheConfig};
 use crate::cache_mem::{MemCache, MemCacheConfig, ThumbRequestKey};
-use crate::decode::{decode_image, decode_image_from_path, DecodeConfig, DecodeError};
+use crate::decode::{decode_image_from_path, DecodeConfig, DecodeError};
 use crate::low_memory::LowMemoryRegistry;
-use crate::media_bridge::{get_media_thumbnail, MediaThumbnailSource};
+use crate::media_bridge::get_media_thumbnail;
 use crate::placeholder::{generate_placeholder, PlaceholderKind};
-use crate::request::{CacheLevel, InFlightRequest, Priority, RequestQueue, ThumbRequest, ThumbResponse, ThumbSource};
+use crate::request::{CacheLevel, InFlightRequest, ThumbRequest, ThumbResponse, ThumbSource};
 use crossbeam_channel::{bounded, Receiver, Sender};
-use rfa_api::{Bitmap, CancelToken, MediaBridge};
+use rfa_api::{Bitmap, MediaBridge};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
 use thiserror::Error;
 
 /// Configuration for the worker pool.
@@ -88,6 +87,11 @@ pub struct WorkerPool {
 
 impl WorkerPool {
     /// Creates a new worker pool and spawns worker threads.
+    ///
+    /// The `Err` variant (`WorkerPoolError`) is large because it can carry a
+    /// full `ThumbRequest` in the channel-send error; boxing it would change
+    /// the public error enum, so this clippy lint is intentionally allowed.
+    #[allow(clippy::result_large_err)]
     pub fn new(config: WorkerPoolConfig) -> Result<Self, WorkerPoolError> {
         let (request_tx, request_rx) = bounded(256);
         let (shutdown_tx, shutdown_rx) = bounded(1);
@@ -128,6 +132,9 @@ impl WorkerPool {
     }
 
     /// Spawns the configured number of worker threads.
+    ///
+    /// See [`WorkerPool::new`] for why `result_large_err` is allowed here.
+    #[allow(clippy::result_large_err)]
     fn spawn_workers(&mut self) -> Result<(), WorkerPoolError> {
         for i in 0..self.config.thread_count {
             let request_rx = self.request_rx.clone();
@@ -170,6 +177,11 @@ impl WorkerPool {
 }
 
 /// Main worker loop.
+///
+/// Eight parameters is intentional: each represents a distinct, separately
+/// owned resource passed into the worker thread. Grouping them into a struct
+/// would add indirection without reducing per-argument ownership.
+#[allow(clippy::too_many_arguments)]
 fn worker_loop(
     request_rx: Receiver<ThumbRequest>,
     shutdown_rx: Receiver<()>,
@@ -309,18 +321,18 @@ fn process_request_inner(
     }
 
     // 2. Check disk cache
-    if let Some(disk_entry) = disk_cache.get(key) {
-        if let Ok(bitmap) = disk_entry.decode_bitmap() {
-            // Promote to memory cache
-            mem_cache.insert(key.clone(), bitmap.clone());
-            return ThumbResponse {
-                bitmap: Some(bitmap),
-                cache_hit: true,
-                cache_level: CacheLevel::Disk,
-                error: None,
-                source: request.source.clone(),
-            };
-        }
+    if let Some(disk_entry) = disk_cache.get(key)
+        && let Ok(bitmap) = disk_entry.decode_bitmap()
+    {
+        // Promote to memory cache
+        mem_cache.insert(key.clone(), bitmap.clone());
+        return ThumbResponse {
+            bitmap: Some(bitmap),
+            cache_hit: true,
+            cache_level: CacheLevel::Disk,
+            error: None,
+            source: request.source.clone(),
+        };
     }
 
     // Check cancellation
@@ -426,7 +438,7 @@ fn compute_key_hash(key: &ThumbRequestKey) -> u64 {
 /// Generates a synthetic thumbnail for testing.
 fn generate_synthetic_thumbnail(seed: u64, max_dimension: u32) -> super::DecodedThumbnail {
     use image::{ImageBuffer, Rgba};
-    let size = (max_dimension.min(64)) as u32;
+    let size = max_dimension.min(64); // Cap placeholder size
     let mut img = ImageBuffer::new(size, size);
     let seed = seed as u32;
 
@@ -453,11 +465,13 @@ fn generate_synthetic_thumbnail(seed: u64, max_dimension: u32) -> super::Decoded
 mod tests {
     use super::*;
     use crate::cache_disk::DiskCacheConfig;
-    use crate::cache_mem::MemCacheConfig;
+    use crate::cache_mem::{MemCacheConfig, ThumbRequestKey};
     use crate::media_bridge::FakeMediaBridgeExt;
+    use crate::request::{CacheLevel, Priority, ThumbRequest, ThumbResponse, ThumbSource};
     use rfa_api::{CancelToken, MediaBridge, Platform};
     use rfa_mock::fakes::FakePlatform;
     use std::sync::Arc;
+    use std::time::Duration;
     use tempfile::tempdir;
 
     #[test]

@@ -35,20 +35,10 @@ impl<B: NativeBackend> AndroidKeystore<B> {
 
 #[cfg(feature = "net")]
 impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
-    fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
+    fn store(&self, _handle: &CredentialHandle, _secret: &SecretCredentials) -> Result<(), String> {
         // Delegate to Java Bridge.storeNetworkCredential
         // The Java side uses AndroidKeyStore to encrypt and store
-        let stored = StoredCredential {
-            handle: handle.clone(),
-            password: secret.get_password().map(ToString::to_string),
-            private_key_pem: secret.get_private_key_pem().map(ToString::to_string),
-            private_key_passphrase: secret.get_private_key_passphrase().map(ToString::to_string),
-        };
-        let _json = serde_json::to_string(&stored)
-            .map_err(|e| format!("serialize credential: {e}"))?;
-
-        // Note: This requires the NativeBackend trait to have keystore methods
-        // For now, return an error indicating not implemented
+        // Keystore store not yet implemented on NativeBackend
         Err("keystore store not yet implemented on NativeBackend".into())
     }
 
@@ -67,17 +57,6 @@ impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
     fn exists(&self, _id: &str) -> Result<bool, String> {
         Err("keystore exists not yet implemented on NativeBackend".into())
     }
-}
-
-/// Internal struct for serialization to/from Java keystore.
-/// Stores secret fields as separate cloneable Strings.
-#[cfg(feature = "net")]
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-struct StoredCredential {
-    handle: CredentialHandle,
-    password: Option<String>,
-    private_key_pem: Option<String>,
-    private_key_passphrase: Option<String>,
 }
 
 /// In-memory fake keystore for host tests.

@@ -23,11 +23,16 @@ mod worker;
 pub use cache_disk::{DiskCache, DiskCacheConfig, DiskCacheEntry, DiskCacheMetrics};
 pub use cache_mem::{MemCache, MemCacheConfig, MemCacheEntry, MemCacheMetrics, ThumbRequestKey};
 pub use decode::{DecodeConfig, DecodeError, DecodedThumbnail, decode_image, decode_image_from_path};
-pub use low_memory::{LowMemoryRegistry, register_low_memory_handler};
-pub use media_bridge::{FakeMediaBridgeExt, MediaBridgeExt, MediaThumbnailSource};
-pub use metrics::{CacheMetrics};
+pub use low_memory::{LowMemoryRegistry, ReleasableCache, register_low_memory_handler};
+pub use media_bridge::{
+    FakeMediaBridgeExt, MediaBridgeExt, MediaThumbnailSource, scale_bitmap_if_needed,
+    validate_bitmap,
+};
+pub use metrics::CacheMetrics;
 pub use placeholder::{PlaceholderKind, generate_placeholder};
-pub use request::{CacheLevel, Priority, ThumbRequest, ThumbResponse, ThumbSource};
+pub use request::{
+    CacheLevel, InFlightRequest, Priority, RequestQueue, ThumbRequest, ThumbResponse, ThumbSource,
+};
 pub use worker::{WorkerPool, WorkerPoolConfig};
 
 use rfa_api::{Bitmap, CancelToken, MediaBridge, Platform};
@@ -40,7 +45,6 @@ pub struct ThumbnailService {
     worker_pool: WorkerPool,
     media_bridge: Option<Arc<dyn MediaBridge>>,
     low_memory_registry: Arc<LowMemoryRegistry>,
-    config: ThumbnailServiceConfig,
 }
 
 /// Configuration for the thumbnail service.
@@ -72,6 +76,11 @@ impl Default for ThumbnailServiceConfig {
 
 impl ThumbnailService {
     /// Creates a new thumbnail service with the given configuration and platform.
+    ///
+    /// The `Err` variant (`ThumbServiceError`) can carry `WorkerPoolError`, which
+    /// carries a `ThumbRequest` — clippy flags `result_large_err`. Boxing would
+    /// change the public error enum, so this lint is intentionally allowed.
+    #[allow(clippy::result_large_err)]
     pub fn new(config: ThumbnailServiceConfig, platform: &dyn Platform) -> Result<Self, ThumbServiceError> {
         let mem_cache = Arc::new(MemCache::new(MemCacheConfig {
             max_bytes: config.mem_cache_bytes,
@@ -109,7 +118,6 @@ impl ThumbnailService {
             worker_pool,
             media_bridge: None,
             low_memory_registry,
-            config,
         })
     }
 

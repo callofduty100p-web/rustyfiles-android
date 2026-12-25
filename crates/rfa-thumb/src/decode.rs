@@ -7,7 +7,7 @@ use image::{
 };
 use nom_exif::{Exif, ExifTag, MediaParser, MediaSource};
 use rfa_api::{Bitmap, MAX_BITMAP_BYTES};
-use std::io::{Cursor, Read, Seek};
+use std::io::Cursor;
 use std::path::Path;
 use thiserror::Error;
 
@@ -84,12 +84,8 @@ pub fn decode_image(bytes: &[u8], config: DecodeConfig) -> Result<DecodedThumbna
         _ => return Err(DecodeError::UnsupportedFormat),
     };
 
-    // Apply EXIF orientation if enabled (already handled in format-specific decoders for JPEG/TIFF)
-    let oriented_image = if config.apply_exif_orientation {
-        dynamic_image
-    } else {
-        dynamic_image
-    };
+    // EXIF orientation is already handled in the format-specific decoders for JPEG/TIFF.
+    let oriented_image = dynamic_image;
 
     // Resize to fit within max_dimension while preserving aspect ratio
     let (target_width, target_height) = compute_target_size(
@@ -192,7 +188,7 @@ fn compute_target_size(width: u32, height: u32, max_dimension: u32) -> (u32, u32
 
 /// JPEG decoding with EXIF orientation support.
 fn decode_jpeg(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
-    let mut decoder = JpegDecoder::new(Cursor::new(bytes))?;
+    let decoder = JpegDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
@@ -214,19 +210,9 @@ fn decode_jpeg(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImag
     Ok((oriented, original_width, original_height))
 }
 
-/// Computes JPEG scale factor (1, 2, 4, 8) for reduced decode.
-fn compute_jpeg_scale(width: u32, height: u32, max_dimension: u32) -> u8 {
-    let max_side = width.max(height);
-    if max_side <= max_dimension {
-        return 1;
-    }
-    let ratio = max_side as f32 / max_dimension as f32;
-    if ratio >= 8.0 { 8 } else if ratio >= 4.0 { 4 } else if ratio >= 2.0 { 2 } else { 1 }
-}
-
 /// Applies EXIF orientation to a JPEG image using nom-exif.
 fn apply_jpeg_exif_orientation(
-    mut img: image::DynamicImage,
+    img: image::DynamicImage,
     bytes: &[u8],
 ) -> Result<image::DynamicImage, DecodeError> {
     let orientation = parse_exif_orientation(bytes)?;
@@ -252,16 +238,16 @@ fn parse_exif_orientation(bytes: &[u8]) -> Result<u32, DecodeError> {
     let exif = Exif::from(exif_iter);
 
     // Get orientation tag (0x0112 = 274)
-    if let Some(entry_value) = exif.get(ExifTag::Orientation) {
-        if let Some(val) = entry_value.as_u16() {
-            return Ok(val as u32);
-        }
+    if let Some(entry_value) = exif.get(ExifTag::Orientation)
+        && let Some(val) = entry_value.as_u16()
+    {
+        return Ok(val as u32);
     }
     Ok(1)
 }
 
 /// Applies orientation transform to an image.
-fn apply_orientation(mut img: image::DynamicImage, orientation: u32) -> image::DynamicImage {
+fn apply_orientation(img: image::DynamicImage, orientation: u32) -> image::DynamicImage {
     // 1 = normal, 2 = flip H, 3 = rotate 180, 4 = flip V
     // 5 = transpose, 6 = rotate 90 CW, 7 = transverse, 8 = rotate 270 CW
     match orientation {
@@ -279,7 +265,7 @@ fn apply_orientation(mut img: image::DynamicImage, orientation: u32) -> image::D
 
 /// PNG decoding.
 fn decode_png(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
-    let mut decoder = PngDecoder::new(Cursor::new(bytes))?;
+    let decoder = PngDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
@@ -296,7 +282,7 @@ fn decode_png(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
 
 /// WebP decoding.
 fn decode_webp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
-    let mut decoder = WebPDecoder::new(Cursor::new(bytes))?;
+    let decoder = WebPDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
@@ -311,7 +297,7 @@ fn decode_webp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImag
 
 /// BMP decoding.
 fn decode_bmp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
-    let mut decoder = BmpDecoder::new(Cursor::new(bytes))?;
+    let decoder = BmpDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
@@ -326,7 +312,7 @@ fn decode_bmp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
 
 /// GIF decoding (first frame only).
 fn decode_gif(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
-    let mut decoder = GifDecoder::new(Cursor::new(bytes))?;
+    let decoder = GifDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
@@ -341,7 +327,7 @@ fn decode_gif(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
 
 /// TIFF decoding with EXIF orientation support.
 fn decode_tiff(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
-    let mut decoder = TiffDecoder::new(Cursor::new(bytes))?;
+    let decoder = TiffDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;

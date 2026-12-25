@@ -57,25 +57,20 @@ fn take_java_exception(env: &mut JNIEnv<'_>) -> FsError {
     let mut class_name = String::new();
     let mut message = String::new();
     if let Ok(throwable) = env.exception_occurred() {
-        if let Ok(class) = env.get_object_class(&throwable) {
-            if let Ok(value) = env.call_method(&class, "getName", "()Ljava/lang/String;", &[]) {
-                if let Ok(obj) = value.l() {
-                    if !obj.is_null() {
-                        if let Ok(text) = env.get_string(&JString::from(obj)) {
-                            class_name = text.into();
-                        }
-                    }
-                }
-            }
+        if let Ok(class) = env.get_object_class(&throwable)
+            && let Ok(value) = env.call_method(&class, "getName", "()Ljava/lang/String;", &[])
+            && let Ok(obj) = value.l()
+            && !obj.is_null()
+            && let Ok(text) = env.get_string(&JString::from(obj))
+        {
+            class_name = text.into();
         }
-        if let Ok(value) = env.call_method(&throwable, "getMessage", "()Ljava/lang/String;", &[]) {
-            if let Ok(obj) = value.l() {
-                if !obj.is_null() {
-                    if let Ok(text) = env.get_string(&JString::from(obj)) {
-                        message = text.into();
-                    }
-                }
-            }
+        if let Ok(value) = env.call_method(&throwable, "getMessage", "()Ljava/lang/String;", &[])
+            && let Ok(obj) = value.l()
+            && !obj.is_null()
+            && let Ok(text) = env.get_string(&JString::from(obj))
+        {
+            message = text.into();
         }
     }
     // Any exception raised while inspecting the throwable is discarded too:

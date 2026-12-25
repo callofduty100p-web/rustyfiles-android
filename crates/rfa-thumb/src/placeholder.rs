@@ -1,6 +1,5 @@
 //! Failure placeholders for when thumbnail decoding fails.
 
-use crate::cache_mem::ThumbRequestKey;
 use crate::request::ThumbSource;
 use crate::decode::DecodeError;
 use rfa_api::Bitmap;
@@ -85,7 +84,7 @@ impl PlaceholderKind {
 
 /// Generates a placeholder bitmap for the given kind and size.
 pub fn generate_placeholder(kind: PlaceholderKind, max_dimension: u32) -> Bitmap {
-    let size = max_dimension.min(128) as u32; // Cap placeholder size
+    let size = max_dimension.min(128); // Cap placeholder size
     let (r, g, b) = kind.base_color();
 
     let mut img = ImageBuffer::new(size, size);
