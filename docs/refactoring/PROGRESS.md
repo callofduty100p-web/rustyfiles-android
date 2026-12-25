@@ -1,20 +1,67 @@
 # Refactor progress
 
-**Current status:** DORMANT — Stage 1 not started. Owner deferred refactoring on 2026-12-26.
+**Current status:** **Stage 1 deliverables DRAFTED — awaiting owner approval.** Owner delegated the
+Stage 1 audit/design to a subagent on 2026-12-26; six deliverables were drafted as uncommitted
+working-tree changes under `docs/refactoring/` only. No production code, build config, Cargo files,
+tests or non-`docs/refactoring/` files were changed; no commit was made. Stage 2 and Stage 3 have
+**not** started and are not authorized. `docs/refactoring/README.md` still contains the prior
+DORMANT note and was left unchanged per scope; this file is the current status.
 
 ## Stage status
 
 | Stage | Deliverable(s) | Status | Owner approval |
 |-------|----------------|--------|----------------|
-| 1 — Audit and design | `AUDIT.md`, `ARCHITECTURE.md`, `MIGRATION.md`, `BASELINE.md`, `RISKS.md`, `PROGRESS.md` | NOT STARTED (templates only) | Pending |
-| 2 — Adversarial review | `REVIEW.md` | NOT STARTED | Pending |
-| 3 — Incremental refactor | `refactor/<phase>-<name>` branches + draft PRs | NOT STARTED | Per-phase approval required |
+| 1 — Audit and design | `AUDIT.md`, `ARCHITECTURE.md`, `MIGRATION.md`, `BASELINE.md`, `RISKS.md`, `PROGRESS.md` | **DRAFTED — awaiting owner approval** (templates replaced with evidence-backed Stage 1 content) | **Pending — not approved** |
+| 2 — Adversarial review | `REVIEW.md` | NOT STARTED (still template) | Pending Stage 1 approval |
+| 3 — Incremental refactor | `refactor/<phase>-<name>` branches + draft PRs | NOT STARTED (phases proposed in `MIGRATION.md` only) | Per-phase approval required; none granted |
+
+## Stage 1 deliverable status
+
+| File | Stage 1 state | Notes |
+|------|---------------|-------|
+| `AUDIT.md` | Drafted | Repository/CI/licensing, Rust runtime/concurrency/errors/panics/unsafe/deps, JNI boundary, Android platform, structure/dead-code, feature status, bug register, decisions needed; Mermaid diagrams; verified/assumed labels |
+| `ARCHITECTURE.md` | Drafted | Target boundaries, module responsibilities/interfaces/state/errors, dependency rules R1–R9, target tree, crates-vs-modules decision (`rfa-app` only new crate proposed), rejected alternatives, Mermaid diagrams |
+| `MIGRATION.md` | Drafted | Old-to-new KEEP/MOVE/EXTRACT/MERGE/ADAPT/REFACTOR/REMOVE map; separate bug/security/release tracks; 10 proposed structural phases (one PR each, PHASE_TEMPLATE fields); pre-production schema/tester-data questions |
+| `BASELINE.md` | Drafted | Environment, commands actually run (fmt PASS, metadata warning, rfa-api 11 tests PASS), historical CI attribution, unavailable device/release measurements with manual checks, preserved behaviors/test plan |
+| `RISKS.md` | Drafted | Likelihood/impact/detection/mitigation/rollback register, data-loss/security issues (DL-1 etc. logged separately), release-readiness gaps with official doc references checked 2026-12-26, top five risks |
+| `PROGRESS.md` | Updated | This file; status DRAFTED awaiting approval; no phase approved/started |
+
+## Stage 1 evidence recorded (summary)
+
+- **Commands actually run (verified):** `cargo fmt --all -- --check` → PASS (exit 0);
+  `cargo metadata --no-deps --format-version 1` → exit 0 with non-root `rfa-ui` profile warning;
+  `cargo test -p rfa-api --offline` → 11 passed, 0 failed, 0 ignored. Full clippy/tests/net/deny/
+  Android build/device runs unavailable in this session (tight disk / no device / no gh auth) and are
+  recorded with manual checks in `BASELINE.md`; historical CI evidence is explicitly attributed.
+- **Base discrepancy:** worktree branch `refactor/stage1-audit` is at `4c5fbaf`; local `rust-rewrite`
+  is 4 commits ahead at `051a1b4` (manifest/profile cleanup + WP-9 parity tests). Owner should
+  confirm the Stage 3 base/rebase.
+- **Key finding:** Android APK is a JNI self-test `TextView`; `rfa-ui` is a standalone in-memory
+  seeded Slint demo with no engine dependencies; domain crates are host-tested but unwired. Wiring
+  live engines/Android UI is missing feature/integration work, not a pure refactor.
+- **Urgent bug logged separately (no fix in Stage 1):** **DL-1** cross-volume move + `Skip` can
+  delete source without copying (`rfa-ops/src/operations.rs`); see `AUDIT.md` §7 and `RISKS.md`.
+  Other logged items: SEC-1 JNI `HashMap` race, DL-2 undo-replace, BUG-1 SAF URI/ID mismatch,
+  BUG-2 cancel deadlock, BUG-3 index load bounds, BUG-4 trash restore race, BUG-5–10.
 
 ## Phase log
 
+Only **proposed** phases from `MIGRATION.md` §3 are listed; none are approved, branched or started.
+Bug/security/release tracks in `MIGRATION.md` §1 are also proposed only.
+
 | Phase | Branch | PR | Status | Commands/evidence | Owner approval |
 |-------|--------|----|--------|-------------------|----------------|
-| — | — | — | — | — | — |
+| 1 — CI/dependency guardrails | `refactor/01-ci-dependency-guardrails` | — | PROPOSED — not started | None run; see `BASELINE.md` | Pending |
+| 2 — Android boundary split | `refactor/02-android-boundary-split` | — | PROPOSED — not started | None run | Pending |
+| 3 — Net/keystore decouple | `refactor/03-net-keystore-decouple` | — | PROPOSED — not started | None run | Pending |
+| 4 — Ops backend-neutral | `refactor/04-ops-backend-neutral` | — | PROPOSED — not started | None run | Pending |
+| 5 — Journal location schema (conditional) | `refactor/05-journal-location-schema` | — | PROPOSED — conditional on owner data decision | None run | Pending |
+| 6 — Archive lib split | `refactor/06-archive-lib-split` | — | PROPOSED — not started | None run | Pending |
+| 7 — UI module split | `refactor/07-ui-module-split` | — | PROPOSED — not started | None run | Pending |
+| 8 — App crate + navigation | `refactor/08-app-crate-and-navigation` | — | PROPOSED — not started | None run | Pending |
+| 9 — App operations extract | `refactor/09-app-operations-extract` | — | PROPOSED — not started | None run | Pending |
+| 10 — Cleanup dead config | `refactor/10-cleanup-dead-config` | — | PROPOSED — not started | None run | Pending |
+| Out-of-band bug/release tracks | `fix/*`, `release/*`, `feature/*` | — | PROPOSED — separate owner approval; **DL-1 urgent** | None run | Pending |
 
 ## Owner decision log
 
@@ -22,11 +69,41 @@
 |------|----------|-------|
 | 2026-12-26 | Defer refactoring; set up future process only | Owner asked to skip refactoring for now and create a future path based on `MASTER_PROMPT.md`. No production code changes. |
 | 2026-12-26 | Stage 1 has not been approved to start | A future agent must wait for explicit owner approval before beginning the Stage 1 audit. |
+| 2026-12-26 | Stage 1 delegated to subagent (handoff, not approval) | Owner delegated the Stage 1 audit/design to a subagent; subagent drafted the six deliverables only. No owner approval of Stage 1, any phase, or any schema/contract change has been given. |
+
+## Stage 1 handoff — decisions needed from owner (not yet decided)
+
+1. Confirm base commit: rebase Stage 3 onto `rust-rewrite` `051a1b4` or keep `4c5fbaf`.
+2. Escalate **DL-1** data-loss bug (and SEC-1/BUG-1/2/3/4) to urgent separate fix tracks before any
+   distribution; confirm bugs are handled outside refactor phases.
+3. Answer the pre-production tester-data/schema question in `MIGRATION.md` §4 (favorites, trash,
+   settings, transfer queue, journal, index, trust store) and approve any schema/API break cost +
+   migration path.
+4. Confirm Stage 3 scope: structure/tests/boundaries only; live Android/engine UI wiring is separate
+   feature work.
+5. Approve/reject target architecture (`ARCHITECTURE.md`): one `rfa-app` crate, keep existing domain
+   crates, invert `rfa-net → rfa-android` keystore dependency, dependency rules R1–R9.
+6. Decide release path: Play (API 36 target, 16 KB pages, all-files declaration, Play signing,
+   native symbols) vs side-load; Slint Royalty-free legal/attribution review; root `LICENSE`.
+7. Approve cleanup permissions (stale `ci/` duplicates, dead `persist`/`desktop` features,
+   duplicate undo/redo builders, `prototype/`/`spikes/` retention).
+
+## Next gate
+
+**Stage 1 approval is pending.** After owner review/approval, a fresh reviewer/separate agent must
+perform **Stage 2** and write `REVIEW.md`; stop. Do not begin any Stage 3 phase, branch, commit, or
+production change until Stage 2 is complete and the owner approves the specific phase.
 
 ## Pre-Stage-1 repo snapshot (historical context only)
 
-- Host CI green on `f7e25a8`: Host Tests `51846762836`, Android Build Check `51846762849`.
-- Workspace tests: 545 passed, 0 failed, 13 ignored.
-- No APK built; Firebase Test Lab deferred. Prototype parity audit ~94% (`focused_node_id`
-  minor cleanup and in-memory persistence documented as Wave 2).
-- Stage 1 must establish its own verified audit/baseline before any phase is approved.
+- Host CI documented green on `f7e25a8`: Host Tests `51846762836`, Android Build Check `51846762849`
+  (not re-verified in this Stage 1 session; see `BASELINE.md` for attribution and unavailable checks).
+- Historical workspace tests: 545 passed, 0 failed, 13 ignored (README/PROGRESS snapshot); current
+  tree has 581 `#[test]`/12 `#[ignore]` markers not run in Stage 1.
+- No APK built/verified here; Firebase Test Lab deferred. Prototype parity audit context remains
+  documented; Stage 1 established its own verified audit/baseline before any phase is approved.
+
+
+## Post-audit orchestrator note (2026-12-26)
+
+- **DL-1 fixed separately** on `rust-rewrite` commit `4590a4c`: cross-volume move now verifies the actual copied destination and leaves the source intact when `Skip` produces no copy; regression tests cover file/dir Skip and KeepBoth. Workspace verification passed (550 tests, 0 failed, 13 ignored; clippy/fmt pass; CI re-run pending). Other findings (SEC-1, DL-2, BUG-1..10) remain open and are not fixed by this audit.
