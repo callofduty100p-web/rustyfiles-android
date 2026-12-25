@@ -36,7 +36,7 @@ fn create_test_file(dir: &std::path::Path, name: &str, content: &[u8]) {
 /// characters, control characters, trailing dots/spaces, reserved devices).
 fn windows_invalid_name(name: &str) -> bool {
     let invalid_char = name.chars().any(|c| {
-        matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 0x20
+        matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || c.is_control()
     });
     if invalid_char || name.ends_with(' ') || name.ends_with('.') {
         return true;

@@ -256,11 +256,13 @@ fn copy_file(
     job: &JobHandle,
     conflict_policy: ConflictPolicy,
 ) -> OpResult<u64> {
-    // Open the source before any policy error or staging write so a missing or
-    // unreadable source never destroys an existing destination.
+    // Open the source after policy resolution but before touching the
+    // destination; Replace stages the new data so the destination is never
+    // removed up front.
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
     let dest_exists = dest_meta.is_ok();
+    let dest_is_dir = dest_meta.as_ref().is_ok_and(|meta| meta.kind == Kind::Dir);
 
     // Copying a path onto itself with Replace must not delete the source.
     if dest_exists
@@ -271,12 +273,6 @@ fn copy_file(
         return Ok(0);
     }
 
-    let source_meta = backend.stat(source)?;
-    let source_size = source_meta.size;
-
-    // Open source first: if it cannot be opened, an existing destination stays intact.
-    let mut reader = backend.open_read(source)?;
-
     let resolved = if dest_exists {
         match conflict_policy {
             ConflictPolicy::Replace => Some(dest.clone()),
@@ -286,8 +282,6 @@ fn copy_file(
                 Some(Location::new(dest.backend, unique.into_os_string()))
             }
             ConflictPolicy::Ask => {
-                let dest_is_dir = matches!(dest_meta, Ok(meta) if meta.kind == Kind::Dir);
-                drop(reader);
                 if dest_is_dir {
                     return Err(OpError::Conflict(
                         crate::error::ConflictError::CannotReplaceDirWithFile { path: dest_path },
@@ -303,10 +297,13 @@ fn copy_file(
     };
 
     let Some(final_dest) = resolved else {
-        drop(reader);
         return Ok(0); // Skipped
     };
     let replacing = dest_exists && conflict_policy == ConflictPolicy::Replace;
+
+    let source_meta = backend.stat(source)?;
+    let source_size = source_meta.size;
+    let mut reader = backend.open_read(source)?;
 
     // For Replace, stage the new data in a sibling temp file and rename it over
     // the destination only after the copy is complete and verified.
@@ -425,8 +422,28 @@ fn copy_file(
     }
 
     if staging_path.is_some() {
-        // Replace the existing destination atomically with the completed copy.
-        if let Err(err) = backend.rename(&write_dest, &final_dest) {
+        // Replace the existing destination with the completed copy. For a file
+        // over a file on Unix this is a single atomic rename; when the target
+        // is a directory (or on Windows where rename cannot replace) move the
+        // old target aside first and restore it if the swap fails.
+        if dest_is_dir || cfg!(windows) {
+            let backup_path = crate::conflict::generate_unique_name(&dest_path);
+            let backup_loc = Location::new(dest.backend, backup_path.into_os_string());
+            if let Err(err) = backend.rename(&final_dest, &backup_loc) {
+                let _ = backend.remove(&write_dest);
+                return Err(err.into());
+            }
+            if let Err(err) = backend.rename(&write_dest, &final_dest) {
+                let _ = backend.rename(&backup_loc, &final_dest);
+                let _ = backend.remove(&write_dest);
+                return Err(err.into());
+            }
+            if dest_is_dir {
+                let _ = remove_tree(backend, &backup_loc);
+            } else {
+                let _ = backend.remove(&backup_loc);
+            }
+        } else if let Err(err) = backend.rename(&write_dest, &final_dest) {
             let _ = backend.remove(&write_dest);
             return Err(err.into());
         }
@@ -511,6 +528,7 @@ fn copy_dir(
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
     let dest_exists = dest_meta.is_ok();
+    let dest_is_dir = dest_meta.as_ref().is_ok_and(|meta| meta.kind == Kind::Dir);
 
     // Copying a directory onto itself with Replace must not delete the source.
     if dest_exists
@@ -553,7 +571,7 @@ fn copy_dir(
         } else {
             staging_candidate
         };
-        let staging_loc = Location::new(dest.backend, staging_path.clone().into_os_string());
+        let staging_loc = Location::new(dest.backend, staging_path.into_os_string());
 
         let copied = match copy_dir_contents(
             backend,
@@ -570,9 +588,8 @@ fn copy_dir(
             }
         };
 
-        let dest_is_dir = matches!(dest_meta, Ok(meta) if meta.kind == Kind::Dir);
         let backup_path = crate::conflict::generate_unique_name(&dest_path);
-        let backup_loc = Location::new(dest.backend, backup_path.clone().into_os_string());
+        let backup_loc = Location::new(dest.backend, backup_path.into_os_string());
         if let Err(err) = backend.rename(dest, &backup_loc) {
             let _ = remove_tree(backend, &staging_loc);
             return Err(err.into());
@@ -703,16 +720,23 @@ pub fn move_op(
             let meta = backend.stat(&source)?;
             let dest_meta = backend.stat(&destination);
             let dest_exists = dest_meta.is_ok();
+            let dest_is_file = dest_meta.as_ref().is_ok_and(|meta| meta.kind == Kind::File);
+            let source_is_dir = meta.kind == Kind::Dir;
             // On Unix an atomic rename replaces an existing file, so avoid the
             // destructive pre-remove; on Windows remove the target first.
             let replace_file_in_place = dest_exists
                 && conflict_policy == ConflictPolicy::Replace
-                && matches!(dest_meta, Ok(meta) if meta.kind == Kind::File);
+                && dest_is_file
+                && !source_is_dir;
+            // Replacing an existing directory moves it aside first and restores
+            // it if the source move fails, so a failed move loses nothing.
+            let replace_dir_with_backup =
+                dest_exists && conflict_policy == ConflictPolicy::Replace && !replace_file_in_place;
 
-            let final_dest = if replace_file_in_place {
+            let final_dest = if replace_file_in_place || replace_dir_with_backup {
                 destination.clone()
             } else if dest_exists {
-                let resolved = conflict_resolver.resolve(&dest_path, meta.kind == Kind::Dir)?;
+                let resolved = conflict_resolver.resolve(&dest_path, source_is_dir)?;
                 match resolved {
                     Some(p) => Location::new(destination.backend, p.into_os_string()),
                     None => continue, // Skipped
@@ -743,7 +767,25 @@ pub fn move_op(
                 if replace_file_in_place {
                     backend.remove(&final_dest)?;
                 }
-                backend.rename(&source, &final_dest)?;
+                if replace_dir_with_backup {
+                    let backup_path =
+                        crate::conflict::generate_unique_name(Path::new(&final_dest.path));
+                    let backup_loc =
+                        Location::new(destination.backend, backup_path.into_os_string());
+                    backend.rename(&final_dest, &backup_loc)?;
+                    if let Err(err) = backend.rename(&source, &final_dest) {
+                        let _ = backend.rename(&backup_loc, &final_dest);
+                        return Err(err.into());
+                    }
+                    let dest_is_dir = dest_meta.as_ref().is_ok_and(|m| m.kind == Kind::Dir);
+                    if dest_is_dir {
+                        let _ = remove_tree(backend, &backup_loc);
+                    } else {
+                        let _ = backend.remove(&backup_loc);
+                    }
+                } else {
+                    backend.rename(&source, &final_dest)?;
+                }
                 Ok(meta.size)
             })();
             let moved = finish_journal(journal, entry_id, result)?;
@@ -787,13 +829,12 @@ pub fn move_op(
 
                 // Verify copy by comparing sizes (for files) or kind (for dirs)
                 let dest_meta = backend.stat(&destination)?;
-                if meta.kind == Kind::Dir {
-                    if dest_meta.kind != Kind::Dir {
-                        return Err(OpError::CrossVolumeVerificationFailed(
-                            "Destination is not a directory".into(),
-                        ));
-                    }
-                } else if dest_meta.size != meta.size {
+                if meta.kind == Kind::Dir && dest_meta.kind != Kind::Dir {
+                    return Err(OpError::CrossVolumeVerificationFailed(
+                        "Destination is not a directory".into(),
+                    ));
+                }
+                if meta.kind != Kind::Dir && dest_meta.size != meta.size {
                     return Err(OpError::CrossVolumeVerificationFailed(
                         "Destination size does not match source".into(),
                     ));
@@ -917,7 +958,8 @@ pub fn rename(
         return Err(OpError::Cancelled);
     }
 
-    crate::conflict::validate_name(std::ffi::OsStr::new(new_name))?;
+    crate::conflict::validate_name(std::ffi::OsStr::new(new_name))
+        .map_err(|_| OpError::InvalidName(new_name.to_string()))?;
 
     let source_path = PathBuf::from(&source.path);
     let _meta = backend.stat(&source)?;
@@ -968,7 +1010,8 @@ pub fn mkdir(
         return Err(OpError::Cancelled);
     }
 
-    crate::conflict::validate_name(std::ffi::OsStr::new(name))?;
+    crate::conflict::validate_name(std::ffi::OsStr::new(name))
+        .map_err(|_| OpError::InvalidName(name.to_string()))?;
 
     let new_path = PathBuf::from(&parent.path).join(name);
     let dest = Location::new(parent.backend, new_path.clone().into_os_string());
@@ -1190,7 +1233,11 @@ pub fn execute_undo(
                     return Err(OpError::Cancelled);
                 }
                 let loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
-                backend.remove(&loc)?;
+                if matches!(backend.stat(&loc), Ok(meta) if meta.kind == Kind::Dir) {
+                    remove_tree(backend, &loc)?;
+                } else {
+                    backend.remove(&loc)?;
+                }
             }
         }
         UndoAction::MoveBack { from, to } => {
@@ -1210,9 +1257,9 @@ pub fn execute_undo(
             if job.is_cancelled() {
                 return Err(OpError::Cancelled);
             }
-            if let Some(t) = trash {
-                t.restore(&trash_id)?;
-            }
+            let trash =
+                trash.ok_or_else(|| OpError::InvalidState("Trash not configured".into()))?;
+            trash.restore(&trash_id)?;
         }
         UndoAction::RenameBack { path, old_name } => {
             job.wait_while_paused();

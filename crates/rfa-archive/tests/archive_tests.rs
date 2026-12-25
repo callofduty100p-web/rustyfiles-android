@@ -50,6 +50,17 @@ fn progress_noop(_: Progress) {}
 fn cancel_never() -> bool {
     false
 }
+fn cancel_always() -> bool {
+    true
+}
+
+/// Copies a generated fixture into an isolated temp directory so tests that
+/// write converted archives next to their source cannot race each other.
+fn copy_generated(name: &str, tag: &str) -> PathBuf {
+    let dest = temp_dir(tag).join(name);
+    fs::copy(generated_dir().join(name), &dest).unwrap();
+    dest
+}
 
 #[test]
 fn list_supported_formats() {
@@ -760,8 +771,7 @@ fn create_7z_aes() {
 
 #[test]
 fn convert_zip_to_7z() {
-    let src = generated_dir().join("test.zip");
-    let _dest = temp_dir("convert_zip_to_7z").join("converted.7z");
+    let src = copy_generated("test.zip", "convert_zip_to_7z");
     let result = convert(&src, Format::SevenZ, 5, &mut progress_noop, &cancel_never).unwrap();
     assert!(result.exists());
     assert!(result.to_string_lossy().ends_with(".7z"));
@@ -772,8 +782,7 @@ fn convert_zip_to_7z() {
 
 #[test]
 fn convert_7z_to_zip() {
-    let src = generated_dir().join("test.7z");
-    let _dest = temp_dir("convert_7z_to_zip").join("converted.zip");
+    let src = copy_generated("test.7z", "convert_7z_to_zip");
     let result = convert(&src, Format::Zip, 6, &mut progress_noop, &cancel_never).unwrap();
     assert!(result.exists());
 
@@ -783,8 +792,7 @@ fn convert_7z_to_zip() {
 
 #[test]
 fn convert_zip_to_tar_zst() {
-    let src = generated_dir().join("test.zip");
-    let _dest = temp_dir("convert_zip_to_tzst").join("converted.tar.zst");
+    let src = copy_generated("test.zip", "convert_zip_to_tzst");
     let result = convert(&src, Format::TarZst, 3, &mut progress_noop, &cancel_never).unwrap();
     assert!(result.exists());
 
@@ -794,9 +802,7 @@ fn convert_zip_to_tar_zst() {
 
 #[test]
 fn convert_tar_gz_to_zip() {
-    let src = generated_dir().join("test.tar.gz");
-    let temp_src = temp_dir("convert_tgz_to_zip").join("test.tar.gz");
-    fs::copy(&src, &temp_src).unwrap();
+    let temp_src = copy_generated("test.tar.gz", "convert_tgz_to_zip");
     let result = convert(&temp_src, Format::Zip, 6, &mut progress_noop, &cancel_never).unwrap();
     assert!(result.exists());
 
@@ -806,9 +812,7 @@ fn convert_tar_gz_to_zip() {
 
 #[test]
 fn convert_tar_gz_to_7z() {
-    let src = generated_dir().join("test.tar.gz");
-    let temp_src = temp_dir("convert_tgz_to_7z").join("test.tar.gz");
-    fs::copy(&src, &temp_src).unwrap();
+    let temp_src = copy_generated("test.tar.gz", "convert_tgz_to_7z");
     let result = convert(
         &temp_src,
         Format::SevenZ,
@@ -825,8 +829,7 @@ fn convert_tar_gz_to_7z() {
 
 #[test]
 fn convert_preserves_content() {
-    let src = generated_dir().join("test.zip");
-    let _dest = temp_dir("convert_preserve").join("converted.7z");
+    let src = copy_generated("test.zip", "convert_preserve");
     let result = convert(&src, Format::SevenZ, 5, &mut progress_noop, &cancel_never).unwrap();
 
     let orig_dest = temp_dir("convert_orig");
@@ -843,8 +846,7 @@ fn convert_preserves_content() {
 
 #[test]
 fn convert_password_protected_fails() {
-    let src = generated_dir().join("test_aes.zip");
-    let _dest = temp_dir("convert_pw_fail").join("converted.7z");
+    let src = copy_generated("test_aes.zip", "convert_pw_fail");
     let err = convert(&src, Format::SevenZ, 5, &mut progress_noop, &cancel_never).unwrap_err();
     assert_eq!(
         err.downcast_ref::<PasswordError>(),
@@ -854,8 +856,7 @@ fn convert_password_protected_fails() {
 
 #[test]
 fn convert_zip_slip_blocked() {
-    let src = generated_dir().join("zipslip.zip");
-    let _dest = temp_dir("convert_zipslip").join("converted.tar.zst");
+    let src = copy_generated("zipslip.zip", "convert_zipslip");
     let err = convert(&src, Format::TarZst, 3, &mut progress_noop, &cancel_never).unwrap_err();
     assert!(
         err.to_string().contains("Güvensiz")
@@ -867,6 +868,9 @@ fn convert_zip_slip_blocked() {
 #[test]
 fn cancel_extraction() {
     let dest = temp_dir("cancel_extract");
+    // The callback must be polled per entry/chunk from worker threads, not just
+    // once at start + every 25 ms on the main thread: tiny archives used to
+    // finish before the 6th call ever happened.
     let cancel_count = std::sync::atomic::AtomicUsize::new(0);
     let cancel = || {
         let n = cancel_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
@@ -877,6 +881,19 @@ fn cancel_extraction() {
         &dest,
         &mut progress_noop,
         &cancel,
+    )
+    .unwrap_err();
+    assert!(err.downcast_ref::<Cancelled>().is_some());
+}
+
+#[test]
+fn cancel_extraction_already_cancelled() {
+    let dest = temp_dir("cancel_extract_already");
+    let err = extract(
+        generated_dir().join("test.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_always,
     )
     .unwrap_err();
     assert!(err.downcast_ref::<Cancelled>().is_some());

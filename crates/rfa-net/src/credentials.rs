@@ -147,8 +147,6 @@ impl fmt::Display for SecretCredentials {
 }
 
 /// Trait for keystore backends (Android Keystore, fake for tests).
-/// Keystore backend abstraction. Implemented by `FakeKeystore` (host tests)
-/// and `AndroidKeystore` (Android, pending WP-8 bridge exposure).
 #[allow(dead_code)]
 pub trait Keystore: Send + Sync {
     /// Store credentials and return a handle.
@@ -176,6 +174,8 @@ pub struct NetCredentials {
     pub handle: Option<CredentialHandle>,
     /// Inline secret for immediate/temporary use.
     pub inline_secret: Option<SecretCredentials>,
+    /// Username supplied with inline credentials (when no handle exists).
+    username: Option<String>,
 }
 
 impl NetCredentials {
@@ -184,20 +184,22 @@ impl NetCredentials {
         Self {
             handle: Some(handle),
             inline_secret: None,
+            username: None,
         }
     }
 
     /// Create from inline password credentials.
-    pub fn from_password(_username: String, password: String) -> Self {
+    pub fn from_password(username: String, password: String) -> Self {
         Self {
             handle: None,
             inline_secret: Some(SecretCredentials::new_password(password)),
+            username: Some(username),
         }
     }
 
     /// Create from inline public key credentials.
     pub fn from_public_key(
-        _username: String,
+        username: String,
         private_key_pem: String,
         passphrase: Option<String>,
     ) -> Self {
@@ -207,12 +209,16 @@ impl NetCredentials {
                 private_key_pem,
                 passphrase,
             )),
+            username: Some(username),
         }
     }
 
     /// Get the username.
     pub fn username(&self) -> Option<&str> {
-        self.handle.as_ref().map(|h| h.username.as_str())
+        self.handle
+            .as_ref()
+            .map(|h| h.username.as_str())
+            .or(self.username.as_deref())
     }
 }
 
@@ -220,6 +226,7 @@ impl fmt::Debug for NetCredentials {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NetCredentials")
             .field("handle", &self.handle)
+            .field("username", &self.username)
             .field(
                 "inline_secret",
                 &self.inline_secret.as_ref().map(|_| "[REDACTED]"),
@@ -234,6 +241,7 @@ impl Clone for NetCredentials {
         Self {
             handle: self.handle.clone(),
             inline_secret: None, // Can't clone SecretCredentials due to ZeroizeOnDrop
+            username: self.username.clone(),
         }
     }
 }
@@ -241,7 +249,7 @@ impl Clone for NetCredentials {
 // Manual PartialEq implementation for NetCredentials
 impl PartialEq for NetCredentials {
     fn eq(&self, other: &Self) -> bool {
-        self.handle == other.handle
+        self.handle == other.handle && self.username == other.username
         // Note: inline_secret is not compared due to ZeroizeOnDrop
     }
 }
@@ -252,6 +260,7 @@ impl Eq for NetCredentials {}
 impl std::hash::Hash for NetCredentials {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.handle.hash(state);
+        self.username.hash(state);
         // Note: inline_secret is not hashed due to ZeroizeOnDrop
     }
 }

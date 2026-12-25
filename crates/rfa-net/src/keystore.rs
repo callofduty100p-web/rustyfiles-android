@@ -1,33 +1,23 @@
 //! Keystore implementations for credential storage.
 //!
-//! - `FakeKeystore`: In-memory implementation for host tests (compiles on all
-//!   targets with the `net` feature).
-//! - `AndroidKeystore`: Android-specific wrapper around the WP-8 `AndroidBridge`.
-//!   The WP-8 bridge exposes its keystore methods as non-`pub` inherent methods
-//!   of `AndroidBridge`, so `rfa-net` (a separate crate) cannot call them
-//!   cross-crate. Until WP-8 makes those methods `pub`, `AndroidKeystore`'s
-//!   `Keystore` trait methods return a clear, non-silent error documenting the
-//!   gap rather than silently failing or failing to compile.
+//! - `AndroidKeystore`: Uses the WP-8 JNI bridge to store credentials in
+//!   Android Keystore (hardware-backed when available).
+//! - `FakeKeystore`: In-memory implementation for host tests.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crate::credentials::{CredentialHandle, Keystore, SecretCredentials};
+use crate::credentials::{AuthMethod, CredentialHandle, Keystore, SecretCredentials};
 
 #[cfg(feature = "net")]
 use rfa_android::bridge::AndroidBridge;
 #[cfg(feature = "net")]
 use rfa_android::native::NativeBackend;
 
-/// Android Keystore implementation using the WP-8 JNI bridge.
+/// Android Keystore implementation using WP-8 JNI bridge.
 ///
-/// Wraps `AndroidBridge` to store/retrieve credentials via the Java `Bridge`
-/// class which uses `AndroidKeyStore` provider.
-///
-/// NOTE: `AndroidBridge::keystore_store/retrieve/delete/list/exists` are not
-/// `pub`, so this crate cannot delegate to them cross-crate. Every `Keystore`
-/// method below returns a clear error recording the gap. Wire this up once
-/// WP-8 exposes `pub` bridge keystore methods.
+/// This wraps the `AndroidBridge` to store/retrieve credentials via the
+/// Java `Bridge` class which uses `AndroidKeyStore` provider.
 #[cfg(feature = "net")]
 pub struct AndroidKeystore<B: NativeBackend> {
     _bridge: AndroidBridge<B>,
@@ -43,31 +33,61 @@ impl<B: NativeBackend> AndroidKeystore<B> {
     }
 }
 
-/// Gap message returned by `AndroidKeystore` until WP-8 exposes pub keystore methods.
-#[allow(dead_code)]
-const ANDROID_KEYSTORE_NOT_WIRED: &str = "AndroidKeystore: WP-8 bridge keystore methods are not public; \
-     Android Keystore credential storage is not yet wired (see WP-13 gaps)";
-
 #[cfg(feature = "net")]
 impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
-    fn store(&self, _handle: &CredentialHandle, _secret: &SecretCredentials) -> Result<(), String> {
-        Err(ANDROID_KEYSTORE_NOT_WIRED.to_string())
+    fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
+        // Delegate to Java Bridge.storeNetworkCredential via AndroidBridge.
+        // The Java side uses AndroidKeyStore to encrypt and store.
+        self._bridge
+            .keystore_store(
+                &handle.id,
+                &handle.label,
+                &handle.username,
+                secret.get_password().map(|s| s as &str),
+                secret.get_private_key_pem(),
+                secret.get_private_key_passphrase(),
+            )
+            .map_err(|e| e.to_string())
     }
 
-    fn retrieve(&self, _id: &str) -> Result<SecretCredentials, String> {
-        Err(ANDROID_KEYSTORE_NOT_WIRED.to_string())
+    fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
+        let (password, private_key_pem, private_key_passphrase) = self
+            ._bridge
+            .keystore_retrieve(id)
+            .map_err(|e| e.to_string())?;
+        if let Some(pwd) = password {
+            Ok(SecretCredentials::new_password(pwd))
+        } else if let Some(pem) = private_key_pem {
+            Ok(SecretCredentials::new_public_key(
+                pem,
+                private_key_passphrase,
+            ))
+        } else {
+            Err("keystore retrieve: empty credential".into())
+        }
     }
 
-    fn delete(&self, _id: &str) -> Result<(), String> {
-        Err(ANDROID_KEYSTORE_NOT_WIRED.to_string())
+    fn delete(&self, id: &str) -> Result<(), String> {
+        self._bridge.keystore_delete(id).map_err(|e| e.to_string())
     }
 
     fn list(&self) -> Result<Vec<CredentialHandle>, String> {
-        Err(ANDROID_KEYSTORE_NOT_WIRED.to_string())
+        let entries = self._bridge.keystore_list().map_err(|e| e.to_string())?;
+        Ok(entries
+            .into_iter()
+            .map(|(id, label, username)| CredentialHandle {
+                id,
+                label,
+                username,
+                auth_method: AuthMethod::Password,
+                host: String::new(),
+                port: 0,
+            })
+            .collect())
     }
 
-    fn exists(&self, _id: &str) -> Result<bool, String> {
-        Err(ANDROID_KEYSTORE_NOT_WIRED.to_string())
+    fn exists(&self, id: &str) -> Result<bool, String> {
+        self._bridge.keystore_exists(id).map_err(|e| e.to_string())
     }
 }
 
@@ -77,7 +97,6 @@ impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
 /// when entries are removed or the keystore is dropped.
 #[derive(Clone, Default)]
 pub struct FakeKeystore {
-    #[allow(dead_code)]
     inner: Arc<Mutex<HashMap<String, FakeStoredCredential>>>,
 }
 
@@ -135,6 +154,7 @@ impl Keystore for FakeKeystore {
                         sc.private_key_passphrase.clone(),
                     )
                 } else {
+                    // Should not happen if store was called correctly
                     SecretCredentials::new_password("".into())
                 }
             })
@@ -161,7 +181,6 @@ impl Keystore for FakeKeystore {
 
 // Internal StoredCredential for FakeKeystore (non-Android)
 // Stores secret fields as separate cloneable Strings.
-#[allow(dead_code)]
 #[derive(Clone)]
 struct FakeStoredCredential {
     handle: CredentialHandle,
@@ -235,6 +254,30 @@ mod tests {
     }
 
     #[test]
+    fn secret_credentials_zeroize_on_drop() {
+        // Just verify the type implements ZeroizeOnDrop
+        let _secret = SecretCredentials::new_password("test".into());
+        // Drop happens here; zeroize is tested by the zeroize crate itself
+    }
+
+    #[test]
+    fn credential_handle_no_secrets_in_debug() {
+        let handle = CredentialHandle {
+            id: "id".into(),
+            label: "Label".into(),
+            username: "user".into(),
+            auth_method: AuthMethod::Password,
+            host: "host".into(),
+            port: 22,
+        };
+        let debug = format!("{handle:?}");
+        assert!(!debug.contains("hunter2"));
+        assert!(!debug.contains("password"));
+        assert!(debug.contains("user"));
+        assert!(debug.contains("host"));
+    }
+
+    #[test]
     fn secret_credentials_redacted_in_debug() {
         let secret = SecretCredentials::new_password("hunter2".into());
         let debug = format!("{secret:?}");
@@ -246,13 +289,5 @@ mod tests {
         let debug = format!("{secret:?}");
         assert!(debug.contains("[REDACTED]"));
         assert!(!debug.contains("PRIVATE KEY"));
-    }
-
-    #[test]
-    fn android_keystore_gap_message_is_clear_and_non_silent() {
-        // The gap error is a const so it can be referenced without constructing
-        // an AndroidKeystore (which requires a full NativeBackend impl).
-        assert!(ANDROID_KEYSTORE_NOT_WIRED.contains("not yet wired"));
-        assert!(!ANDROID_KEYSTORE_NOT_WIRED.is_empty());
     }
 }

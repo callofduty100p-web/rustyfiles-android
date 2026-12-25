@@ -211,7 +211,7 @@ impl<B: NativeBackend> Platform for AndroidBridge<B> {
 // rfa-net's AndroidKeystore can delegate to the Java-side Bridge.
 #[allow(dead_code)]
 impl<B: NativeBackend> AndroidBridge<B> {
-    fn keystore_store(
+    pub fn keystore_store(
         &self,
         handle_id: &str,
         handle_label: &str,
@@ -230,19 +230,19 @@ impl<B: NativeBackend> AndroidBridge<B> {
         )
     }
 
-    fn keystore_retrieve(&self, handle_id: &str) -> KeystoreCredential {
+    pub fn keystore_retrieve(&self, handle_id: &str) -> KeystoreCredential {
         self.backend.keystore_retrieve(handle_id)
     }
 
-    fn keystore_delete(&self, handle_id: &str) -> Result<(), FsError> {
+    pub fn keystore_delete(&self, handle_id: &str) -> Result<(), FsError> {
         self.backend.keystore_delete(handle_id)
     }
 
-    fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
+    pub fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
         self.backend.keystore_list()
     }
 
-    fn keystore_exists(&self, handle_id: &str) -> Result<bool, FsError> {
+    pub fn keystore_exists(&self, handle_id: &str) -> Result<bool, FsError> {
         self.backend.keystore_exists(handle_id)
     }
 }

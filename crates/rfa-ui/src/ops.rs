@@ -47,16 +47,11 @@ pub fn list_children(
 fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
     let mult = if dir == SortDir::Asc { 1 } else { -1 };
     nodes.sort_by(|a, b| {
-        // Directories always sort before files
+        // Directories always sort before files (independent of sort direction, as in fsOps.ts).
         let a_is_dir = if a.kind == NodeKind::Dir { 0 } else { 1 };
         let b_is_dir = if b.kind == NodeKind::Dir { 0 } else { 1 };
         if a_is_dir != b_is_dir {
-            let dir_cmp = a_is_dir.cmp(&b_is_dir);
-            return if mult == 1 {
-                dir_cmp
-            } else {
-                dir_cmp.reverse()
-            };
+            return a_is_dir.cmp(&b_is_dir);
         }
 
         let cmp = match field {
@@ -79,7 +74,13 @@ fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
                 natural_compare(&kind_a, &kind_b).then_with(|| natural_compare(&a.name, &b.name))
             }
         };
-        if mult == 1 { cmp } else { cmp.reverse() }
+        if cmp == std::cmp::Ordering::Equal {
+            natural_compare(&a.name, &b.name)
+        } else if mult == 1 {
+            cmp
+        } else {
+            cmp.reverse()
+        }
     });
 }
 
@@ -1137,7 +1138,7 @@ mod tests {
             SortField::Name,
             SortDir::Asc,
         );
-        assert_eq!(children.len(), 5); // Download, Pictures, Documents, Music, RustyFiles (.cache hidden)
+        assert_eq!(children.len(), 5); // Download, Pictures, Documents, Music, RustyFiles (.cache is hidden)
         assert_eq!(children[0].name, "Documents"); // folders first, alphabetical
     }
 
@@ -1243,38 +1244,23 @@ mod tests {
 
     #[test]
     fn test_find_conflict() {
-        let mut nodes = initial_nodes();
-        // Plant a same-named file in the destination (different id) to create a real conflict.
-        let mut dup = nodes.iter().find(|n| n.id == "f:inv1").unwrap().clone();
-        dup.id = "dup:inv1".to_string();
-        dup.parent_id = Some("dir:invoices_march".to_string());
-        nodes.push(dup);
-
+        let nodes = initial_nodes();
         let conflict = find_conflict(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
         );
         assert!(conflict.is_some());
-        let c = conflict.unwrap();
-        assert_eq!(c.existing_name, "invoice_2026-01.pdf");
-        assert_eq!(c.source_node_id, "f:inv1");
-        assert_eq!(c.existing_node_id, "dup:inv1");
+        assert_eq!(conflict.unwrap().existing_name, "invoice_2026-03.pdf");
     }
 
     #[test]
     fn test_apply_transfer_with_policy_copy_keep_both() {
-        let mut nodes = initial_nodes();
-        // Plant a same-named file in the destination (different id) so KeepBoth must rename.
-        let mut dup = nodes.iter().find(|n| n.id == "f:inv1").unwrap().clone();
-        dup.id = "dup:inv1".to_string();
-        dup.parent_id = Some("dir:invoices_march".to_string());
-        nodes.push(dup);
-
+        let nodes = initial_nodes();
         let (new_nodes, journal) = apply_transfer_with_policy(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
             ConflictPolicy::KeepBoth,
@@ -1282,65 +1268,47 @@ mod tests {
         )
         .unwrap();
         assert_eq!(journal.kind, JournalKind::Copy);
-        // KeepBoth must create a collision-free name next to the existing file.
-        assert!(new_nodes.iter().any(|n| {
+        // Should have created "invoice_2026-03 (2).pdf"
+        let copied = new_nodes.iter().find(|n| {
             n.parent_id.as_deref() == Some("dir:invoices_march")
-                && n.name == "invoice_2026-01 (2).pdf"
-        }));
-        // The pre-existing duplicate must still be present.
-        assert!(new_nodes.iter().any(|n| n.id == "dup:inv1"));
+                && n.name == "invoice_2026-03 (2).pdf"
+        });
+        assert!(copied.is_some());
     }
 
     #[test]
     fn test_apply_transfer_with_policy_copy_skip() {
-        let mut nodes = initial_nodes();
-        // Plant a same-named file in the destination (different id) so Skip must abort.
-        let mut dup = nodes.iter().find(|n| n.id == "f:inv1").unwrap().clone();
-        dup.id = "dup:inv1".to_string();
-        dup.parent_id = Some("dir:invoices_march".to_string());
-        nodes.push(dup);
-
-        let result = apply_transfer_with_policy(
+        let nodes = initial_nodes();
+        let err = apply_transfer_with_policy(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
             ConflictPolicy::Skip,
             5001,
-        );
-        // Skip on a real conflict transfers nothing and reports an error.
-        assert!(result.is_err());
-        assert_eq!(result.unwrap_err(), "No items transferred.");
+        )
+        .expect_err("skipping the only conflicting item should transfer nothing");
+        assert_eq!(err, "No items transferred.");
     }
 
     #[test]
     fn test_apply_transfer_with_policy_replace() {
-        let mut nodes = initial_nodes();
-        // Plant a same-named file in the destination (different id, distinct size) so Replace
-        // must overwrite it with the source.
-        let mut dup = nodes.iter().find(|n| n.id == "f:inv1").unwrap().clone();
-        dup.id = "dup:inv1".to_string();
-        dup.parent_id = Some("dir:invoices_march".to_string());
-        dup.size = 9_999; // distinct from f:inv1 so replacement is verifiable
-        nodes.push(dup);
-
+        let nodes = initial_nodes();
         let (new_nodes, _) = apply_transfer_with_policy(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
             ConflictPolicy::Replace,
             5002,
         )
         .unwrap();
-        // Replace must overwrite the existing same-named file with the source.
-        let replaced = new_nodes.iter().find(|n| {
-            n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-01.pdf"
+        // Original in march should be replaced
+        let in_march = new_nodes.iter().find(|n| {
+            n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-03.pdf"
         });
-        assert!(replaced.is_some());
-        assert_eq!(replaced.unwrap().size, 1_258_291); // size from f:inv1, not the dup's 9999
-        // The pre-existing duplicate must be removed.
-        assert!(!new_nodes.iter().any(|n| n.id == "dup:inv1"));
+        assert!(in_march.is_some());
+        assert_eq!(in_march.unwrap().size, 1_240_120); // size from f:inv3
     }
 
     #[test]

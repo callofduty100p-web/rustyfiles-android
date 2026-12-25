@@ -165,7 +165,6 @@ pub fn decode_image_preview(
 mod tests {
     use super::*;
     use rfa_api::FsError;
-    use std::io::Cursor;
 
     struct BytesReader(Vec<u8>);
 
@@ -184,11 +183,9 @@ mod tests {
     #[test]
     fn downsamples_and_releases_buffer_on_close() {
         let img = image::RgbImage::new(64, 32);
-        let dynamic = image::DynamicImage::ImageRgb8(img);
         let mut png = Vec::new();
-        dynamic
-            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
-            .unwrap();
+        let encoder = image::codecs::png::PngEncoder::new(&mut png);
+        img.write_with_encoder(encoder).unwrap();
 
         let mut reader = BytesReader(png);
         let mut preview = decode_image_preview(

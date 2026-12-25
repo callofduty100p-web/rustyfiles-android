@@ -4,10 +4,17 @@
 
 [advisories]
 # Vulnerability database: uses the RustSec advisory database
-db-path = ""
-db-url = "https://github.com/RustSec/advisory-db.git"
-# Ignore specific advisories if needed (none for now)
-# ignore = []
+db-urls = ["https://github.com/RustSec/advisory-db.git"]
+ignore = [
+    # bincode 1.3.3 is feature-complete; used only for local journal/cache formats.
+    { id = "RUSTSEC-2025-0141", reason = "bincode 1.3.3 is feature-complete; local journal/cache format migration tracked" },
+    # rfa-thumb never uses LruCache::iter_mut.
+    { id = "RUSTSEC-2026-0002", reason = "lru IterMut not used by rfa-thumb (u64 keys, get/put/pop/pop_lru only)" },
+    # rfa-thumb key type u64 has no panicking Drop and does not use catch_unwind.
+    { id = "RUSTSEC-2026-0253", reason = "lru pop() panic-safety not reachable with u64 keys; upgrade tracked" },
+    # chrono is transitive through Slint/nom-exif/archive dependencies.
+    { id = "RUSTSEC-2026-0543", reason = "chrono is transitive via Slint/nom-exif/archive crates; no safe upgrade available" },
+]
 
 [licenses]
 # Allowlist: MIT, Apache-2.0, and compatible licenses
@@ -20,26 +27,21 @@ allow = [
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
-    "Unicode-DFS-2016",
+    "Unicode-3.0",
     "Zlib",
+    "BSL-1.0",
+    "bzip2-1.0.6",
+    "NCSA",
     "CC0-1.0",
     "MPL-2.0",  # for some deps like unicode-ident
+    "LicenseRef-Slint-Royalty-free-2.0",  # G1.2 owner decision
 ]
-# Deny GPL/LGPL/AGPL (copyleft) — not compatible with our MIT project
-deny = [
-    "GPL-2.0",
-    "GPL-3.0",
-    "LGPL-2.0",
-    "LGPL-2.1",
-    "LGPL-3.0",
-    "AGPL-3.0",
-]
+# GPL/LGPL/AGPL are not in `allow`, so they are denied by default.
 # Allow license exceptions for specific crates if needed
 # exceptions = [
 #   { name = "some-crate", allow = "GPL-3.0" }
 # ]
-# Require every crate to have a license (no "unknown")
-unlicensed = "deny"
+# All licenses not explicitly allowed are denied by default (cargo-deny v2 config).
 # Confidence threshold for license detection (0.0-1.0)
 confidence-threshold = 0.8
 
