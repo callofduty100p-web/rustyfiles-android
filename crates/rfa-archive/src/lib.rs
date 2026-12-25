@@ -1399,7 +1399,7 @@ pub fn extract<P: AsRef<Path>, Q: AsRef<Path>>(
     archive: P,
     dest_dir: Q,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ExtractStats> {
     extract_with(archive, dest_dir, &Options::default(), progress, cancelled)
 }
@@ -1412,7 +1412,7 @@ pub fn extract_with<P: AsRef<Path>, Q: AsRef<Path>>(
     dest_dir: Q,
     opts: &Options,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ExtractStats> {
     let archive = archive.as_ref();
     let dest_dir = dest_dir.as_ref();
@@ -1448,7 +1448,7 @@ pub fn extract_smart_with<P: AsRef<Path>, Q: AsRef<Path>>(
     into: Q,
     opts: &Options,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<(ExtractStats, PathBuf)> {
     extract_asking(
         archive,
@@ -1477,7 +1477,7 @@ pub fn extract_asking<P: AsRef<Path>, Q: AsRef<Path>>(
     opts: &Options,
     ask: Ask,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<(ExtractStats, PathBuf)> {
     let archive = archive.as_ref();
     let into = into.as_ref();
@@ -1684,7 +1684,7 @@ fn extract_aside(
     opts: &Options,
     ask: Ask,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<(ExtractStats, PathBuf)> {
     fs::create_dir_all(into).with_context(|| {
         crate::tr::tr("Klasör oluşturulamadı: {path}")
@@ -1863,7 +1863,7 @@ fn extract_zip(
     dest: &Path,
     opts: &Options,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ExtractStats> {
     // Our own decoder when it can do the whole archive: parallel, low priority.
     if let Some(a) = own_zip(archive, opts) {
@@ -1995,7 +1995,7 @@ fn extract_7z(
     dest: &Path,
     opts: &Options,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ExtractStats> {
     if let Some(a) = own_archive(archive, opts)? {
         if a.needs_password() {
@@ -2386,7 +2386,7 @@ pub fn convert<P: AsRef<Path>>(
     format: Format,
     level: u32,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<PathBuf> {
     convert::convert(archive.as_ref(), format, level, progress, cancelled)
 }
@@ -3330,13 +3330,16 @@ mod tests {
         };
         // cancelled as the second member begins
         let into = base.join("cancel");
-        let stop = Cell::new(false);
+        // `stop` is read by `extract_smart_with`'s cancellation callback, which `own::extract`
+        // invokes from rarchive's worker threads, so it must be `Sync` (an `AtomicBool`, not a
+        // `Cell`).
+        let stop = std::sync::atomic::AtomicBool::new(false);
         let err = extract_smart_with(
             &arch,
             &into,
             &Options::default(),
-            &mut |p| stop.set(stop.get() || p.current.ends_with("two.bin")),
-            &|| stop.get(),
+            &mut |p| stop.store(stop.load(std::sync::atomic::Ordering::Relaxed) || p.current.ends_with("two.bin"), std::sync::atomic::Ordering::Relaxed),
+            &|| stop.load(std::sync::atomic::Ordering::Relaxed),
         )
         .unwrap_err();
         assert!(err.downcast_ref::<Cancelled>().is_some(), "{err:#}");

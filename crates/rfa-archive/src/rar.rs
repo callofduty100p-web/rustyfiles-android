@@ -66,7 +66,7 @@ pub fn extract(
     dest: &Path,
     opts: &Options,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ExtractStats> {
     let a = extractable(path, opts)?;
     if a.needs_password() {

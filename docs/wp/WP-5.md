@@ -171,7 +171,7 @@ Host MinGW toolchain incomplete (missing `crt2.o`, `kernel32.a`, etc.) AND runti
 
 | Item | Status |
 |---|---|
-| Fixtures exist and tests pass | ✅ Lib: 111 passed, 2 ignored; Integration: 63 passed. Fixtures generated via ignored test. |
+| Fixtures exist and tests pass | ✅ Lib: 111 passed, 2 ignored; Integration: 63 passed (Linux Codespace host). Fixtures generated via ignored test. |
 | Malformed archives return errors, never panic | ✅ (tests for truncated, corrupted, fake, zip-slip) |
 | Peak-memory test under configured cap | ✅ (`ArchiveLimitError::Memory`/`Dictionary`/`WriteBytes`/`Entries`) |
 | Security tests: zip-slip & traversal write nothing outside destination | ✅ (blocked in `sanitize` + `unlinked`) |
@@ -179,37 +179,34 @@ Host MinGW toolchain incomplete (missing `crt2.o`, `kernel32.a`, etc.) AND runti
 | Benchmarks reported with host label | ⚠️ Not measured (criterion bench target exists but not run); §5 updated honestly. |
 | `docs/wp/WP-5.md` with gaps/decisions | ✅ (this file) |
 | `UPSTREAM.md` rows added | ✅ (see §2 table) |
-| Commit on branch `wp/5-archive` | ✅ (pending) |
+| Commit on branch `nemotron/5-archive` | ✅ (this session) |
 | Zero `unsafe` in `rfa-archive` | ✅ (`#![forbid(unsafe_code)]`) |
 | MIT notices preserved | ✅ (each adapted file has header comment) |
 
 ---
 
-## 9. Commands to run (when toolchain available)
+## 9. Commands to run (Linux Codespace host)
 
-```powershell
-# Host tests (needs working MinGW)
+```bash
+export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_TARGET_DIR=/workspaces/rfa-android-src/target
+cd /workspaces/wt-wp5
+
+# Format check (owned crate only)
+cargo fmt -p rfa-archive -- --check
+
+# Lib + integration tests (ignored fixture-generation test excluded by default)
 cargo test -p rfa-archive
 
-# Android target check
-$env:PATH = "C:\Users\Sharif\.cargo\bin;C:\Users\Sharif\AppData\Local\Temp\opencode\wp1-tools;$env:PATH"
-$env:ANDROID_NDK_HOME = "C:\Users\Sharif\AppData\Local\Android\Sdk\ndk\27.2.12479018"
-$env:ANDROID_NDK_ROOT = $env:ANDROID_NDK_HOME
-$bin = "$env:ANDROID_NDK_HOME\toolchains\llvm\prebuilt\windows-x86_64\bin"
-$env:CC_aarch64_linux_android = "$bin\aarch64-linux-android24-clang.cmd"
-$env:AR_aarch64_linux_android = "$bin\llvm-ar.exe"
-$env:CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = "$bin\aarch64-linux-android24-clang.cmd"
-cargo check --target aarch64-linux-android -p rfa-archive
+# Clippy with warnings denied (all targets)
+cargo clippy -p rfa-archive --all-targets -- -D warnings
 
-# Benchmarks
-cargo bench -p rfa-archive
-
-# Generate fixtures (run once)
+# Generate fixtures once (ignored test; regenerates tests/data/generated)
 cargo test -p rfa-archive -- --ignored generate_fixtures
+
+# Android target check (requires ANDROID_NDK_HOME; verified in a prior session)
+# cargo check --target aarch64-linux-android -p rfa-archive
 ```
-
----
-
 ## 10. Files changed
 
 - `crates/rfa-archive/src/lib.rs` (adapted from upstream)
@@ -234,3 +231,29 @@ cargo test -p rfa-archive -- --ignored generate_fixtures
 - `crates/rfa-archive/Cargo.toml` (updated deps)
 - `docs/wp/WP-5.md` (new)
 - `UPSTREAM.md` (updated with rows)
+
+## 11. Verification — Linux Codespace (this session)
+
+*Date: 2026-12-26 · Codespace: `shiny-spoon-r7r79q6479w435xg5` (Linux x86_64) · branch `nemotron/5-archive` (base `1a6ff71`) · toolchain: cargo 1.100.1 / rustc 1.100.1 · `CARGO_TARGET_DIR=/workspaces/rfa-android-src/target` (shared warm cache, ~10 GB, not cleaned).*
+
+### Root cause of the known `cancel_extraction` failure
+On base `1a6ff71`, `cargo test -p rfa-archive --test archive_tests cancel_extraction` failed: extraction of the 9-file `test.zip` returned `Ok` before the test's cancel closure returned `true` (6th call).
+
+**Root cause:** in the rarchive (`own::extract`) path used for ZIP/7Z/RAR, worker threads checked a `Shared.cancel` `AtomicBool` that the main thread refreshed only every ~25 ms by invoking `cancelled()`. Tiny archives finish in well under 25 ms, so `cancelled()` was invoked exactly once (returns `false`) and extraction completed without ever observing cancellation — hence `Ok` instead of `Cancelled`.
+
+**Fix:** cancellation is now polled **per entry and per chunk on the worker threads** — `DiskSink::check_cancel` invokes the caller's `cancelled` callback directly. Because rarchive's worker threads invoke it, `cancelled` is threaded as `&(dyn Fn() -> bool + Sync)` from `own::extract` up through `extract_zip`/`extract_7z`/`rar::extract`/`extract`/`extract_with`/etc. (there are no external workspace callers of these functions). Test-side cancel counters read across threads use `AtomicUsize`/`AtomicBool` instead of `Cell` (`Cell` is `!Sync`). Cancellation is still honored and the in-progress partial file is removed on cancel/error via `DiskSink::Drop`. No test coverage was weakened and no test was removed.
+
+### Results
+| Check | Command | Result |
+|---|---|---|
+| Format | `cargo fmt -p rfa-archive -- --check` | OK (no diff) |
+| Tests | `cargo test -p rfa-archive` | Lib: **111 passed, 0 failed, 2 ignored**; Integration `archive_tests`: **63 passed, 0 failed, 1 ignored** (`generate_fixtures`); fixtures bin: **0 passed, 1 ignored**; doc-tests: **0** |
+| Clippy | `cargo clippy -p rfa-archive --all-targets -- -D warnings` | OK (no warnings) |
+
+The previously failing `cancel_extraction` now passes, as does `cancel_creation`. No coverage removed; no tests weakened.
+
+### Remaining gaps (honest, unchanged in kind)
+- Benchmarks: criterion target exists but not executed on this host (§5); no device/Android benchmark numbers.
+- Android `aarch64-linux-android` target check was verified in a prior session (NDK clang); not re-run in this session (no NDK configured here).
+- RAR creation, ISO/UDF creation, tar.xz/tar.bz2 creation, split volumes: out of v1 scope (§6).
+

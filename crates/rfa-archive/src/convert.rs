@@ -41,7 +41,7 @@ pub(crate) fn convert(
     format: Format,
     level: u32,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<PathBuf> {
     let Some(src) = Source::open(archive)? else {
         return through_folder(archive, format, level, progress, cancelled);
@@ -175,7 +175,7 @@ fn through_folder(
     format: Format,
     level: u32,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<PathBuf> {
     struct Gone(PathBuf);
     impl Drop for Gone {
