@@ -2,181 +2,11 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
-import { RfButton, FileChip, EmptyState } from "widgets.slint";
+import { RfButton, IconButton, FileChip, EmptyState } from "widgets.slint";
 
-/// Right-side inspector panel (280-300px wide, shown on desktop >= 1024px)
-/// Reads from VmStore.vm.inspector
-export component InspectorView inherits Rectangle {
-    in property <bool> visible: true;
-
-    width: 300px;
-    height: 100%;
-    background: #F5F5F5;
-    clip: true;
-    visible: root.visible;
-
-    // Empty state when no node selected
-    if !VmStore.vm.inspector.has-node : VerticalLayout {
-        width: 100%;
-        height: 100%;
-        alignment: center;
-        spacing: 12px;
-        padding: 24px;
-
-        EmptyState {
-            icon: "file-text";
-            title: VmStore.vm.inspector.section-title;
-            detail: "Select a file to inspect details and compute checksums.";
-        }
-    }
-    if VmStore.vm.inspector.has-node : ScrollView {
-        width: 100%;
-        height: 100%;
-        padding: 16px;
-
-        VerticalLayout {
-            width: 100%;
-            spacing: 16px;
-
-            // Header row with close button
-            HorizontalLayout {
-                width: 100%;
-                height: 32px;
-                alignment: center;
-                spacing: 8px;
-
-                Text {
-                    text: VmStore.vm.inspector.section-title;
-                    font-size: 13px;
-                    font-weight: 600;
-                    color: #55525A;
-                }
-
-                HorizontalLayout { spacing: 0; }
-
-                IconButton {
-                    icon: "x";
-                    size: 28px;
-                    icon-size: 16px;
-                    clicked => { AppActions.action("inspector-close", "", "", false); }
-                }
-            }
-
-            // Preview tile (aspect 4/3, rounded 12px)
-            // Fixed size based on available width (300 - 32 padding = 268, but let's use 100%)
-            Rectangle {
-                width: 100%;
-                height: 200px; // ~4:3 aspect for 300px width minus padding
-                max-height: 200px;
-                background: #FFFFFF;
-                border-width: 1px;
-                border-color: #E0DCE4;
-                border-radius: 12px;
-                clip: true;
-
-                HorizontalLayout { width: 100%; height: 100%; alignment: center;
-                    if Assets.has-thumb(VmStore.vm.inspector.node.thumb-index) : Image {
-                        source: Assets.thumbs[VmStore.vm.inspector.node.thumb-index];
-                        width: 100%;
-                        height: 100%;
-                        image-fit: cover;
-                    }
-                    if !(Assets.has-thumb(VmStore.vm.inspector.node.thumb-index)) && VmStore.vm.inspector.node.is-dir : AppIcon {
-                        name: "folder";
-                        size: 48px;
-                        color: #9C27B0;
-                        stroke-width: 1.6px;
-                    }
-                    if !(Assets.has-thumb(VmStore.vm.inspector.node.thumb-index)) && !(VmStore.vm.inspector.node.is-dir) : FileChip {
-                        node: VmStore.vm.inspector.node;
-                        size: "lg";
-                    }
-                }
-            }
-
-            // Name & summary
-            VerticalLayout {
-                width: 100%;
-                spacing: 4px;
-
-                Text {
-                    text: VmStore.vm.inspector.node.name;
-                    font-size: 15px;
-                    font-weight: 600;
-                    color: #1C1B1F;
-                    overflow: elide;
-                    wrap: word-wrap;
-                }
-
-                Text {
-                    text: VmStore.vm.inspector.node.is-dir ? "Folder · {VmStore.vm.inspector.node.child-count-label}" : "{VmStore.vm.inspector.node.type-label} · {VmStore.vm.inspector.node.size-label}";
-                    font-size: 12px;
-                    color: #55525A;
-                    font-family: "monospace";
-                    overflow: elide;
-                    wrap: no-wrap;
-                }
-            }
-
-            // Action buttons: Open (primary) + Send (outline)
-            HorizontalLayout {
-                width: 100%;
-                spacing: 8px;
-
-                RfButton {
-                    text: "Open";
-                    kind: "primary";
-                    width: 100%;
-                    clicked => { AppActions.action("inspector-open", VmStore.vm.inspector.node.id, "", false); }
-                }
-
-                RfButton {
-                    text: "Send";
-                    kind: "outline";
-                    width: 100%;
-                    clicked => { AppActions.action("inspector-send", VmStore.vm.inspector.node.id, "", false); }
-                }
-            }
-
-            // Properties card
-            Rectangle {
-                width: 100%;
-                background: #FFFFFF;
-                border-width: 1px;
-                border-color: #EBE7EF;
-                border-radius: 12px;
-
-                VerticalLayout {
-                    width: 100%;
-                    spacing: 12px;
-
-                    // Section header
-                    Text {
-                        text: "Properties";
-                        font-size: 11px;
-                        font-weight: 600;
-                        color: #55525A;
-                    }
-
-                    // Property rows from VM
-                    for prop[i] in VmStore.vm.inspector.props : PropertyRow {
-                        label: prop.label;
-                        value: prop.value;
-                        mono: prop.mono;
-                    }
-
-                    // SHA-256 row (only for files)
-                    if !VmStore.vm.inspector.node.is-dir : SHA256Row {
-                        label: VmStore.vm.inspector.checksum-label;
-                        checksum: VmStore.vm.inspector.checksum;
-                        computing: VmStore.vm.inspector.computing;
-                        on-compute => { AppActions.action("inspector-checksum", VmStore.vm.inspector.node.id, "", false); }
-                    }
-                }
-            }
-        }
-    }
-}
+// ============================================================
+// Helper components (defined before InspectorView)
+// ============================================================
 
 /// Single property row (label + value)
 component PropertyRow {
@@ -280,6 +110,169 @@ component SHA256Row {
                 font-weight: 500;
                 color: #1C1B1F;
                 vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// ============================================================
+// Right-side inspector panel (280-300px wide, shown on desktop >= 1024px)
+// Reads from VmStore.vm.inspector
+// ============================================================
+export component InspectorView inherits Rectangle {
+    in property <bool> is-visible: true;
+
+    width: 300px;
+    height: 100%;
+    background: #F5F5F5;
+    clip: true;
+    visible: root.is-visible;
+
+    // Empty state when no node selected
+    if !VmStore.vm.inspector.has-node : VerticalLayout {
+        width: 100%;
+        height: 100%;
+        alignment: center;
+        spacing: 12px;
+        padding: 24px;
+
+        EmptyState {
+            icon: "file-text";
+            title: VmStore.vm.inspector.section-title;
+            detail: "Select a file to inspect details and compute checksums.";
+        }
+    }
+    if VmStore.vm.inspector.has-node : ScrollView {
+        width: 100%;
+        height: 100%;
+        padding: 16px;
+
+        VerticalLayout {
+            width: 100%;
+            spacing: 16px;
+
+            // Header row with close button
+            HorizontalLayout {
+                width: 100%;
+                height: 32px;
+                alignment: center;
+                spacing: 8px;
+
+                Text {
+                    text: VmStore.vm.inspector.section-title;
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: #55525A;
+                }
+
+                HorizontalLayout { spacing: 0; }
+
+                IconButton {
+                    icon: "x";
+                    size: 28px;
+                    icon-size: 16px;
+                    clicked => { AppActions.action("inspector-close", "", "", false); }
+                }
+            }
+
+            // Preview tile (aspect 4/3, rounded 12px)
+            // Fixed size based on available width (300 - 32 padding = 268, but let's use 100%)
+            Rectangle {
+                width: 100%;
+                height: 200px; // ~4:3 aspect for 300px width minus padding
+                max-height: 200px;
+                background: #FFFFFF;
+                border-width: 1px;
+                border-color: #EBE7EF;
+                border-radius: 12px;
+                clip: true;
+
+                HorizontalLayout { width: 100%; height: 100%; alignment: center;
+                    if VmStore.vm.inspector.node.thumb-index >= 0 && Assets.has-thumb(VmStore.vm.inspector.node.thumb-index) : Image {
+                        source: Assets.thumbs[VmStore.vm.inspector.node.thumb-index];
+                        width: 100%;
+                        height: 100%;
+                        image-fit: cover;
+                    }
+                    if !(VmStore.vm.inspector.node.thumb-index >= 0 && Assets.has-thumb(VmStore.vm.inspector.node.thumb-index)) : FileChip {
+                        node: VmStore.vm.inspector.node;
+                        size: "lg";
+                    }
+                }
+            }
+
+            // Node info
+            VerticalLayout {
+                width: 100%;
+                spacing: 8px;
+
+                Text {
+                    text: VmStore.vm.inspector.node.name;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: #1C1B1F;
+                    overflow: elide;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: VmStore.vm.inspector.node.path;
+                    font-size: 11px;
+                    color: #55525A;
+                    font-family: "monospace";
+                    overflow: elide;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    cross-axis-alignment: center;
+
+                    Text {
+                        text: VmStore.vm.inspector.node.size-label;
+                        font-size: 12px;
+                        color: #55525A;
+                    }
+                    Text {
+                        text: "•";
+                        font-size: 12px;
+                        color: #55525A;
+                    }
+                    Text {
+                        text: VmStore.vm.inspector.node.modified-label;
+                        font-size: 12px;
+                        color: #55525A;
+                    }
+                }
+            }
+
+            // Properties section
+            VerticalLayout {
+                width: 100%;
+                spacing: 12px;
+
+                // Section header
+                Text {
+                    text: "Properties";
+                    font-size: 11px;
+                    font-weight: 600;
+                    color: #55525A;
+                }
+
+                // Property rows from VM
+                for prop[i] in VmStore.vm.inspector.props : PropertyRow {
+                    label: prop.label;
+                    value: prop.value;
+                    mono: prop.mono;
+                }
+
+                // SHA-256 row (only for files)
+                if !VmStore.vm.inspector.node.is-dir : SHA256Row {
+                    label: VmStore.vm.inspector.checksum-label;
+                    checksum: VmStore.vm.inspector.checksum;
+                    computing: VmStore.vm.inspector.computing;
+                    on-compute => { AppActions.action("inspector-checksum", VmStore.vm.inspector.node.id, "", false); }
+                }
             }
         }
     }
