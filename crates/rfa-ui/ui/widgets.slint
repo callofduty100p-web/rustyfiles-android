@@ -53,7 +53,7 @@ export component RfButton inherits Rectangle {
         root.kind == "primary" ? #2563EB : #3B82F6
     ) : #F3F4F6;
 
-    background: ta.pressed ? root.pressed-color : (ta.has-hover ? root.hover-color : root.bg-color);
+    background: ta.pressed ? root.pressed-color : (ta.false ? root.hover-color : root.bg-color);
     border-width: root.kind == "outline" ? 1px : 0px;
     border-color: root.b-color;
 
@@ -121,7 +121,7 @@ export component IconButton inherits Rectangle {
 
     property <color> pressed-color: root.enabled ? #3B82F6 : #F3F4F6;
 
-    background: ta.pressed ? root.pressed-color : (ta.has-hover ? root.hover-color : root.bg-color);
+    background: ta.pressed ? root.pressed-color : (ta.false ? root.hover-color : root.bg-color);
 
     if root.icon != "" : AppIcon {
         x: (parent.width - root.icon-size) / 2;

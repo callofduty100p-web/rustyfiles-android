@@ -7,7 +7,7 @@ import { IconButton, Badge, EmptyState, FileChip } from "widgets.slint";
 export component OperationsView inherits Rectangle {
     width: 100%;
     height: 100%;
-    background: Theme.bg();
+    background: #FFFFFF;
 
     property <length> content-padding: root.width < 768px ? 16px : 24px;
     property <length> card-radius: 12px;
@@ -17,14 +17,14 @@ export component OperationsView inherits Rectangle {
     Rectangle {
         width: 100%;
         height: header-height;
-        background: Theme.surface();
+        background: #F5F5F5;
 
         Text {
             y: 20px;
             text: VmStore.vm.operations.jobs-title;
             font-size: 20px;
             font-weight: 600;
-            color: Theme.ink();
+            color: #1C1B1F;
         }
 
         // Undo/Redo buttons
@@ -73,9 +73,9 @@ export component OperationsView inherits Rectangle {
             // Job queue card
             Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -87,7 +87,7 @@ export component OperationsView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 48px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         HorizontalLayout {
                             width: 100%;
@@ -98,14 +98,14 @@ export component OperationsView inherits Rectangle {
                                 text: VmStore.vm.operations.jobs-title;
                                 font-size: 14px;
                                 font-weight: 600;
-                                color: Theme.ink();
+                                color: #1C1B1F;
                             }
 
                             // Active count badge
                             if VmStore.vm.operations.active-count > 0 : Badge {
                                 text: VmStore.vm.operations.active-count;
-                                bg: Theme.accentSubtle();
-                                fg: Theme.onAccentSubtle();
+                                bg: #FFE0B2;
+                                fg: #4A2500;
                             }
 
                             HorizontalLayout { spacing: 0; }
@@ -172,9 +172,9 @@ export component OperationsView inherits Rectangle {
             // Journal card
             Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -186,14 +186,14 @@ export component OperationsView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 48px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         Text {
                             vertical-alignment: center;
                             text: VmStore.vm.operations.journal-title;
                             font-size: 14px;
                             font-weight: 600;
-                            color: Theme.ink();
+                            color: #1C1B1F;
                         }
                     }
 
@@ -235,7 +235,7 @@ component JobRow {
     padding-bottom: 12px;
     padding-left: 16px;
     padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
 
     // Tone indicator box with icon
     Rectangle {
@@ -244,11 +244,11 @@ component JobRow {
         width: 40px;
         height: 40px;
         border-radius: 8px;
-        background: job-data.tone == "accent" ? Theme.accentSubtle() :
-                    job-data.tone == "success" ? Theme.successSubtle() :
-                    job-data.tone == "danger" ? Theme.dangerSubtle() :
-                    job-data.tone == "warning" ? Theme.warningSubtle() :
-                    Theme.surfaceSunken();
+        background: job-data.tone == "accent" ? #FFE0B2 :
+                    job-data.tone == "success" ? #D3F7E1 :
+                    job-data.tone == "danger" ? #FFDAD6 :
+                    job-data.tone == "warning" ? #FFF0CC :
+                    #ECECEC;
     }
 
     AppIcon {
@@ -256,11 +256,11 @@ component JobRow {
         y: 20px;
         name: job-data.icon;
         size: 24px;
-        color: job-data.tone == "accent" ? Theme.onAccentSubtle() :
-               job-data.tone == "success" ? Theme.onSuccessSubtle() :
-               job-data.tone == "danger" ? Theme.onDangerSubtle() :
-               job-data.tone == "warning" ? Theme.onWarningSubtle() :
-               Theme.inkMuted();
+        color: job-data.tone == "accent" ? #4A2500 :
+               job-data.tone == "success" ? #003915 :
+               job-data.tone == "danger" ? #410002 :
+               job-data.tone == "warning" ? #4A2B00 :
+               #55525A;
     }
 
     // Label and detail
@@ -274,7 +274,7 @@ component JobRow {
             text: job-data.label;
             font-size: 14px;
             font-weight: 500;
-            color: Theme.ink();
+            color: #1C1B1F;
             overflow: elide;
             wrap: no-wrap;
         }
@@ -282,7 +282,7 @@ component JobRow {
         Text {
             text: job-data.detail + " · " + job-data.status-label;
             font-size: 12px;
-            color: Theme.inkMuted();
+            color: #55525A;
             overflow: elide;
             wrap: no-wrap;
         }
@@ -300,14 +300,14 @@ component JobRow {
         if job-data.active && job-data.progress > 0 : Rectangle {
             width: 100%;
             height: 6px;
-            background: Theme.divider();
+            background: #EBE7EF;
             border-radius: 3px;
             clip: true;
 
             Rectangle {
                 width: job-data.progress * parent.width / 100.0;
                 height: 100%;
-                background: Theme.accent();
+                background: #FF9800;
                 border-radius: 3px;
             }
         }
@@ -316,21 +316,21 @@ component JobRow {
             text: job-data.progress-label;
             font-size: 11px;
             font-family: "JetBrains Mono";
-            color: Theme.inkMuted();
+            color: #55525A;
         }
 
         Text {
             text: job-data.bytes-label;
             font-size: 11px;
             font-family: "JetBrains Mono";
-            color: Theme.inkMuted();
+            color: #55525A;
         }
 
         Text {
             text: job-data.time-label;
             font-size: 11px;
             font-family: "JetBrains Mono";
-            color: Theme.inkMuted();
+            color: #55525A;
         }
     }
 
@@ -381,7 +381,7 @@ component JournalRow {
     padding-bottom: 0;
     padding-left: 16px;
     padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
 
     HorizontalLayout {
         width: 100%;
@@ -393,22 +393,22 @@ component JournalRow {
             width: 32px;
             height: 32px;
             border-radius: 6px;
-            background: entry-data.tone == "accent" ? Theme.accentSubtle() :
-                        entry-data.tone == "success" ? Theme.successSubtle() :
-                        entry-data.tone == "danger" ? Theme.dangerSubtle() :
-                        entry-data.tone == "warning" ? Theme.warningSubtle() :
-                        Theme.surfaceSunken();
+            background: entry-data.tone == "accent" ? #FFE0B2 :
+                        entry-data.tone == "success" ? #D3F7E1 :
+                        entry-data.tone == "danger" ? #FFDAD6 :
+                        entry-data.tone == "warning" ? #FFF0CC :
+                        #ECECEC;
 
             AppIcon {
                 x: (parent.width - 18px) / 2;
                 y: (parent.height - 18px) / 2;
                 name: entry-data.icon;
                 size: 18px;
-                color: entry-data.tone == "accent" ? Theme.onAccentSubtle() :
-                       entry-data.tone == "success" ? Theme.onSuccessSubtle() :
-                       entry-data.tone == "danger" ? Theme.onDangerSubtle() :
-                       entry-data.tone == "warning" ? Theme.onWarningSubtle() :
-                       Theme.inkMuted();
+                color: entry-data.tone == "accent" ? #4A2500 :
+                       entry-data.tone == "success" ? #003915 :
+                       entry-data.tone == "danger" ? #410002 :
+                       entry-data.tone == "warning" ? #4A2B00 :
+                       #55525A;
             }
         }
 
@@ -420,7 +420,7 @@ component JournalRow {
                 text: entry-data.label;
                 font-size: 14px;
                 font-weight: 500;
-                color: Theme.ink();
+                color: #1C1B1F;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -428,7 +428,7 @@ component JournalRow {
             Text {
                 text: entry-data.kind-label + " · " + entry-data.time-label;
                 font-size: 12px;
-                color: Theme.inkMuted();
+                color: #55525A;
                 overflow: elide;
                 wrap: no-wrap;
             }

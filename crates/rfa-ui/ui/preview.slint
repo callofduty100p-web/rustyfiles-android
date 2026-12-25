@@ -10,7 +10,7 @@ export component PreviewView inherits Rectangle {
     width: parent.width;
     height: parent.height;
     visible: VmStore.vm.preview.visible;
-    background: Theme.previewCanvas();
+    background: #0D0D0D;
     clip: true;
 
     VerticalLayout {
@@ -22,8 +22,8 @@ export component PreviewView inherits Rectangle {
         Rectangle {
             width: parent.width;
             height: 56px;
-            background: Theme.surfaceSunken();
-            border-color: Theme.outline();
+            background: #ECECEC;
+            border-color: #E0DCE4;
             border-width: 1px;
             HorizontalLayout {
                 width: parent.width;
@@ -49,7 +49,7 @@ export component PreviewView inherits Rectangle {
                     alignment: center;
                     Text {
                         text: VmStore.vm.preview.title;
-                        color: Theme.onPreview();
+                        color: #F5F5F5;
                         font-size: 15px;
                         font-weight: 500;
                         width: parent.width;
@@ -58,7 +58,7 @@ export component PreviewView inherits Rectangle {
                     }
                     Text {
                         text: VmStore.vm.preview.subtitle;
-                        color: Theme.onPreviewMuted();
+                        color: #BDBDBD;
                         font-size: 12px;
                         width: parent.width;
                         horizontal-alignment: left;
@@ -161,8 +161,8 @@ export component PreviewView inherits Rectangle {
 
                 if !(VmStore.vm.preview.kind == "image") && (VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") : Rectangle {
                     width: min(parent.width - 48px, 400px);
-                    background: Theme.surfaceSunken();
-                    border-color: Theme.outline();
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
                     border-width: 1px;
                     border-radius: 16px;
                     clip: true;
@@ -174,7 +174,7 @@ export component PreviewView inherits Rectangle {
 
                         Text {
                             text: (VmStore.vm.preview.kind == "video" ? "Video clip" : "Audio track") + " · " + VmStore.vm.preview.type-label;
-                            color: Theme.onPreviewMuted();
+                            color: #BDBDBD;
                             font-size: 12px;
                             width: parent.width;
                             horizontal-alignment: center;
@@ -187,7 +187,7 @@ export component PreviewView inherits Rectangle {
 
                         Text {
                             text: VmStore.vm.preview.node.name;
-                            color: Theme.onPreview();
+                            color: #F5F5F5;
                             font-size: 18px;
                             font-weight: 600;
                             width: parent.width;
@@ -197,7 +197,7 @@ export component PreviewView inherits Rectangle {
 
                         if VmStore.vm.preview.dimensions-label != "" : Text {
                             text: VmStore.vm.preview.dimensions-label + " · " + VmStore.vm.preview.size-label;
-                            color: Theme.onPreviewMuted();
+                            color: #BDBDBD;
                             font-size: 13px;
                             font-family: "monospace";
                             width: parent.width;
@@ -207,12 +207,12 @@ export component PreviewView inherits Rectangle {
                         Rectangle {
                             width: parent.width;
                             height: 6px;
-                            background: Theme.onPreviewMuted();
+                            background: #BDBDBD;
                             border-radius: 3px;
                             Rectangle {
                                 width: parent.width * 0.5;
                                 height: 6px;
-                                background: Theme.accent();
+                                background: #FF9800;
                                 border-radius: 3px;
                             }
                         }
@@ -220,8 +220,8 @@ export component PreviewView inherits Rectangle {
                         HorizontalLayout {
                             width: parent.width;
                             spacing: 8px;
-                            Text { text: VmStore.vm.preview.duration-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
-                            Text { text: VmStore.vm.preview.duration-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; horizontal-alignment: right; }
+                            Text { text: VmStore.vm.preview.duration-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                            Text { text: VmStore.vm.preview.duration-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; horizontal-alignment: right; }
                         }
 
                         RfButton {
@@ -233,7 +233,7 @@ export component PreviewView inherits Rectangle {
 
                         Text {
                             text: "On Android, media opens via FileProvider in your default system player.";
-                            color: Theme.onPreviewMuted();
+                            color: #BDBDBD;
                             font-size: 12px;
                             width: parent.width;
                             horizontal-alignment: center;
@@ -244,8 +244,8 @@ export component PreviewView inherits Rectangle {
 
                 if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && (VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") : Rectangle {
                     width: min(parent.width - 48px, 800px);
-                    background: Theme.surfaceSunken();
-                    border-color: Theme.outline();
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
                     border-width: 1px;
                     border-radius: 16px;
                     clip: true;
@@ -257,8 +257,8 @@ export component PreviewView inherits Rectangle {
                         Rectangle {
                             width: parent.width;
                             height: 40px;
-                            background: Theme.surface();
-                            border-color: Theme.outline();
+                            background: #F5F5F5;
+                            border-color: #E0DCE4;
                             border-width: 1px;
                             HorizontalLayout {
                                 width: parent.width;
@@ -270,7 +270,7 @@ export component PreviewView inherits Rectangle {
                                 alignment: center;
                                 Text {
                                     text: "UTF-8 · " + VmStore.vm.preview.lines.length + " lines" + (VmStore.vm.preview.text-truncated ? " (truncated)" : "");
-                                    color: Theme.onPreviewMuted();
+                                    color: #BDBDBD;
                                     font-size: 12px;
                                     font-family: "monospace";
                                 }
@@ -285,7 +285,7 @@ export component PreviewView inherits Rectangle {
                                             height: parent.height;
                                             clicked => { /* VM handles view mode */ }
                                         }
-                                        Text { text: "Text"; color: Theme.onPreview(); font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                        Text { text: "Text"; color: #F5F5F5; font-size: 12px; font-weight: 500; vertical-alignment: center; }
                                     }
                                     Rectangle {
                                         height: 28px;
@@ -296,10 +296,10 @@ export component PreviewView inherits Rectangle {
                                             height: parent.height;
                                             clicked => { /* VM handles view mode */ }
                                         }
-                                        Text { text: "Hex"; color: Theme.onPreviewMuted(); font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                        Text { text: "Hex"; color: #BDBDBD; font-size: 12px; font-weight: 500; vertical-alignment: center; }
                                     }
                                 }
-                                Text { text: VmStore.vm.preview.size-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                                Text { text: VmStore.vm.preview.size-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
                             }
                         }
 
@@ -359,8 +359,8 @@ export component PreviewView inherits Rectangle {
 
                 if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && VmStore.vm.preview.kind == "archive" : Rectangle {
                     width: min(parent.width - 48px, 500px);
-                    background: Theme.surfaceSunken();
-                    border-color: Theme.outline();
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
                     border-width: 1px;
                     border-radius: 16px;
                     clip: true;
@@ -378,15 +378,15 @@ export component PreviewView inherits Rectangle {
                             Rectangle {
                                 width: 48px;
                                 height: 48px;
-                                background: Theme.accentSubtle();
+                                background: #FFE0B2;
                                 border-radius: 12px;
-                                AppIcon { name: "archive"; size: 24px; color: Theme.accentText(); x: 12px; y: 12px; }
+                                AppIcon { name: "archive"; size: 24px; color: #B85100; x: 12px; y: 12px; }
                             }
                             VerticalLayout {
                                 spacing: 4px;
                                 Text {
                                     text: VmStore.vm.preview.node.name;
-                                    color: Theme.onPreview();
+                                    color: #F5F5F5;
                                     font-size: 17px;
                                     font-weight: 600;
                                     width: parent.width - 64px;
@@ -395,7 +395,7 @@ export component PreviewView inherits Rectangle {
                                 }
                                 Text {
                                     text: VmStore.vm.preview.type-label + " · " + VmStore.vm.preview.archive-count-label + " · " + VmStore.vm.preview.size-label;
-                                    color: Theme.onPreviewMuted();
+                                    color: #BDBDBD;
                                     font-size: 13px;
                                     font-family: "monospace";
                                     width: parent.width - 64px;
@@ -407,8 +407,8 @@ export component PreviewView inherits Rectangle {
                         Rectangle {
                             width: parent.width;
                             height: min(260px, VmStore.vm.preview.archive-rows.length * 36px + 8px);
-                            background: Theme.surface();
-                            border-color: Theme.outline();
+                            background: #F5F5F5;
+                            border-color: #E0DCE4;
                             border-width: 1px;
                             border-radius: 8px;
                             clip: true;
@@ -423,7 +423,7 @@ export component PreviewView inherits Rectangle {
                                     for entry in VmStore.vm.preview.archive-rows : Rectangle {
                                         width: parent.width;
                                         height: 36px;
-                                        border-color: Theme.outline();
+                                        border-color: #E0DCE4;
                                         border-width: 0.5px;
                                         color: transparent;
                                         HorizontalLayout {
@@ -437,11 +437,11 @@ export component PreviewView inherits Rectangle {
                                             AppIcon {
                                                 name: entry.is-dir ? "folder" : "file";
                                                 size: 16px;
-                                                color: Theme.onPreviewMuted();
+                                                color: #BDBDBD;
                                             }
                                             Text {
                                                 text: entry.name;
-                                                color: Theme.onPreview();
+                                                color: #F5F5F5;
                                                 font-size: 13px;
                                                 font-family: "monospace";
                                                 width: parent.width - entry.depth * 16px - 120px;
@@ -450,7 +450,7 @@ export component PreviewView inherits Rectangle {
                                             }
                                             Text {
                                                 text: entry.size-label;
-                                                color: Theme.onPreviewMuted();
+                                                color: #BDBDBD;
                                                 font-size: 12px;
                                                 font-family: "monospace";
                                                 width: 80px;
@@ -484,8 +484,8 @@ export component PreviewView inherits Rectangle {
 
                 if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && VmStore.vm.preview.kind == "binary" : Rectangle {
                     width: min(parent.width - 48px, 600px);
-                    background: Theme.surfaceSunken();
-                    border-color: Theme.outline();
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
                     border-width: 1px;
                     border-radius: 16px;
                     clip: true;
@@ -511,8 +511,8 @@ export component PreviewView inherits Rectangle {
 
                 if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && !(VmStore.vm.preview.kind == "binary") && VmStore.vm.preview.kind == "folder" : Rectangle {
                     width: min(parent.width - 48px, 400px);
-                    background: Theme.surfaceSunken();
-                    border-color: Theme.outline();
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
                     border-width: 1px;
                     border-radius: 16px;
                     clip: true;
@@ -522,10 +522,10 @@ export component PreviewView inherits Rectangle {
                         padding: 32px;
                         spacing: 16px;
                         alignment: center;
-                        AppIcon { name: "folder-open"; size: 64px; color: Theme.accentText(); }
+                        AppIcon { name: "folder-open"; size: 64px; color: #B85100; }
                         Text {
                             text: VmStore.vm.preview.node.name;
-                            color: Theme.onPreview();
+                            color: #F5F5F5;
                             font-size: 18px;
                             font-weight: 600;
                             width: parent.width;
@@ -534,7 +534,7 @@ export component PreviewView inherits Rectangle {
                         }
                         if VmStore.vm.preview.node.child-count-label != "" : Text {
                             text: VmStore.vm.preview.node.child-count-label;
-                            color: Theme.onPreviewMuted();
+                            color: #BDBDBD;
                             font-size: 13px;
                             width: parent.width;
                             horizontal-alignment: center;
@@ -544,8 +544,8 @@ export component PreviewView inherits Rectangle {
 
                 if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && !(VmStore.vm.preview.kind == "binary") && !(VmStore.vm.preview.kind == "folder") : Rectangle {
                     width: min(parent.width - 48px, 400px);
-                    background: Theme.surfaceSunken();
-                    border-color: Theme.outline();
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
                     border-width: 1px;
                     border-radius: 16px;
                     clip: true;
@@ -555,10 +555,10 @@ export component PreviewView inherits Rectangle {
                         padding: 24px;
                         spacing: 12px;
                         alignment: center;
-                        AppIcon { name: "info"; size: 48px; color: Theme.onPreviewMuted(); }
+                        AppIcon { name: "info"; size: 48px; color: #BDBDBD; }
                         Text {
                             text: VmStore.vm.preview.title;
-                            color: Theme.onPreview();
+                            color: #F5F5F5;
                             font-size: 17px;
                             font-weight: 600;
                             width: parent.width;
@@ -566,7 +566,7 @@ export component PreviewView inherits Rectangle {
                         }
                         Text {
                             text: VmStore.vm.preview.subtitle;
-                            color: Theme.onPreviewMuted();
+                            color: #BDBDBD;
                             font-size: 13px;
                             width: parent.width;
                             horizontal-alignment: center;
@@ -574,7 +574,7 @@ export component PreviewView inherits Rectangle {
                         }
                         if VmStore.vm.preview.error-label != "" : Text {
                             text: VmStore.vm.preview.error-label;
-                            color: Theme.dangerText();
+                            color: #9E1414;
                             font-size: 12px;
                             width: parent.width;
                             horizontal-alignment: center;
@@ -588,8 +588,8 @@ export component PreviewView inherits Rectangle {
         Rectangle {
             width: parent.width;
             height: 72px;
-            background: Theme.surfaceSunken();
-            border-color: Theme.outline();
+            background: #ECECEC;
+            border-color: #E0DCE4;
             border-width: 1px;
             HorizontalLayout {
                 width: parent.width;
@@ -622,16 +622,16 @@ export component PreviewView inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: 16px;
-                    Text { text: VmStore.vm.preview.zoom-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
-                    Text { text: VmStore.vm.preview.page-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
-                    if VmStore.vm.preview.digest-label != "" : Text { text: VmStore.vm.preview.digest-label; color: Theme.onPreviewMuted(); font-size: 12px; font-family: "monospace"; }
+                    Text { text: VmStore.vm.preview.zoom-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                    Text { text: VmStore.vm.preview.page-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                    if VmStore.vm.preview.digest-label != "" : Text { text: VmStore.vm.preview.digest-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
                 }
 
                 }
 
                 if VmStore.vm.preview.error-label != "" : Text {
                     text: VmStore.vm.preview.error-label;
-                    color: Theme.dangerText();
+                    color: #9E1414;
                     font-size: 12px;
                     width: 200px;
                     horizontal-alignment: right;

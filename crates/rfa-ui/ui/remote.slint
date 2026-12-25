@@ -7,7 +7,7 @@ import { RfButton, Badge, EmptyState, ToggleSwitch } from "widgets.slint";
 export component RemoteView inherits Rectangle {
     width: 100%;
     height: 100%;
-    background: Theme.bg();
+    background: #FFFFFF;
 
     property <length> content-padding: root.width < 768px ? 16px : 24px;
     property <length> card-radius: 12px;
@@ -17,7 +17,7 @@ export component RemoteView inherits Rectangle {
     Rectangle {
         width: 100%;
         height: header-height;
-        background: Theme.surface();
+        background: #F5F5F5;
 
         VerticalLayout {
             width: 100%;
@@ -29,13 +29,13 @@ export component RemoteView inherits Rectangle {
                 text: VmStore.vm.remote.title;
                 font-size: 20px;
                 font-weight: 600;
-                color: Theme.ink();
+                color: #1C1B1F;
             }
 
             Text {
                 text: VmStore.vm.remote.subtitle;
                 font-size: 13px;
-                color: Theme.inkMuted();
+                color: #55525A;
             }
         }
     }
@@ -56,9 +56,9 @@ export component RemoteView inherits Rectangle {
             // Remote connections toggle
             Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -74,13 +74,13 @@ export component RemoteView inherits Rectangle {
                             text: "Remote connections";
                             font-size: 14px;
                             font-weight: 500;
-                            color: Theme.ink();
+                            color: #1C1B1F;
                         }
 
                         Text {
                             text: "Connect to SMB, WebDAV, SFTP and FTP servers";
                             font-size: 12px;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                         }
                     }
 
@@ -98,9 +98,9 @@ export component RemoteView inherits Rectangle {
             // Disabled explanation
             if !VmStore.vm.remote.enabled : Rectangle {
                 width: 100%;
-                background: Theme.surfaceSunken();
+                background: #ECECEC;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
 
                 HorizontalLayout {
@@ -110,7 +110,7 @@ export component RemoteView inherits Rectangle {
                     AppIcon {
                         name: "info";
                         size: 20px;
-                        color: Theme.inkMuted();
+                        color: #55525A;
                     }
 
                     VerticalLayout {
@@ -120,13 +120,13 @@ export component RemoteView inherits Rectangle {
                             text: "Remote connections are disabled";
                             font-size: 14px;
                             font-weight: 500;
-                            color: Theme.ink();
+                            color: #1C1B1F;
                         }
 
                         Text {
                             text: "Enable the toggle above to add and manage SMB, WebDAV, SFTP and FTP connections.";
                             font-size: 12px;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                             wrap: word-wrap;
                         }
                     }
@@ -136,9 +136,9 @@ export component RemoteView inherits Rectangle {
             // Connections list
             if VmStore.vm.remote.enabled : Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -150,7 +150,7 @@ export component RemoteView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 40px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         HorizontalLayout {
                             width: 100%;
@@ -161,13 +161,13 @@ export component RemoteView inherits Rectangle {
                                 text: "Connections";
                                 font-size: 12px;
                                 font-weight: 600;
-                                color: Theme.inkMuted();
+                                color: #55525A;
                             }
 
                             if VmStore.vm.remote.connections.length > 0 : Badge {
                                 text: VmStore.vm.remote.connections.length;
-                                bg: Theme.surfaceSunken();
-                                fg: Theme.inkMuted();
+                                bg: #ECECEC;
+                                fg: #55525A;
                             }
 
                             HorizontalLayout { spacing: 0; }
@@ -236,7 +236,7 @@ component ConnectionRow {
     padding-bottom: 12px;
     padding-left: 16px;
     padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
 
     HorizontalLayout {
         width: 100%;
@@ -248,14 +248,14 @@ component ConnectionRow {
             width: 44px;
             height: 44px;
             border-radius: 10px;
-            background: connection-data.connected ? Theme.successSubtle() : Theme.surfaceSunken();
+            background: connection-data.connected ? #D3F7E1 : #ECECEC;
 
             AppIcon {
                 x: (parent.width - 22px) / 2;
                 y: (parent.height - 22px) / 2;
                 name: connection-data.icon;
                 size: 22px;
-                color: connection-data.connected ? Theme.onSuccessSubtle() : Theme.inkMuted();
+                color: connection-data.connected ? #003915 : #55525A;
             }
         }
 
@@ -268,7 +268,7 @@ component ConnectionRow {
                 text: connection-data.label;
                 font-size: 14px;
                 font-weight: 500;
-                color: Theme.ink();
+                color: #1C1B1F;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -278,39 +278,39 @@ component ConnectionRow {
 
                 Badge {
                     text: connection-data.protocol-label;
-                    bg: Theme.accentSubtle();
-                    fg: Theme.onAccentSubtle();
+                    bg: #FFE0B2;
+                    fg: #4A2500;
                 }
 
                 Text {
                     text: connection-data.host + ":" + connection-data.port-label;
                     font-size: 12px;
                     font-family: "JetBrains Mono";
-                    color: Theme.inkMuted();
+                    color: #55525A;
                 }
 
                 Text {
                     text: connection-data.username + " · " + connection-data.auth-label;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                 }
 
                 // Connected status pill
                 if connection-data.connected : Badge {
                     text: "Connected";
-                    bg: Theme.successSubtle();
-                    fg: Theme.onSuccessSubtle();
+                    bg: #D3F7E1;
+                    fg: #003915;
                 }
                 if !connection-data.connected : Badge {
                     text: "Disconnected";
-                    bg: Theme.surfaceSunken();
-                    fg: Theme.inkMuted();
+                    bg: #ECECEC;
+                    fg: #55525A;
                 }
 
                 Text {
                     text: connection-data.last-connected-label;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                 }
             }
         }

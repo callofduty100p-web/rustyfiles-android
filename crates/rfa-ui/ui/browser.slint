@@ -15,7 +15,7 @@ component SelectionAction {
     in property <string> action;
     in property <bool> danger: false;
 
-    width: 1fr;
+    width: 100%;
     height: 100%;
     min-height: 48px;
 
@@ -27,7 +27,7 @@ component SelectionAction {
         Rectangle {
             width: 100%;
             height: 100%;
-            background: root.danger && has-hover ? Theme.dangerSubtle() : (has-hover ? Theme.hover() : transparent);
+            background: root.danger && false ? #FFDAD6 : (false ? #F5F5F5 : transparent);
         }
         VerticalLayout {
             width: 100%;
@@ -38,7 +38,7 @@ component SelectionAction {
             AppIcon {
                 name: root.icon;
                 size: 20px;
-                color: root.danger ? Theme.dangerText() : Theme.ink();
+                color: root.danger ? #9E1414 : #1C1B1F;
                 stroke-width: 1.8px;
             }
 
@@ -46,7 +46,7 @@ component SelectionAction {
                 text: root.label;
                 font-size: 11px;
                 font-weight: 500;
-                color: root.danger ? Theme.dangerText() : Theme.ink();
+                color: root.danger ? #9E1414 : #1C1B1F;
             }
         }
     }
@@ -101,9 +101,9 @@ component ListRow {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: highlighted ? Theme.selectionFill() : (ta.has-hover ? Theme.hover() : transparent);
+        background: highlighted ? #FFF3E0 : (ta.false ? #F5F5F5 : transparent);
         border-width: is-focused ? 1px : 0px;
-        border-color: Theme.accent();
+        border-color: #FF9800;
     }
 
     HorizontalLayout {
@@ -131,13 +131,13 @@ component ListRow {
                     x: 3px;
                     y: 3px;
                     border-width: 1px;
-                    border-color: (is-selected ? Theme.accent() : Theme.outlineStrong());
+                    border-color: (is-selected ? #FF9800 : #C2BCC7);
                     border-radius: 4px;
-                    background: is-selected ? Theme.accent() : transparent;
+                    background: is-selected ? #FF9800 : transparent;
                     if is-selected : AppIcon {
                         name: "check";
                         size: 12px;
-                        color: Theme.onAccent();
+                        color: #1F1200;
                         stroke-width: 2.5px;
                         x: (parent.width - 12px) / 2;
                         y: (parent.height - 12px) / 2;
@@ -148,7 +148,7 @@ component ListRow {
 
         // Name column (1fr) with chip
         HorizontalLayout {
-            width: 1fr;
+            width: 100%;
             height: 100%;
             alignment: center;
             spacing: 8px;
@@ -159,7 +159,7 @@ component ListRow {
                 text: node.name;
                 font-size: density == "compact" ? 13px : 14px;
                 font-weight: 500;
-                color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                color: node.is-hidden ? #55525A : #1C1B1F;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -170,7 +170,7 @@ component ListRow {
             width: 92px;
             text: node.is-dir ? node.child-count-label : node.size-label;
             font-size: 12px;
-            color: Theme.inkMuted();
+            color: #55525A;
             font-family: "monospace";
             horizontal-alignment: right;
             overflow: elide;
@@ -182,7 +182,7 @@ component ListRow {
             width: 88px;
             text: node.modified-label;
             font-size: 12px;
-            color: Theme.inkMuted();
+            color: #55525A;
             font-family: "monospace";
             horizontal-alignment: right;
             overflow: elide;
@@ -198,8 +198,8 @@ component ListRow {
             AppIcon {
                 name: node.favorite ? "star" : "star";
                 size: 16px;
-                color: node.favorite ? Theme.accent() : Theme.inkSubtle();
-                fill: node.favorite ? Theme.accent() : transparent;
+                color: node.favorite ? #FF9800 : #6E6A73;
+                fill: node.favorite ? #FF9800 : transparent;
                 x: (parent.width - 16px) / 2;
                 y: (parent.height - 16px) / 2;
             }
@@ -232,9 +232,9 @@ component GridItem {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: is-selected ? Theme.selectionFill() : Theme.surface();
+        background: is-selected ? #FFF3E0 : #F5F5F5;
         border-width: is-selected ? 2px : 1px;
-        border-color: is-selected ? Theme.accent() : Theme.outline();
+        border-color: is-selected ? #FF9800 : #E0DCE4;
         border-radius: 12px;
         clip: true;
 
@@ -252,14 +252,14 @@ component GridItem {
                 x: 2px;
                 y: 2px;
                 border-width: 1px;
-                border-color: (is-selected ? Theme.accent() : Theme.outlineStrong());
+                border-color: (is-selected ? #FF9800 : #C2BCC7);
                 border-radius: 6px;
-                background: is-selected ? Theme.accent() : Theme.surfaceRaised();
+                background: is-selected ? #FF9800 : #FFFFFF;
                 opacity: is-selected ? 1.0 : 0.9;
                 if is-selected : AppIcon {
                     name: "check";
                     size: 12px;
-                    color: Theme.onAccent();
+                    color: #1F1200;
                     stroke-width: 2.5px;
                     x: (parent.width - 12px) / 2;
                     y: (parent.height - 12px) / 2;
@@ -294,7 +294,7 @@ component GridItem {
                 Rectangle {
                     width: 100%;
                     height: 100px;
-                    background: Theme.bg();
+                    background: #FFFFFF;
                     HorizontalLayout { width: 100%; height: 100%; alignment: center;
                         if Assets.has-thumb(node.thumb-index) : Image {
                             source: Assets.thumbs[node.thumb-index];
@@ -323,7 +323,7 @@ component GridItem {
                             text: node.name;
                             font-size: 12px;
                             font-weight: 500;
-                            color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                            color: node.is-hidden ? #55525A : #1C1B1F;
                             horizontal-alignment: center;
                             overflow: elide;
                             wrap: word-wrap;
@@ -332,7 +332,7 @@ component GridItem {
                         Text {
                             text: node.is-dir ? node.child-count-label : node.size-label;
                             font-size: 11px;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                             horizontal-alignment: center;
                             overflow: elide;
                             wrap: no-wrap;
@@ -366,9 +366,9 @@ component GridItemPhone {
     Rectangle {
         width: 100%;
         height: 100%;
-        background: is-selected ? Theme.selectionFill() : Theme.surface();
+        background: is-selected ? #FFF3E0 : #F5F5F5;
         border-width: is-selected ? 2px : 1px;
-        border-color: is-selected ? Theme.accent() : Theme.outline();
+        border-color: is-selected ? #FF9800 : #E0DCE4;
         border-radius: 12px;
         clip: true;
 
@@ -405,7 +405,7 @@ component GridItemPhone {
                     width: 80px;
                     height: 80px;
                     min-width: 80px;
-                    background: Theme.bg();
+                    background: #FFFFFF;
                     border-radius: 8px;
                     clip: true;
                     HorizontalLayout { width: 100%; height: 100%; alignment: center;
@@ -424,7 +424,7 @@ component GridItemPhone {
 
                 // Name + meta
                 VerticalLayout {
-                    width: 1fr;
+                    width: 100%;
                     height: 100%;
                     alignment: center;
                     spacing: 4px;
@@ -433,7 +433,7 @@ component GridItemPhone {
                         text: node.name;
                         font-size: 14px;
                         font-weight: 500;
-                        color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                        color: node.is-hidden ? #55525A : #1C1B1F;
                         overflow: elide;
                         wrap: no-wrap;
                     }
@@ -441,7 +441,7 @@ component GridItemPhone {
                     Text {
                         text: node.is-dir ? node.child-count-label : node.size-label;
                         font-size: 12px;
-                        color: Theme.inkMuted();
+                        color: #55525A;
                         font-family: "monospace";
                         overflow: elide;
                         wrap: no-wrap;
@@ -463,13 +463,13 @@ component GridItemPhone {
                             x: 2px;
                             y: 2px;
                             border-width: 1px;
-                            border-color: (is-selected ? Theme.accent() : Theme.outlineStrong());
+                            border-color: (is-selected ? #FF9800 : #C2BCC7);
                             border-radius: 4px;
-                            background: is-selected ? Theme.accent() : transparent;
+                            background: is-selected ? #FF9800 : transparent;
                             if is-selected : AppIcon {
                                 name: "check";
                                 size: 12px;
-                                color: Theme.onAccent();
+                                color: #1F1200;
                                 stroke-width: 2.5px;
                                 x: (parent.width - 12px) / 2;
                                 y: (parent.height - 12px) / 2;
@@ -501,11 +501,11 @@ component SortMenuItem {
         height: 100%;
         mouse-cursor: pointer;
         clicked => { on-picked(field); }
-        Rectangle { width: 100%; height: 100%; background: has-hover ? Theme.hover() : transparent; }
+        Rectangle { width: 100%; height: 100%; background: false ? #F5F5F5 : transparent; }
         HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-            Text { text: label; font-size: 13px; color: Theme.ink(); }
+            Text { text: label; font-size: 13px; color: #1C1B1F; }
             if is-active : HorizontalLayout { spacing: 4px; alignment: center;
-                AppIcon { name: dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.accentText(); }
+                AppIcon { name: dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: #B85100; }
             }
         }
     }
@@ -536,9 +536,9 @@ export component BrowserPaneView inherits Rectangle {
 
     width: 100%;
     height: 100%;
-    background: Theme.surface();
+    background: #F5F5F5;
     border-width: 1px;
-    border-color: is-active ? Theme.accent() : Theme.divider();
+    border-color: is-active ? #FF9800 : #EBE7EF;
     border-radius: 12px;
     clip: true;
 
@@ -564,7 +564,7 @@ export component BrowserPaneView inherits Rectangle {
         if pane.selected-count > 0 : Rectangle {
             width: 100%;
             height: selection-bar-height;
-            background: Theme.accentSubtle();
+            background: #FFE0B2;
 
             HorizontalLayout {
                 width: 100%;
@@ -588,14 +588,14 @@ export component BrowserPaneView inherits Rectangle {
                         text: "{pane.selected-count} selected";
                         font-size: 16px;
                         font-weight: 600;
-                        color: Theme.onAccentSubtle();
+                        color: #4A2500;
                         overflow: elide;
                         wrap: no-wrap;
                     }
                     Text {
                         text: pane.selected-label;
                         font-size: 12px;
-                        color: Theme.onAccentSubtle();
+                        color: #4A2500;
                         opacity: 0.85;
                         overflow: elide;
                         wrap: no-wrap;
@@ -632,9 +632,9 @@ export component BrowserPaneView inherits Rectangle {
                     height: pane.items.length == 1 ? 140px : 110px;
                     x: parent.width - 180px;
                     y: selection-bar-height + 4px;
-                    background: Theme.surfaceRaised();
+                    background: #FFFFFF;
                     border-width: 1px;
-                    border-color: Theme.outline();
+                    border-color: #E0DCE4;
                     border-radius: 10px;
                     clip: true;
                     VerticalLayout {
@@ -652,8 +652,8 @@ export component BrowserPaneView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { more-menu-open = false; AppActions.action("sel-rename", pane.items[0].id, "", false); }
                             Rectangle { width: 100%; height: 100%; background: transparent; }
-                            Text { x: 12px; vertical-alignment: center; text: "Rename"; font-size: 13px; color: Theme.ink(); }
-                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: Theme.divider(); }
+                            Text { x: 12px; vertical-alignment: center; text: "Rename"; font-size: 13px; color: #1C1B1F; }
+                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: #EBE7EF; }
                         }
 
                         // Bulk rename
@@ -663,8 +663,8 @@ export component BrowserPaneView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { more-menu-open = false; AppActions.action("sel-rename", "", "", true); }
                             Rectangle { width: 100%; height: 100%; background: transparent; }
-                            Text { x: 12px; vertical-alignment: center; text: "Bulk rename"; font-size: 13px; color: Theme.ink(); }
-                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: Theme.divider(); }
+                            Text { x: 12px; vertical-alignment: center; text: "Bulk rename"; font-size: 13px; color: #1C1B1F; }
+                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: #EBE7EF; }
                         }
 
                         // Properties (single only)
@@ -674,7 +674,7 @@ export component BrowserPaneView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { more-menu-open = false; AppActions.action("sel-properties", pane.items[0].id, "", false); }
                             Rectangle { width: 100%; height: 100%; background: transparent; }
-                            Text { x: 12px; vertical-alignment: center; text: "Properties"; font-size: 13px; color: Theme.ink(); }
+                            Text { x: 12px; vertical-alignment: center; text: "Properties"; font-size: 13px; color: #1C1B1F; }
                         }
                     }
                 }
@@ -684,7 +684,7 @@ export component BrowserPaneView inherits Rectangle {
             // Normal phone header
             width: 100%;
             height: 54px;
-            background: Theme.surface();
+            background: #F5F5F5;
 
             HorizontalLayout {
                 width: 100%;
@@ -709,7 +709,7 @@ export component BrowserPaneView inherits Rectangle {
                         text: pane.title;
                         font-size: 17px;
                         font-weight: 600;
-                        color: Theme.ink();
+                        color: #1C1B1F;
                         overflow: elide;
                         wrap: no-wrap;
                     }
@@ -731,9 +731,9 @@ export component BrowserPaneView inherits Rectangle {
                     height: !pane.in-archive ? 140px : 100px;
                     x: parent.width - 180px;
                     y: 58px;
-                    background: Theme.surfaceRaised();
+                    background: #FFFFFF;
                     border-width: 1px;
-                    border-color: Theme.outline();
+                    border-color: #E0DCE4;
                     border-radius: 10px;
                     clip: true;
                     VerticalLayout {
@@ -751,10 +751,10 @@ export component BrowserPaneView inherits Rectangle {
                             clicked => { more-menu-open = false; AppActions.action("browser-new-folder", pane.pane-id, "", false); }
                             Rectangle { width: 100%; height: 100%; background: transparent; }
                             HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-                                AppIcon { name: "folder-plus"; size: 16px; color: Theme.accentText(); }
-                                Text { text: "New folder"; font-size: 13px; color: Theme.ink(); }
+                                AppIcon { name: "folder-plus"; size: 16px; color: #B85100; }
+                                Text { text: "New folder"; font-size: 13px; color: #1C1B1F; }
                             }
-                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: Theme.divider(); }
+                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: #EBE7EF; }
                         }
 
                         TouchArea {
@@ -763,8 +763,8 @@ export component BrowserPaneView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { more-menu-open = false; AppActions.action("select-all", pane.pane-id, "", false); }
                             Rectangle { width: 100%; height: 100%; background: transparent; }
-                            Text { x: 12px; vertical-alignment: center; text: "Select all"; font-size: 13px; color: Theme.ink(); }
-                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: Theme.divider(); }
+                            Text { x: 12px; vertical-alignment: center; text: "Select all"; font-size: 13px; color: #1C1B1F; }
+                            Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: #EBE7EF; }
                         }
 
                         TouchArea {
@@ -774,8 +774,8 @@ export component BrowserPaneView inherits Rectangle {
                             clicked => { more-menu-open = false; AppActions.action("browser-copy-path", pane.pane-id, "", false); }
                             Rectangle { width: 100%; height: 100%; background: transparent; }
                             HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-                                AppIcon { name: "copy"; size: 16px; color: Theme.inkMuted(); }
-                                Text { text: "Copy path"; font-size: 13px; color: Theme.ink(); }
+                                AppIcon { name: "copy"; size: 16px; color: #55525A; }
+                                Text { text: "Copy path"; font-size: 13px; color: #1C1B1F; }
                             }
                         }
                     }
@@ -787,7 +787,7 @@ export component BrowserPaneView inherits Rectangle {
         Rectangle {
             width: 100%;
             height: 44px;
-            background: Theme.surface();
+            background: #F5F5F5;
 
             HorizontalLayout {
                 width: 100%;
@@ -809,11 +809,11 @@ export component BrowserPaneView inherits Rectangle {
                         if i > 0 : Text {
                             text: "/";
                             font-size: 13px;
-                            color: Theme.inkSubtle();
+                            color: #6E6A73;
                         }
 
                         TouchArea {
-                            width: "auto";
+                            width: 100%;
                             height: 28px;
                             padding-top: 0;
                             padding-bottom: 0;
@@ -825,7 +825,7 @@ export component BrowserPaneView inherits Rectangle {
                                 text: crumb.label;
                                 font-size: 13px;
                                 font-weight: i == pane.crumbs.length - 1 && !pane.in-archive ? 600 : 400;
-                                color: (i == pane.crumbs.length - 1 && !pane.in-archive) ? Theme.ink() : Theme.inkMuted();
+                                color: (i == pane.crumbs.length - 1 && !pane.in-archive) ? #1C1B1F : #55525A;
                             }
                             Rectangle { width: parent.width; height: 1px; y: parent.width - 1px; background: transparent; }
                         }
@@ -838,7 +838,7 @@ export component BrowserPaneView inherits Rectangle {
         if !pane.in-archive : Rectangle {
             width: 100%;
             height: 40px;
-            background: Theme.surface();
+            background: #F5F5F5;
 
             HorizontalLayout {
                 width: 100%;
@@ -868,12 +868,12 @@ export component BrowserPaneView inherits Rectangle {
                                   pane.sort-field == "size" ? "Size" : "Type";
                             font-size: 13px;
                             font-weight: 500;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                         }
                         AppIcon {
                             name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down";
                             size: 14px;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                         }
                     }
                 }
@@ -895,7 +895,7 @@ export component BrowserPaneView inherits Rectangle {
         Rectangle {
             width: 100%;
             height: 100%;
-            background: Theme.surface();
+            background: #F5F5F5;
             clip: true;
 
             if pane.empty : VerticalLayout {
@@ -933,7 +933,7 @@ export component BrowserPaneView inherits Rectangle {
                         Rectangle {
                             width: 100%;
                             height: 100%;
-                            background: is-selected ? Theme.selectionFill() : (has-hover ? Theme.hover() : transparent);
+                            background: is-selected ? #FFF3E0 : (false ? #F5F5F5 : transparent);
                         }
 
                         clicked => {
@@ -964,13 +964,13 @@ export component BrowserPaneView inherits Rectangle {
                                 width: 20px;
                                 height: 20px;
                                 border-width: 1px;
-                                border-color: (is-selected ? Theme.accent() : Theme.outlineStrong());
+                                border-color: (is-selected ? #FF9800 : #C2BCC7);
                                 border-radius: 4px;
-                                background: is-selected ? Theme.accent() : Theme.surface();
+                                background: is-selected ? #FF9800 : #F5F5F5;
                                 if is-selected : AppIcon {
                                     name: "check";
                                     size: 14px;
-                                    color: Theme.onAccent();
+                                    color: #1F1200;
                                     stroke-width: 2.5px;
                                     x: (parent.width - 14px) / 2;
                                     y: (parent.height - 14px) / 2;
@@ -995,7 +995,7 @@ export component BrowserPaneView inherits Rectangle {
                                         text: node.name;
                                         font-size: 14px;
                                         font-weight: 500;
-                                        color: node.is-hidden ? Theme.inkMuted() : Theme.ink();
+                                        color: node.is-hidden ? #55525A : #1C1B1F;
                                         overflow: elide;
                                         wrap: no-wrap;
                                     }
@@ -1003,7 +1003,7 @@ export component BrowserPaneView inherits Rectangle {
                                     Text {
                                         text: node.is-dir ? node.child-count-label : "{node.size-label} · {node.modified-label}";
                                         font-size: 12px;
-                                        color: Theme.inkMuted();
+                                        color: #55525A;
                                         font-family: "monospace";
                                         overflow: elide;
                                         wrap: no-wrap;
@@ -1048,7 +1048,7 @@ export component BrowserPaneView inherits Rectangle {
         if pane.selected-count > 0 : Rectangle {
             width: 100%;
             height: 64px;
-            background: Theme.surface();
+            background: #F5F5F5;
             clip: true;
 
             HorizontalLayout {
@@ -1078,7 +1078,7 @@ export component BrowserPaneView inherits Rectangle {
         if pane.has-tabs : Rectangle {
             width: 100%;
             height: 42px;
-            background: Theme.bg();
+            background: #FFFFFF;
             clip: true;
 
             HorizontalLayout {
@@ -1096,9 +1096,9 @@ export component BrowserPaneView inherits Rectangle {
                     height: 34px;
                     min-width: 116px;
                     max-width: 180px;
-                    background: tab.active ? Theme.surface() : transparent;
+                    background: tab.active ? #F5F5F5 : transparent;
                     border-width: 1px;
-                    border-color: tab.active ? Theme.outline() : transparent;
+                    border-color: tab.active ? #E0DCE4 : transparent;
                     border-radius: 8px;
                     clip: true;
 
@@ -1121,7 +1121,7 @@ export component BrowserPaneView inherits Rectangle {
                                 text: tab.label;
                                 font-size: 13px;
                                 font-weight: tab.active ? 600 : 400;
-                                color: tab.active ? Theme.ink() : Theme.inkMuted();
+                                color: tab.active ? #1C1B1F : #55525A;
                                 overflow: elide;
                                 wrap: no-wrap;
                             }
@@ -1135,7 +1135,7 @@ export component BrowserPaneView inherits Rectangle {
                             AppIcon {
                                 name: "x";
                                 size: 14px;
-                                color: Theme.inkSubtle();
+                                color: #6E6A73;
                                 x: (parent.width - 14px) / 2;
                                 y: (parent.height - 14px) / 2;
                             }
@@ -1152,7 +1152,7 @@ export component BrowserPaneView inherits Rectangle {
                     AppIcon {
                         name: "plus";
                         size: 16px;
-                        color: Theme.inkMuted();
+                        color: #55525A;
                         x: (parent.width - 16px) / 2;
                         y: (parent.height - 16px) / 2;
                     }
@@ -1164,7 +1164,7 @@ export component BrowserPaneView inherits Rectangle {
         if pane.selected-count > 0 : Rectangle {
             width: 100%;
             height: selection-bar-height;
-            background: Theme.accentSubtle();
+            background: #FFE0B2;
 
             HorizontalLayout {
                 width: 100%;
@@ -1185,7 +1185,7 @@ export component BrowserPaneView inherits Rectangle {
                     text: "{pane.selected-count} selected · {pane.selected-label}";
                     font-size: 13px;
                     font-weight: 600;
-                    color: Theme.onAccentSubtle();
+                    color: #4A2500;
                     font-family: "monospace";
                 }
 
@@ -1205,7 +1205,7 @@ export component BrowserPaneView inherits Rectangle {
             // Standard toolbar
             width: 100%;
             height: 48px;
-            background: Theme.surface();
+            background: #F5F5F5;
 
             HorizontalLayout {
                 width: 100%;
@@ -1245,7 +1245,7 @@ export component BrowserPaneView inherits Rectangle {
                         if i > 0 : AppIcon {
                             name: "chevron-right";
                             size: 12px;
-                            color: Theme.inkSubtle();
+                            color: #6E6A73;
                         }
 
                         TouchArea {
@@ -1260,7 +1260,7 @@ export component BrowserPaneView inherits Rectangle {
                                 text: crumb.label;
                                 font-size: 13px;
                                 font-weight: i == pane.crumbs.length - 1 && !pane.in-archive ? 600 : 400;
-                                color: (i == pane.crumbs.length - 1 && !pane.in-archive) ? Theme.ink() : Theme.inkMuted();
+                                color: (i == pane.crumbs.length - 1 && !pane.in-archive) ? #1C1B1F : #55525A;
                             }
                         }
                     }
@@ -1330,9 +1330,9 @@ export component BrowserPaneView inherits Rectangle {
                         height: !pane.in-archive ? 180px : 140px;
                         x: parent.width - 160px;
                         y: 52px;
-                        background: Theme.surfaceRaised();
+                        background: #FFFFFF;
                         border-width: 1px;
-                        border-color: Theme.outline();
+                        border-color: #E0DCE4;
                         border-radius: 10px;
                         clip: true;
                         VerticalLayout {
@@ -1344,15 +1344,15 @@ export component BrowserPaneView inherits Rectangle {
                             spacing: 0;
 
                             // Sort options
-                            Text { x: 12px; y: 4px; text: "Sort by".to-uppercase(); font-size: 11px; font-weight: 600; color: Theme.inkMuted(); }
-                            Rectangle { width: 100%; height: 1px; y: 24px; background: Theme.divider(); }
+                            Text { x: 12px; y: 4px; text: "Sort by".to-uppercase(); font-size: 11px; font-weight: 600; color: #55525A; }
+                            Rectangle { width: 100%; height: 1px; y: 24px; background: #EBE7EF; }
 
                             SortMenuItem { label: "Name"; field: "name"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
                             SortMenuItem { label: "Size"; field: "size"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
                             SortMenuItem { label: "Modified"; field: "modifiedAt"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
                             SortMenuItem { label: "Type"; field: "type"; current: pane.sort-field; dir: pane.sort-dir; pane-id: pane.pane-id; on-picked(field) => { more-menu-open = false; AppActions.action("browser-set-sort", field, pane.pane-id, false); } }
 
-                            Rectangle { width: 100%; height: 1px; background: Theme.divider(); }
+                            Rectangle { width: 100%; height: 1px; background: #EBE7EF; }
 
                             if !pane.in-archive : TouchArea {
                                 width: 100%;
@@ -1360,8 +1360,8 @@ export component BrowserPaneView inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => { more-menu-open = false; AppActions.action("browser-new-folder", pane.pane-id, "", false); }
                                 HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-                                    AppIcon { name: "folder-plus"; size: 16px; color: Theme.accentText(); }
-                                    Text { text: "New folder"; font-size: 13px; color: Theme.ink(); }
+                                    AppIcon { name: "folder-plus"; size: 16px; color: #B85100; }
+                                    Text { text: "New folder"; font-size: 13px; color: #1C1B1F; }
                                 }
                             }
 
@@ -1371,8 +1371,8 @@ export component BrowserPaneView inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => { more-menu-open = false; AppActions.action("browser-new-tab", pane.pane-id, "", false); }
                                 HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-                                    AppIcon { name: "plus"; size: 16px; color: Theme.ink(); }
-                                    Text { text: "New tab"; font-size: 13px; color: Theme.ink(); }
+                                    AppIcon { name: "plus"; size: 16px; color: #1C1B1F; }
+                                    Text { text: "New tab"; font-size: 13px; color: #1C1B1F; }
                                 }
                             }
 
@@ -1382,8 +1382,8 @@ export component BrowserPaneView inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => { more-menu-open = false; AppActions.action("browser-refresh", pane.pane-id, "", false); }
                                 HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-                                    AppIcon { name: "refresh-cw"; size: 16px; color: Theme.ink(); }
-                                    Text { text: "Refresh"; font-size: 13px; color: Theme.ink(); }
+                                    AppIcon { name: "refresh-cw"; size: 16px; color: #1C1B1F; }
+                                    Text { text: "Refresh"; font-size: 13px; color: #1C1B1F; }
                                 }
                             }
 
@@ -1393,8 +1393,8 @@ export component BrowserPaneView inherits Rectangle {
                                 mouse-cursor: pointer;
                                 clicked => { more-menu-open = false; AppActions.action("browser-toggle-hidden", "", "", false); }
                                 HorizontalLayout { x: 12px; cross-axis-alignment: center; spacing: 8px; alignment: center;
-                                    AppIcon { name: pane.show-hidden ? "eye" : "eye-off"; size: 16px; color: pane.show-hidden ? Theme.accentText() : Theme.ink(); }
-                                    Text { text: "Show hidden"; font-size: 13px; color: Theme.ink(); }
+                                    AppIcon { name: pane.show-hidden ? "eye" : "eye-off"; size: 16px; color: pane.show-hidden ? #B85100 : #1C1B1F; }
+                                    Text { text: "Show hidden"; font-size: 13px; color: #1C1B1F; }
                                 }
                             }
                         }
@@ -1407,7 +1407,7 @@ export component BrowserPaneView inherits Rectangle {
         if pane.in-archive : Rectangle {
             width: 100%;
             height: 40px;
-            background: Theme.accentSubtle();
+            background: #FFE0B2;
             opacity: 0.7;
 
             HorizontalLayout {
@@ -1417,8 +1417,8 @@ export component BrowserPaneView inherits Rectangle {
                 spacing: 12px;
 
                 HorizontalLayout { spacing: 8px; alignment: center;
-                    AppIcon { name: "archive"; size: 16px; color: Theme.onAccentSubtle(); }
-                    Text { text: pane.archive-label; font-size: 13px; color: Theme.onAccentSubtle(); }
+                    AppIcon { name: "archive"; size: 16px; color: #4A2500; }
+                    Text { text: pane.archive-label; font-size: 13px; color: #4A2500; }
                 }
 
                 HorizontalLayout { spacing: 0; }
@@ -1436,7 +1436,7 @@ export component BrowserPaneView inherits Rectangle {
         Rectangle {
             width: 100%;
             height: 100%;
-            background: Theme.surface();
+            background: #F5F5F5;
             clip: true;
 
             if pane.empty : VerticalLayout {
@@ -1467,7 +1467,7 @@ export component BrowserPaneView inherits Rectangle {
                 Rectangle {
                     width: 100%;
                     height: 34px;
-                    background: Theme.surface();
+                    background: #F5F5F5;
 
                     HorizontalLayout {
                         width: 100%;
@@ -1480,13 +1480,13 @@ export component BrowserPaneView inherits Rectangle {
 
                         // Name column (1fr)
                         TouchArea {
-                            width: 1fr;
+                            width: 100%;
                             height: 100%;
                             mouse-cursor: pointer;
                             clicked => { AppActions.action("browser-set-sort", "name", pane.pane-id, false); }
                             HorizontalLayout { spacing: 4px; alignment: center;
-                                Text { text: "Name"; font-size: 12px; font-weight: 500; color: Theme.inkMuted(); }
-                                if pane.sort-field == "name" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.inkMuted(); }
+                                Text { text: "Name"; font-size: 12px; font-weight: 500; color: #55525A; }
+                                if pane.sort-field == "name" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: #55525A; }
                             }
                         }
 
@@ -1497,8 +1497,8 @@ export component BrowserPaneView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { AppActions.action("browser-set-sort", "size", pane.pane-id, false); }
                             HorizontalLayout { spacing: 4px; alignment: center;
-                                Text { text: "Size"; font-size: 12px; font-weight: 500; color: Theme.inkMuted(); }
-                                if pane.sort-field == "size" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.inkMuted(); }
+                                Text { text: "Size"; font-size: 12px; font-weight: 500; color: #55525A; }
+                                if pane.sort-field == "size" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: #55525A; }
                             }
                         }
 
@@ -1509,8 +1509,8 @@ export component BrowserPaneView inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { AppActions.action("browser-set-sort", "modifiedAt", pane.pane-id, false); }
                             HorizontalLayout { spacing: 4px; alignment: center;
-                                Text { text: "Modified"; font-size: 12px; font-weight: 500; color: Theme.inkMuted(); }
-                                if pane.sort-field == "modifiedAt" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: Theme.inkMuted(); }
+                                Text { text: "Modified"; font-size: 12px; font-weight: 500; color: #55525A; }
+                                if pane.sort-field == "modifiedAt" : AppIcon { name: pane.sort-dir == "asc" ? "arrow-up" : "arrow-down"; size: 12px; color: #55525A; }
                             }
                         }
                     }
@@ -1581,7 +1581,7 @@ export component BrowserPaneView inherits Rectangle {
         Rectangle {
             width: 100%;
             height: 32px;
-            background: Theme.surface();
+            background: #F5F5F5;
 
             HorizontalLayout {
                 width: 100%;
@@ -1592,7 +1592,7 @@ export component BrowserPaneView inherits Rectangle {
                 Text {
                     text: pane.status-left;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                     font-family: "monospace";
                 }
 
@@ -1601,7 +1601,7 @@ export component BrowserPaneView inherits Rectangle {
                 Text {
                     text: pane.status-right;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                     font-family: "monospace";
                 }
             }

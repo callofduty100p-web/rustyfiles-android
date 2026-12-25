@@ -28,7 +28,7 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 360px;
     min-height: 600px;
-    background: Theme.bg();
+    background: #FFFFFF;
 
     property <bool> is-phone: root.width < 768px;
     property <bool> show-inspector: !root.is-phone && root.width >= 1024px && VmStore.vm.inspector.visible;
@@ -57,7 +57,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     vertical-stretch: 1;
                     clip: true;
-                    background: Theme.bg();
+                    background: #FFFFFF;
 
                     if VmStore.vm.route == "" || VmStore.vm.route == "home" : HomeView {
                         width: 100%;

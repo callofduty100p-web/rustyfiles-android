@@ -7,7 +7,7 @@ import { RfButton, IconButton, Badge, EmptyState, FileChip, Segmented } from "wi
 export component FerryView inherits Rectangle {
     width: 100%;
     height: 100%;
-    background: Theme.bg();
+    background: #FFFFFF;
 
     property <length> content-padding: root.width < 768px ? 16px : 24px;
     property <length> card-radius: 12px;
@@ -17,7 +17,7 @@ export component FerryView inherits Rectangle {
     Rectangle {
         width: 100%;
         height: header-height;
-        background: Theme.surface();
+        background: #F5F5F5;
 
         VerticalLayout {
             width: 100%;
@@ -29,13 +29,13 @@ export component FerryView inherits Rectangle {
                 text: VmStore.vm.ferry.title;
                 font-size: 20px;
                 font-weight: 600;
-                color: Theme.ink();
+                color: #1C1B1F;
             }
 
             Text {
                 text: VmStore.vm.ferry.subtitle;
                 font-size: 13px;
-                color: Theme.inkMuted();
+                color: #55525A;
             }
         }
     }
@@ -56,9 +56,9 @@ export component FerryView inherits Rectangle {
             // Incoming & active transfers section
             Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -70,14 +70,14 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 40px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         Text {
                             vertical-alignment: center;
                             text: "Incoming & active";
                             font-size: 12px;
                             font-weight: 600;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                         }
                     }
 
@@ -112,9 +112,9 @@ export component FerryView inherits Rectangle {
             // Nearby devices section
             Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -126,7 +126,7 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 48px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         HorizontalLayout {
                             width: 100%;
@@ -137,7 +137,7 @@ export component FerryView inherits Rectangle {
                                 text: "Nearby devices";
                                 font-size: 12px;
                                 font-weight: 600;
-                                color: Theme.inkMuted();
+                                color: #55525A;
                             }
 
                             HorizontalLayout { spacing: 0; }
@@ -158,7 +158,7 @@ export component FerryView inherits Rectangle {
                     if VmStore.vm.ferry.queued-count > 0 : Rectangle {
                         width: 100%;
                         height: 48px;
-                        background: Theme.accentSubtle();
+                        background: #FFE0B2;
 
                         HorizontalLayout {
                             width: 100%;
@@ -169,7 +169,7 @@ export component FerryView inherits Rectangle {
                                 text: VmStore.vm.ferry.queued-label;
                                 font-size: 13px;
                                 font-weight: 500;
-                                color: Theme.onAccentSubtle();
+                                color: #4A2500;
                             }
 
                             HorizontalLayout { spacing: 0; }
@@ -219,9 +219,9 @@ export component FerryView inherits Rectangle {
             // Queued to send section
             if VmStore.vm.ferry.queued-count > 0 : Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -233,14 +233,14 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 40px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         Text {
                             vertical-alignment: center;
                             text: "Queued to send";
                             font-size: 12px;
                             font-weight: 600;
-                            color: Theme.inkMuted();
+                            color: #55525A;
                         }
                     }
 
@@ -263,7 +263,7 @@ export component FerryView inherits Rectangle {
                     Rectangle {
                         width: 100%;
                         height: 56px;
-                        background: Theme.surface();
+                        background: #F5F5F5;
 
                         HorizontalLayout {
                             width: 100%;
@@ -296,9 +296,9 @@ export component FerryView inherits Rectangle {
             }
             if !(VmStore.vm.ferry.queued-count > 0) && VmStore.vm.ferry.queued-empty && !VmStore.vm.ferry.peers-empty : Rectangle {
                 width: 100%;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
 
                 EmptyState {
@@ -316,15 +316,15 @@ export component FerryView inherits Rectangle {
         height: 100%;
         x: 0;
         y: 0;
-        background: Theme.scrim();
+        background: #2B2B2B;
 
         Rectangle {
             x: (parent.width - 320px) / 2;
             y: (parent.height - 240px) / 2;
             width: root.width < 768px ? parent.width - 32px : 320px;
-            background: Theme.surfaceRaised();
+            background: #FFFFFF;
             border-width: 1px;
-            border-color: Theme.divider();
+            border-color: #EBE7EF;
             border-radius: 16px;
             clip: true;
 
@@ -340,7 +340,7 @@ export component FerryView inherits Rectangle {
                         text: "Confirm PIN for " + VmStore.vm.ferry.pairing-peer;
                         font-size: 15px;
                         font-weight: 600;
-                        color: Theme.ink();
+                        color: #1C1B1F;
                     }
 
                     HorizontalLayout { spacing: 0; }
@@ -362,14 +362,14 @@ export component FerryView inherits Rectangle {
                     font-size: 36px;
                     font-weight: 700;
                     font-family: "JetBrains Mono";
-                    color: Theme.accentText();
+                    color: #B85100;
                 }
 
                 Text {
                     horizontal-alignment: center;
                     text: "Verify this code matches the receiving device before starting transfer.";
                     font-size: 13px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                     wrap: word-wrap;
                 }
 
@@ -418,7 +418,7 @@ component IncomingRow {
 
     width: 100%;
     padding: 16px;
-    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
 
     VerticalLayout {
         width: 100%;
@@ -437,7 +437,7 @@ component IncomingRow {
                     text: incoming-data.file-name;
                     font-size: 15px;
                     font-weight: 500;
-                    color: Theme.ink();
+                    color: #1C1B1F;
                     overflow: elide;
                     wrap: no-wrap;
                 }
@@ -445,7 +445,7 @@ component IncomingRow {
                 Text {
                     text: "From " + incoming-data.sender + " · " + incoming-data.device + " · " + incoming-data.size-label;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                     overflow: elide;
                     wrap: no-wrap;
                 }
@@ -474,7 +474,7 @@ component IncomingRow {
                 text: incoming-data.status-label;
                 font-size: 12px;
                 font-weight: 600;
-                color: incoming-data.status-label == "Declined" ? Theme.dangerText() : Theme.successText();
+                color: incoming-data.status-label == "Declined" ? #9E1414 : #007A33;
             }
         }
 
@@ -482,14 +482,14 @@ component IncomingRow {
         if (incoming-data.status-label == "Receiving" || incoming-data.status-label == "Completed") && incoming-data.progress > 0 : Rectangle {
             width: 100%;
             height: 4px;
-            background: Theme.tertiaryContainer();
+            background: #D3F7E1;
             border-radius: 2px;
             clip: true;
 
             Rectangle {
                 width: incoming-data.progress * parent.width / 100.0;
                 height: 100%;
-                background: Theme.tertiary();
+                background: #00C853;
                 border-radius: 2px;
             }
         }
@@ -512,7 +512,7 @@ component PeerRow {
     padding-bottom: 0;
     padding-left: 16px;
     padding-right: 16px;
-    background: is-selected ? Theme.accentSubtle() : (Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised());
+    background: is-selected ? #FFE0B2 : (Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF);
 
     TouchArea {
         width: 100%;
@@ -531,7 +531,7 @@ component PeerRow {
             width: 40px;
             height: 40px;
             border-radius: 20px;
-            background: Theme.accentSubtle();
+            background: #FFE0B2;
 
             Text {
                 horizontal-alignment: center;
@@ -539,7 +539,7 @@ component PeerRow {
                 text: peer-data.initials;
                 font-size: 14px;
                 font-weight: 600;
-                color: Theme.onAccentSubtle();
+                color: #4A2500;
             }
         }
 
@@ -552,7 +552,7 @@ component PeerRow {
                 text: peer-data.name;
                 font-size: 14px;
                 font-weight: 500;
-                color: Theme.ink();
+                color: #1C1B1F;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -563,19 +563,19 @@ component PeerRow {
                 Text {
                     text: peer-data.device + " · " + peer-data.distance-label;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                 }
 
                 if peer-data.trusted : Badge {
                     text: "Trusted";
-                    bg: Theme.successSubtle();
-                    fg: Theme.onSuccessSubtle();
+                    bg: #D3F7E1;
+                    fg: #003915;
                 }
 
                 Text {
                     text: peer-data.status-label;
                     font-size: 12px;
-                    color: Theme.inkMuted();
+                    color: #55525A;
                 }
             }
         }
@@ -609,7 +609,7 @@ component QueuedRow {
     padding-bottom: 0;
     padding-left: 16px;
     padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? Theme.surface() : Theme.surfaceRaised();
+    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
 
     HorizontalLayout {
         width: 100%;
@@ -629,7 +629,7 @@ component QueuedRow {
                 text: node-data.name;
                 font-size: 14px;
                 font-weight: 500;
-                color: Theme.ink();
+                color: #1C1B1F;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -637,7 +637,7 @@ component QueuedRow {
             Text {
                 text: node-data.size-label;
                 font-size: 12px;
-                color: Theme.inkMuted();
+                color: #55525A;
             }
         }
 

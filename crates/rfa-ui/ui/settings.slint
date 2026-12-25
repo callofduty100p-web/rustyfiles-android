@@ -7,7 +7,7 @@ import { RfButton, Badge, ToggleSwitch, Segmented, EmptyState } from "widgets.sl
 export component SettingsView inherits Rectangle {
     width: 100%;
     height: 100%;
-    background: Theme.bg();
+    background: #FFFFFF;
 
     property <length> content-padding: root.width < 768px ? 16px : 24px;
     property <length> card-radius: 12px;
@@ -18,7 +18,7 @@ export component SettingsView inherits Rectangle {
     Rectangle {
         width: 100%;
         height: header-height;
-        background: Theme.surface();
+        background: #F5F5F5;
 
         Text {
             x: (parent.width - max-content-width) / 2;
@@ -27,7 +27,7 @@ export component SettingsView inherits Rectangle {
             text: "Settings";
             font-size: 24px;
             font-weight: 600;
-            color: Theme.ink();
+            color: #1C1B1F;
         }
     }
 
@@ -47,9 +47,9 @@ export component SettingsView inherits Rectangle {
 
             Rectangle {
                 width: root.width < 768px ? 100% : max-content-width;
-                background: Theme.surface();
+                background: #F5F5F5;
                 border-width: 1px;
-                border-color: Theme.divider();
+                border-color: #EBE7EF;
                 border-radius: card-radius;
                 clip: true;
 
@@ -262,14 +262,14 @@ export component SettingsView inherits Rectangle {
                             Rectangle {
                                 width: 200px;
                                 height: 8px;
-                                background: Theme.divider();
+                                background: #EBE7EF;
                                 border-radius: 4px;
                                 clip: true;
 
                                 Rectangle {
                                     width: VmStore.vm.settings.cache-percent * parent.width / 100.0;
                                     height: 100%;
-                                    background: Theme.accent();
+                                    background: #FF9800;
                                     border-radius: 4px;
                                 }
                             }
@@ -432,7 +432,7 @@ export component SettingsView inherits Rectangle {
                             Text {
                                 text: VmStore.vm.settings.version-label;
                                 font-size: 13px;
-                                color: Theme.inkMuted();
+                                color: #55525A;
                             }
                         }
                     }
@@ -453,7 +453,7 @@ export component SettingsView inherits Rectangle {
                             Text {
                                 text: VmStore.vm.settings.about-label;
                                 font-size: 12px;
-                                color: Theme.inkMuted();
+                                color: #55525A;
                                 wrap: word-wrap;
                             }
                         }
@@ -475,7 +475,7 @@ component SettingsSection {
         text: title;
         font-size: 12px;
         font-weight: 600;
-        color: Theme.inkMuted();
+        color: #55525A;
     }
 }
 
@@ -505,7 +505,7 @@ component SettingsRow {
                 text: label;
                 font-size: 14px;
                 font-weight: 500;
-                color: Theme.ink();
+                color: #1C1B1F;
                 overflow: elide;
                 wrap: no-wrap;
             }
@@ -513,7 +513,7 @@ component SettingsRow {
             if description != "" : Text {
                 text: description;
                 font-size: 12px;
-                color: Theme.inkMuted();
+                color: #55525A;
                 overflow: elide;
                 wrap: root.width < 768px ? word-wrap : no-wrap;
             }
@@ -525,5 +525,5 @@ component SettingsRow {
 component Divider {
     width: 100%;
     height: 1px;
-    background: Theme.divider();
+    background: #EBE7EF;
 }
