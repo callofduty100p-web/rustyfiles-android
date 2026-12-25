@@ -30,3 +30,14 @@ pub mod ops;
 pub mod seed;
 pub mod store;
 pub mod vm;
+
+/// Android entry point required by Slint's `backend-android-activity-06`
+/// backend (manifest-only `android.app.NativeActivity` loads `librfa_ui.so`
+/// and calls `android_main`).
+#[cfg(target_os = "android")]
+#[allow(unsafe_code, improper_ctypes_definitions)]
+#[unsafe(no_mangle)]
+pub extern "C" fn android_main(app: slint::android::AndroidApp) {
+    slint::android::init(app).expect("slint::android::init failed");
+    app::run_app().expect("Slint event loop failed");
+}

@@ -10,6 +10,8 @@ build = "build.rs"
 [lib]
 name = "rfa_ui"
 path = "src/lib.rs"
+# cdylib exports `android_main` for the Android NativeActivity launcher.
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "rustyfiles"
