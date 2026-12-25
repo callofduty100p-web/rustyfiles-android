@@ -35,7 +35,7 @@ russh-sftp = { version = "4.0", default-features = false, optional = true }
 suppaftp = { version = "13.1", default-features = false, optional = true, features = ["tokio"] }
 
 # Async runtime (current-thread only per guidance)
-tokio = { version = "1.38", default-features = false, optional = true, features = ["rt", "macros", "sync", "time", "fs", "net"] }
+tokio = { version = "1.38", default-features = false, optional = true, features = ["rt", "macros", "sync", "time", "fs", "net", "io-util"] }
 
 # TLS for SFTP/FTPS
 rustls = { version = "0.23", default-features = false, optional = true, features = ["std", "ring"] }
