@@ -147,6 +147,9 @@ impl fmt::Display for SecretCredentials {
 }
 
 /// Trait for keystore backends (Android Keystore, fake for tests).
+/// Keystore backend abstraction. Implemented by `FakeKeystore` (host tests)
+/// and `AndroidKeystore` (Android, pending WP-8 bridge exposure).
+#[allow(dead_code)]
 pub trait Keystore: Send + Sync {
     /// Store credentials and return a handle.
     fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String>;
