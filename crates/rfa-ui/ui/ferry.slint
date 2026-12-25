@@ -7,7 +7,7 @@ import { RfButton, IconButton, Badge, EmptyState, FileChip, Segmented } from "wi
 // ============================================================
 // Incoming transfer row (defined before FerryView)
 // ============================================================
-component IncomingRow {
+component IncomingRow inherits Rectangle {
     in property <IncomingVm> incoming-data;
     in property <int> row-index;
     in property <int> incoming-count;
@@ -97,7 +97,7 @@ component IncomingRow {
 // ============================================================
 // Peer row (defined before FerryView)
 // ============================================================
-component PeerRow {
+component PeerRow inherits Rectangle {
     in property <PeerVm> peer-data;
     in property <int> row-index;
     in property <int> peers-count;
@@ -199,7 +199,7 @@ component PeerRow {
 // ============================================================
 // Queued file row (defined before FerryView)
 // ============================================================
-component QueuedRow {
+component QueuedRow inherits Rectangle {
     in property <NodeVm> node-data;
     in property <int> row-index;
     in property <int> queued-count;
