@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
@@ -15,7 +16,6 @@ export component FavoritesView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;
@@ -34,7 +34,6 @@ export component BigFilesView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;
@@ -53,7 +52,6 @@ export component SearchView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;
@@ -72,7 +70,6 @@ export component TrashView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;
@@ -91,7 +88,6 @@ export component ArchivesView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;
@@ -110,7 +106,6 @@ export component RecentView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;
@@ -134,7 +129,6 @@ export component SimpleCollectionView inherits Rectangle {
     ScrollView {
         width: root.width;
         height: root.height;
-        clip: true;
         VerticalLayout {
             width: root.width;
             spacing: 12px;

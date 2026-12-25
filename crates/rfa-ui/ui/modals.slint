@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
@@ -706,7 +707,6 @@ export component ModalsView inherits Rectangle {
                                 background: opt.selected ? #FFE0B2 : transparent;
                                 border-color: #E0DCE4;
                                 border-width: 0.5px;
-                                background: transparent;
                                 TouchArea {
                                     width: parent.width;
                                     height: parent.height;

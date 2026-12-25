@@ -1,3 +1,4 @@
+import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets } from "types.slint";
@@ -117,7 +118,6 @@ export component PreviewView inherits Rectangle {
         ScrollView {
             width: parent.width;
             height: parent.height - 56px - 72px;
-            clip: true;
             VerticalLayout {
                 width: parent.width;
                 padding: 24px;
@@ -306,7 +306,6 @@ export component PreviewView inherits Rectangle {
                         ScrollView {
                             width: parent.width;
                             height: min(400px, VmStore.vm.preview.lines.length * 21px + 16px);
-                            clip: true;
                             VerticalLayout {
                                 width: parent.width;
                                 padding: 16px;
@@ -339,7 +338,6 @@ export component PreviewView inherits Rectangle {
                         if VmStore.vm.preview.hex-rows.length > 0 : ScrollView {
                             width: parent.width;
                             height: min(400px, VmStore.vm.preview.hex-rows.length * 22px + 16px);
-                            clip: true;
                             VerticalLayout {
                                 width: parent.width;
                                 padding: 16px;
@@ -410,12 +408,10 @@ export component PreviewView inherits Rectangle {
                             border-color: #E0DCE4;
                             border-width: 1px;
                             border-radius: 8px;
-                            clip: true;
 
                             ScrollView {
                                 width: parent.width;
                                 height: parent.height;
-                                clip: true;
                                 VerticalLayout {
                                     width: parent.width;
                                     spacing: 0;
@@ -492,7 +488,6 @@ export component PreviewView inherits Rectangle {
                     ScrollView {
                         width: parent.width;
                         height: min(400px, VmStore.vm.preview.hex-rows.length * 22px + 16px);
-                        clip: true;
                         VerticalLayout {
                             width: parent.width;
                             padding: 16px;
