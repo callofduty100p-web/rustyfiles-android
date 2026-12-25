@@ -359,7 +359,7 @@ impl Crawler {
 
             // Read directory
             let mut sink = CrawlSink::new(index.clone(), parent_node, config.clone());
-            if let Err(e) = backend.list(&location, &mut sink, &cancel_token) {
+            if let Err(_e) = backend.list(&location, &mut sink, &cancel_token) {
                 stats.errors += 1;
                 continue;
             }

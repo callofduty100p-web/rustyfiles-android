@@ -4,7 +4,6 @@
 //! Unicode-aware with Turkish I/ı/İ/i case folding.
 
 use unicase::UniCase;
-use unicode_normalization::UnicodeNormalization;
 
 /// Type of match to perform.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

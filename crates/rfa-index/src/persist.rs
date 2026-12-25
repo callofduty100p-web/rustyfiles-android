@@ -35,7 +35,7 @@ use std::path::Path;
 use xxhash_rust::xxh64::xxh64;
 
 use crate::index::NameIndex;
-use crate::types::{IndexEntry, IndexFlags, IndexLocation, NameId, NodeId, RootConfig, ROOT_NODE_ID};
+use crate::types::{IndexFlags, NameId, NodeId, RootConfig, ROOT_NODE_ID};
 
 /// Magic bytes for the index file.
 pub const MAGIC: [u8; 8] = *b"RFAIDX01";
@@ -66,7 +66,7 @@ pub struct IndexHeader {
 impl IndexHeader {
     /// Creates a new header for the given index.
     pub fn new(index: &NameIndex, roots: &[RootConfig], created_ms: i64, modified_ms: i64) -> Self {
-        let mut header = Self {
+        let header = Self {
             magic: MAGIC,
             version: VERSION,
             flags: 0,

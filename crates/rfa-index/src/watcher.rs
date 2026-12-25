@@ -1,7 +1,7 @@
 //! Watcher integration for incremental index updates.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
@@ -303,10 +303,6 @@ impl Drop for WatcherHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::NameIndex;
-    use crate::types::IndexFlags;
-    use std::sync::Arc;
-    use parking_lot::RwLock;
 
     #[test]
     fn watcher_config_default() {

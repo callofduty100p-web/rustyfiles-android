@@ -37,7 +37,6 @@ pub use watcher::{IndexWatcher, WatcherConfig, WatchEvent};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
 
     #[test]
     fn index_header_magic_and_version() {
