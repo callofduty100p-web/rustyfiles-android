@@ -148,49 +148,46 @@ component PhoneBottomTab inherits Rectangle {
         }
     }
 
-    VerticalLayout {
-        width: 100%;
-        height: 100%;
-        alignment: center;
-        spacing: 2px;
+    AppIcon {
+        name: root.icon;
+        size: 24px;
+        x: (root.width - 24px) / 2;
+        y: 10px;
+        color: root.active ? #111827 : #6B7280;
+        stroke-width: root.active ? 2px : 1.75px;
+    }
 
-        // Icon with badge
-        Rectangle {
-            width: 28px;
-            height: 28px;
-            AppIcon {
-                x: (parent.width - 24px) / 2;
-                y: (parent.height - 24px) / 2;
-                name: icon;
-                size: 24px;
-                color: active ? #111827 : #6B7280;
-                stroke-width: active ? 2px : 1.75px;
-            }
-
-            if show-badge : Rectangle {
-                x: parent.width - 14px;
-                y: -2px;
-                min-width: 18px;
-                height: 18px;
-                background: #3B82F6;
-                border-radius: 9px;
-                Text {
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    text: badge-text;
-                    font-size: 10px;
-                    font-weight: 600;
-                    color: #111827;
-                }
-            }
-        }
+    if root.show-badge : Rectangle {
+        x: (root.width - 24px) / 2 + 14px;
+        y: 5px;
+        width: 20px;
+        height: 18px;
+        background: #3B82F6;
+        border-radius: 9px;
 
         Text {
-            text: label;
-            font-size: 11px;
-            font-weight: active ? 600 : 500;
-            color: active ? #111827 : #6B7280;
+            width: 100%;
+            height: 100%;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: root.badge-text;
+            font-size: 10px;
+            font-weight: 600;
+            color: #111827;
         }
+    }
+
+    Text {
+        text: root.label;
+        x: 0px;
+        y: 39px;
+        width: root.width;
+        height: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 11px;
+        font-weight: root.active ? 600 : 500;
+        color: root.active ? #111827 : #6B7280;
     }
 }
 
