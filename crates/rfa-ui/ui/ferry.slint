@@ -1,9 +1,262 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
-import { VmStore, AppActions } from "types.slint";
+import { VmStore, AppActions, IncomingVm, PeerVm, NodeVm } from "types.slint";
 import { RfButton, IconButton, Badge, EmptyState, FileChip, Segmented } from "widgets.slint";
 
+// ============================================================
+// Incoming transfer row (defined before FerryView)
+// ============================================================
+component IncomingRow {
+    in property <IncomingVm> incoming-data;
+    in property <int> row-index;
+    in property <int> incoming-count;
+    callback on-accept;
+    callback on-decline;
+
+    width: 100%;
+    padding: 16px;
+    background: #F5F5F5;
+
+    VerticalLayout {
+        width: 100%;
+        spacing: 12px;
+
+        HorizontalLayout {
+            width: 100%;
+            spacing: 12px;
+
+            // File info
+            VerticalLayout {
+                width: 100%;
+                spacing: 4px;
+
+                Text {
+                    text: incoming-data.file-name;
+                    font-size: 15px;
+                    font-weight: 500;
+                    color: #1C1B1F;
+                    overflow: elide;
+                    wrap: no-wrap;
+                }
+
+                Text {
+                    text: "From " + incoming-data.sender + " · " + incoming-data.device + " · " + incoming-data.size-label;
+                    font-size: 12px;
+                    color: #55525A;
+                    overflow: elide;
+                    wrap: no-wrap;
+                }
+            }
+
+            // Actions
+            if incoming-data.pending : HorizontalLayout {
+                spacing: 8px;
+
+                RfButton {
+                    text: "Decline";
+                    kind: "outline";
+                    compact: true;
+                    clicked => { root.on-decline(); }
+                }
+
+                RfButton {
+                    text: "Accept";
+                    kind: "primary";
+                    compact: true;
+                    clicked => { root.on-accept(); }
+                }
+            }
+            if !incoming-data.pending : Text {
+                vertical-alignment: center;
+                text: incoming-data.status-label;
+                font-size: 12px;
+                font-weight: 600;
+                color: #007A33;
+            }
+        }
+
+        // Progress bar for active transfers
+        if (incoming-data.status-label == "Receiving" || incoming-data.status-label == "Completed") && incoming-data.progress > 0 : Rectangle {
+            width: 100%;
+            height: 4px;
+            background: #D3F7E1;
+            border-radius: 2px;
+            clip: true;
+
+            Rectangle {
+                width: incoming-data.progress * parent.width / 100.0;
+                height: 100%;
+                background: #00C853;
+                border-radius: 2px;
+            }
+        }
+    }
+}
+
+// ============================================================
+// Peer row (defined before FerryView)
+// ============================================================
+component PeerRow {
+    in property <PeerVm> peer-data;
+    in property <int> row-index;
+    in property <int> peers-count;
+    in property <bool> is-selected;
+    in property <int> queued-count;
+    callback on-click;
+    callback on-send;
+
+    width: 100%;
+    height: 56px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+    background: #F5F5F5;
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        mouse-cursor: pointer;
+        clicked => { root.on-click(); }
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 12px;
+
+        // Avatar with initials
+        Rectangle {
+            width: 40px;
+            height: 40px;
+            border-radius: 20px;
+            background: #FFE0B2;
+
+            Text {
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                text: peer-data.initials;
+                font-size: 14px;
+                font-weight: 600;
+                color: #4A2500;
+            }
+        }
+
+        // Peer info
+        VerticalLayout {
+            width: 100%;
+            spacing: 2px;
+
+            Text {
+                text: peer-data.name;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: peer-data.device + " · " + peer-data.distance-label;
+                    font-size: 12px;
+                    color: #55525A;
+                }
+
+                if peer-data.trusted : Badge {
+                    text: "Trusted";
+                    bg: #D3F7E1;
+                    fg: #003915;
+                }
+
+                Text {
+                    text: peer-data.status-label;
+                    font-size: 12px;
+                    color: #55525A;
+                }
+            }
+        }
+
+        // Send/Pair button
+        if queued-count > 0 : RfButton {
+            text: "Send " + queued-count + " items";
+            kind: "primary";
+            compact: true;
+            clicked => { root.on-send(); }
+        }
+        if !(queued-count > 0) : RfButton {
+            text: "Pair";
+            kind: "tonal";
+            compact: true;
+            clicked => { root.on-send(); }
+        }
+    }
+}
+
+// ============================================================
+// Queued file row (defined before FerryView)
+// ============================================================
+component QueuedRow {
+    in property <NodeVm> node-data;
+    in property <int> row-index;
+    in property <int> queued-count;
+    callback on-remove;
+
+    width: 100%;
+    height: 56px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+    background: #F5F5F5;
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 12px;
+
+        FileChip {
+            node: node-data;
+            size: "md";
+        }
+
+        VerticalLayout {
+            width: 100%;
+            spacing: 2px;
+
+            Text {
+                text: node-data.name;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            Text {
+                text: node-data.size-label;
+                font-size: 12px;
+                color: #55525A;
+            }
+        }
+
+        IconButton {
+            icon: "x";
+            size: 32px;
+            icon-size: 16px;
+            enabled: true;
+            danger: true;
+            clicked => { root.on-remove(); }
+        }
+    }
+}
+
+// ============================================================
+// Ferry view
+// ============================================================
 export component FerryView inherits Rectangle {
     width: 100%;
     height: 100%;
@@ -191,8 +444,8 @@ export component FerryView inherits Rectangle {
                         width: 100%;
                         EmptyState {
                             icon: "radio";
-                            title: VmStore.vm.ferry.visibility == "off" ? "Ferry discovery is off" : "Listening for nearby devices";
-                            detail: VmStore.vm.ferry.visibility == "off" ? "Switch visibility to Trusted or Everyone to discover peers." : "Keep both devices on the same Wi-Fi network.";
+                            title: "Ferry discovery is off";
+                            detail: "Switch visibility to Trusted or Everyone to discover peers.";
                         }
                     }
                     if !(VmStore.vm.ferry.peers-empty) : VerticalLayout {
@@ -275,7 +528,6 @@ export component FerryView inherits Rectangle {
                                 kind: "primary";
                                 enabled: VmStore.vm.ferry.peers.length > 0;
                                 clicked => {
-                                    // Send to first selected peer or first peer
                                     AppActions.action("ferry-send", VmStore.vm.ferry.peers[0].id, "", false);
                                 }
                             }
@@ -404,250 +656,6 @@ export component FerryView inherits Rectangle {
             clicked => {
                 AppActions.action("ferry-cancel-pair", "", "", false);
             }
-        }
-    }
-}
-
-// Incoming transfer row
-component IncomingRow {
-    in property <IncomingVm> incoming-data;
-    in property <int> row-index;
-    in property <int> incoming-count;
-    callback on-accept;
-    callback on-decline;
-
-    width: 100%;
-    padding: 16px;
-    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
-
-    VerticalLayout {
-        width: 100%;
-        spacing: 12px;
-
-        HorizontalLayout {
-            width: 100%;
-            spacing: 12px;
-
-            // File info
-            VerticalLayout {
-                width: 100%;
-                spacing: 4px;
-
-                Text {
-                    text: incoming-data.file-name;
-                    font-size: 15px;
-                    font-weight: 500;
-                    color: #1C1B1F;
-                    overflow: elide;
-                    wrap: no-wrap;
-                }
-
-                Text {
-                    text: "From " + incoming-data.sender + " · " + incoming-data.device + " · " + incoming-data.size-label;
-                    font-size: 12px;
-                    color: #55525A;
-                    overflow: elide;
-                    wrap: no-wrap;
-                }
-            }
-
-            // Actions
-            if incoming-data.pending : HorizontalLayout {
-                spacing: 8px;
-
-                RfButton {
-                    text: "Decline";
-                    kind: "outline";
-                    compact: true;
-                    clicked => { root.on-decline(); }
-                }
-
-                RfButton {
-                    text: "Accept";
-                    kind: "primary";
-                    compact: true;
-                    clicked => { root.on-accept(); }
-                }
-            }
-            if !incoming-data.pending : Text {
-                vertical-alignment: center;
-                text: incoming-data.status-label;
-                font-size: 12px;
-                font-weight: 600;
-                color: incoming-data.status-label == "Declined" ? #9E1414 : #007A33;
-            }
-        }
-
-        // Progress bar for active transfers
-        if (incoming-data.status-label == "Receiving" || incoming-data.status-label == "Completed") && incoming-data.progress > 0 : Rectangle {
-            width: 100%;
-            height: 4px;
-            background: #D3F7E1;
-            border-radius: 2px;
-            clip: true;
-
-            Rectangle {
-                width: incoming-data.progress * parent.width / 100.0;
-                height: 100%;
-                background: #00C853;
-                border-radius: 2px;
-            }
-        }
-    }
-}
-
-// Peer row
-component PeerRow {
-    in property <PeerVm> peer-data;
-    in property <int> row-index;
-    in property <int> peers-count;
-    in property <bool> is-selected;
-    in property <int> queued-count;
-    callback on-click;
-    callback on-send;
-
-    width: 100%;
-    height: 56px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
-    background: is-selected ? #FFE0B2 : (Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF);
-
-    TouchArea {
-        width: 100%;
-        height: 100%;
-        mouse-cursor: pointer;
-        clicked => { root.on-click(); }
-    }
-
-    HorizontalLayout {
-        width: 100%;
-        alignment: center;
-        spacing: 12px;
-
-        // Avatar with initials
-        Rectangle {
-            width: 40px;
-            height: 40px;
-            border-radius: 20px;
-            background: #FFE0B2;
-
-            Text {
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                text: peer-data.initials;
-                font-size: 14px;
-                font-weight: 600;
-                color: #4A2500;
-            }
-        }
-
-        // Peer info
-        VerticalLayout {
-            width: 100%;
-            spacing: 2px;
-
-            Text {
-                text: peer-data.name;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-
-                Text {
-                    text: peer-data.device + " · " + peer-data.distance-label;
-                    font-size: 12px;
-                    color: #55525A;
-                }
-
-                if peer-data.trusted : Badge {
-                    text: "Trusted";
-                    bg: #D3F7E1;
-                    fg: #003915;
-                }
-
-                Text {
-                    text: peer-data.status-label;
-                    font-size: 12px;
-                    color: #55525A;
-                }
-            }
-        }
-
-        // Send/Pair button
-        if queued-count > 0 : RfButton {
-            text: "Send " + queued-count + " items";
-            kind: "primary";
-            compact: true;
-            clicked => { root.on-send(); }
-        }
-        if !(queued-count > 0) : RfButton {
-            text: "Pair";
-            kind: "tonal";
-            compact: true;
-            clicked => { root.on-send(); }
-        }
-    }
-}
-
-// Queued file row
-component QueuedRow {
-    in property <NodeVm> node-data;
-    in property <int> row-index;
-    in property <int> queued-count;
-    callback on-remove;
-
-    width: 100%;
-    height: 56px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
-
-    HorizontalLayout {
-        width: 100%;
-        alignment: center;
-        spacing: 12px;
-
-        FileChip {
-            node: node-data;
-            size: "md";
-        }
-
-        VerticalLayout {
-            width: 100%;
-            spacing: 2px;
-
-            Text {
-                text: node-data.name;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            Text {
-                text: node-data.size-label;
-                font-size: 12px;
-                color: #55525A;
-            }
-        }
-
-        IconButton {
-            icon: "x";
-            size: 32px;
-            icon-size: 16px;
-            enabled: true;
-            danger: true;
-            clicked => { root.on-remove(); }
         }
     }
 }
