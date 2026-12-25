@@ -747,7 +747,7 @@ mod tests {
         for (format, name, into) in [(Format::Zip, "gizli.zip", Format::TarZst), (Format::SevenZ, "gizli.7z", Format::Zip)] {
             let arch = base.join(name);
             let opts = CompressOptions { password: Some("gizli-şifre".into()), ..Default::default() };
-            compress_with(&[root.clone()], &arch, format, 5, &opts, &mut |_| {}, &|| false).unwrap();
+            compress_with(std::slice::from_ref(&root), &arch, format, 5, &opts, &mut |_| {}, &|| false).unwrap();
             let e = convert(&arch, into, 5, &mut |_| {}, &|| false).unwrap_err();
             assert_eq!(e.downcast_ref::<PasswordError>(), Some(&PasswordError::Required), "{name}: {e:#}");
             only(&base, &[&root, &arch, &base.join("gizli.zip")]);

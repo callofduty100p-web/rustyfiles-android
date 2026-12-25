@@ -1,3 +1,5 @@
+#![allow(clippy::items_after_test_module)]
+
 // Adapted from gelenmedya/rustyfiles crates/rf-archive/src/own.rs @ 2fab328136c265ca2cedc6781af96cbe281e33af (MIT, (c) 2026 Özer Güzel; see LICENSE.upstream). Modified for RustyFiles for Android (WP-5): see docs/wp/WP-5.md.
 //! Extraction through rarchive, our own decoder (RAR 5, ZIP): members decode in parallel at
 //! low priority and are written straight to their final files; the calling thread only

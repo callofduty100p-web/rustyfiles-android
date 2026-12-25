@@ -48,6 +48,7 @@
 //! * Symbolic / hard links inside archives are skipped (counted in [`ExtractStats::skipped`]).
 //! * File modification times are restored; directory times are not.
 
+#![allow(clippy::items_after_test_module)]
 #![forbid(unsafe_code)]
 
 mod api;
@@ -2596,7 +2597,7 @@ mod tests {
         let into = base.join("file-in-the-way");
         fs::create_dir_all(&into).unwrap();
         fs::write(into.join("proje"), b"a file").unwrap();
-        let (_, is) = extract_smart_with(&base.join("stuff0.tar.gz"), &into, &Options::default(), &mut |_| {}, &|| false).unwrap();
+        let (_, is) = extract_smart_with(base.join("stuff0.tar.gz"), &into, &Options::default(), &mut |_| {}, &|| false).unwrap();
         assert_eq!(is, into.join("proje (2)"));
         assert_eq!(fs::read(into.join("proje (2)/sub/b.txt")).unwrap(), b"proje/sub/b.txt");
         // other formats: a zip with one folder (listed first), a single compressed file (not listed)
@@ -2885,7 +2886,7 @@ mod tests {
             let root = make_tree();
             let out = tmp("only");
             let arch = out.join(name);
-            compress(&[root.clone()], &arch, format, 5, &mut |_| {}, &|| false).unwrap();
+            compress(std::slice::from_ref(&root), &arch, format, 5, &mut |_| {}, &|| false).unwrap();
 
             // one file (case and separators don't matter)
             let dest = out.join("tek");
@@ -2910,7 +2911,7 @@ mod tests {
         let out = tmp("out");
         let arch = out.join(name);
         let mut last = Progress::default();
-        let st = compress(&[root.clone()], &arch, format, 5, &mut |p| last = p, &|| false).unwrap();
+        let st = compress(std::slice::from_ref(&root), &arch, format, 5, &mut |p| last = p, &|| false).unwrap();
         assert_eq!(st.path, arch);
         assert_eq!(st.files, 4);
         assert!(st.dirs >= 4); // proje, sub, deep, empty
@@ -2979,7 +2980,7 @@ mod tests {
             // (the name is taken by a part of an older set: a new name is used)
             fs::write(out.join(format!("{name}.001")), b"x").unwrap();
             let opts = CompressOptions { volume_size: Some(100_000), dict_size: Some(1 << 20), ..Default::default() };
-            let st = compress_with(&[root.clone()], &out.join(name), format, 0, &opts, &mut |_| {}, &|| false).unwrap();
+            let st = compress_with(std::slice::from_ref(&root), out.join(name), format, 0, &opts, &mut |_| {}, &|| false).unwrap();
             let first = st.path.clone();
             let fname = first.file_name().unwrap().to_string_lossy().into_owned();
             assert!(fname.starts_with("proje (2).") && fname.ends_with(".001"), "{fname}");
@@ -2993,7 +2994,7 @@ mod tests {
             assert_same(&root, &dest.join("proje"));
 
             let big = CompressOptions { volume_size: Some(1 << 30), ..Default::default() };
-            let st = compress_with(&[root.clone()], &out.join("tek.zip"), Format::Zip, 5, &big, &mut |_| {}, &|| false).unwrap();
+            let st = compress_with(std::slice::from_ref(&root), out.join("tek.zip"), Format::Zip, 5, &big, &mut |_| {}, &|| false).unwrap();
             assert_eq!(st.path, out.join("tek.zip"));
             let _ = fs::remove_dir_all(&out);
             let _ = fs::remove_dir_all(&root);
@@ -3018,7 +3019,7 @@ mod tests {
         for (format, name, password) in cases {
             let out = tmp("parts");
             let opts = CompressOptions { password: password.map(str::to_string), volume_size: Some(10_000), ..Default::default() };
-            let st = compress_with(&[root.clone()], &out.join(name), format, 0, &opts, &mut |_| {}, &|| false).unwrap();
+            let st = compress_with(std::slice::from_ref(&root), &out.join(name), format, 0, &opts, &mut |_| {}, &|| false).unwrap();
             let parts: Vec<PathBuf> = fs::read_dir(&out).unwrap().flatten().map(|e| e.path()).collect();
             assert!(parts.iter().all(|p| p.extension().is_none_or(|e| e != "part")), "{name}: {parts:?}");
             assert!(parts.iter().all(|p| fs::metadata(p).unwrap().len() <= 10_000), "{name}");
@@ -3031,7 +3032,7 @@ mod tests {
             }
             if format == Format::Zip && password.is_none() {
                 let whole = out.join("whole").join(name);
-                compress_with(&[root.clone()], &whole, format, 0, &CompressOptions::default(), &mut |_| {}, &|| false).unwrap();
+                compress_with(std::slice::from_ref(&root), &whole, format, 0, &CompressOptions::default(), &mut |_| {}, &|| false).unwrap();
                 let mut joined = Vec::new();
                 volume::VolumeReader::open(&volume_set(&st.path)).unwrap().read_to_end(&mut joined).unwrap();
                 assert!(joined == fs::read(&whole).unwrap(), "{name}: the parts differ from the archive written whole");
@@ -3053,7 +3054,7 @@ mod tests {
         let out = tmp("parts-cancel");
         let opts = CompressOptions { volume_size: Some(10_000), ..Default::default() };
         let parts_made = || fs::read_dir(&out).map_or(0, |d| d.count());
-        let e = compress_with(&[root.clone()], &out.join("c.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| parts_made() >= 3).unwrap_err();
+        let e = compress_with(std::slice::from_ref(&root), &out.join("c.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| parts_made() >= 3).unwrap_err();
         assert!(e.downcast_ref::<Cancelled>().is_some(), "{e:#}");
         assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
         let _ = fs::remove_dir_all(&out);
@@ -3066,7 +3067,7 @@ mod tests {
         let root = make_tree();
         fs::write(root.join("proje.zip.001.part"), b"left behind").unwrap();
         let opts = CompressOptions { volume_size: Some(10_000), ..Default::default() };
-        let st = compress_with(&[root.clone()], &root.join("proje.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| false).unwrap();
+        let st = compress_with(std::slice::from_ref(&root), &root.join("proje.zip"), Format::Zip, 0, &opts, &mut |_| {}, &|| false).unwrap();
         let entries = list(&st.path).unwrap();
         assert!(!entries.iter().any(|e| e.path.contains("proje.zip")), "{:?}", entries.iter().map(|e| &e.path).collect::<Vec<_>>());
         assert_eq!(entries.iter().filter(|e| !e.is_dir).count(), 4);
@@ -3353,7 +3354,7 @@ mod tests {
         let root = make_tree();
         let out = tmp("cancel");
         let arch = out.join("x.zip");
-        let err = compress(&[root.clone()], &arch, Format::Zip, 5, &mut |_| {}, &|| true).unwrap_err();
+        let err = compress(std::slice::from_ref(&root), &arch, Format::Zip, 5, &mut |_| {}, &|| true).unwrap_err();
         assert!(err.downcast_ref::<Cancelled>().is_some());
         assert_eq!(fs::read_dir(&out).unwrap().count(), 0);
         let _ = fs::remove_dir_all(root.parent().unwrap());
@@ -3434,7 +3435,7 @@ mod tests {
         let out = tmp("pw");
         let arch = out.join(name);
         let co = CompressOptions { password: Some("gizli-şifre 1".into()), ..Default::default() };
-        compress_with(&[root.clone()], &arch, format, 5, &co, &mut |_| {}, &|| false).unwrap();
+        compress_with(std::slice::from_ref(&root), &arch, format, 5, &co, &mut |_| {}, &|| false).unwrap();
         assert!(needs_password(&arch).unwrap());
 
         // no password / wrong password: typed errors, nothing written
@@ -3528,7 +3529,7 @@ mod tests {
             let out = tmp("chk");
             let arch = out.join(name);
             let co = CompressOptions { password: Some("doğru".into()), ..Default::default() };
-            compress_with(&[root.clone()], &arch, fmt, 5, &co, &mut |_| {}, &|| false).unwrap();
+            compress_with(std::slice::from_ref(&root), &arch, fmt, 5, &co, &mut |_| {}, &|| false).unwrap();
             check_password(&arch, &pw_opts("doğru")).unwrap();
             let e = check_password(&arch, &pw_opts("yanlış")).unwrap_err();
             assert!(is_pw(&e, PasswordError::Wrong), "{name}: {e:?}");
@@ -3541,11 +3542,11 @@ mod tests {
         let root = make_tree();
         let out = tmp("pwz");
         let co = CompressOptions { password: Some("x".into()), ..Default::default() };
-        let e = compress_with(&[root.clone()], &out.join("a.tar.zst"), Format::TarZst, 5, &co, &mut |_| {}, &|| false).unwrap_err();
+        let e = compress_with(std::slice::from_ref(&root), &out.join("a.tar.zst"), Format::TarZst, 5, &co, &mut |_| {}, &|| false).unwrap_err();
         assert!(e.to_string().contains("parolayı desteklemiyor"));
         assert!(!out.join("a.tar.zst").exists());
-        compress(&[root.clone()], &out.join("a.7z"), Format::SevenZ, 3, &mut |_| {}, &|| false).unwrap();
-        compress(&[root.clone()], &out.join("a.zip"), Format::Zip, 3, &mut |_| {}, &|| false).unwrap();
+        compress(std::slice::from_ref(&root), &out.join("a.7z"), Format::SevenZ, 3, &mut |_| {}, &|| false).unwrap();
+        compress(std::slice::from_ref(&root), &out.join("a.zip"), Format::Zip, 3, &mut |_| {}, &|| false).unwrap();
         assert!(!needs_password(&out.join("a.7z")).unwrap() && !needs_password(&out.join("a.zip")).unwrap());
         let _ = fs::remove_dir_all(root.parent().unwrap());
         let _ = fs::remove_dir_all(&out);
@@ -3566,7 +3567,7 @@ mod tests {
         let out = tmp("split");
         let arch = out.join(name);
         let co = CompressOptions { password: password.map(str::to_string), ..Default::default() };
-        compress_with(&[root.clone()], &arch, format, 0, &co, &mut |_| {}, &|| false).unwrap();
+        compress_with(std::slice::from_ref(&root), &arch, format, 0, &co, &mut |_| {}, &|| false).unwrap();
         let parts = out.join("parts");
         fs::create_dir_all(&parts).unwrap();
         let first = split_into(&arch, &parts, split_stem, 3);
@@ -3613,7 +3614,7 @@ mod tests {
         let root = make_tree();
         let out = tmp("splittar");
         let arch = out.join("t.tar.zst");
-        compress(&[root.clone()], &arch, Format::TarZst, 3, &mut |_| {}, &|| false).unwrap();
+        compress(std::slice::from_ref(&root), &arch, Format::TarZst, 3, &mut |_| {}, &|| false).unwrap();
         let first = split_into(&arch, &out, "t.tar.zst", 2);
         assert_eq!(smart_extract_dir(&first).file_name().unwrap().to_string_lossy(), "t");
         let dest = out.join("d");
@@ -4172,7 +4173,7 @@ mod tests {
             let root = make_tree();
             let out = tmp("editpw");
             let arch = out.join(name);
-            compress_with(&[root.clone()], &arch, format, 3, &co, &mut |_| {}, &|| false).unwrap();
+            compress_with(std::slice::from_ref(&root), &arch, format, 3, &co, &mut |_| {}, &|| false).unwrap();
             let src = out.join("n.txt");
             fs::write(&src, "gizli ek").unwrap();
             let orig = fs::read(&arch).unwrap();
@@ -4204,7 +4205,7 @@ mod tests {
         let pw = Options { password: Some("x".into()), ..Default::default() };
         for (name, format) in [("a.zip", Format::Zip), ("a.7z", Format::SevenZ)] {
             let arch = out.join(name);
-            compress(&[root.clone()], &arch, format, 3, &mut |_| {}, &|| false).unwrap();
+            compress(std::slice::from_ref(&root), &arch, format, 3, &mut |_| {}, &|| false).unwrap();
             add(&arch, &[root.join("a.txt")], "", &pw, &mut |_| {}, &|| false).unwrap();
             assert!(!needs_password(&arch).unwrap(), "{name}");
         }
@@ -4244,7 +4245,7 @@ mod tests {
         let arch = root.join("kendi.zip");
         compress(&[root.join("a.txt")], &arch, Format::Zip, 3, &mut |_| {}, &|| false).unwrap();
         // adding the folder that contains the archive must skip the archive itself
-        add(&arch, &[root.clone()], "", &Options::default(), &mut |_| {}, &|| false).unwrap();
+        add(&arch, std::slice::from_ref(&root), "", &Options::default(), &mut |_| {}, &|| false).unwrap();
         let l = paths_of(&arch, &Options::default());
         assert!(!l.iter().any(|p| p.ends_with("kendi.zip")), "{l:?}");
         assert!(l.iter().any(|p| p == "proje/sub/b.txt"), "{l:?}");

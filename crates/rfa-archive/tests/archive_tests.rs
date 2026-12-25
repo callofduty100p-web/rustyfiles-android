@@ -279,7 +279,6 @@ fn extract_no_overwrite_auto_rename() {
     let second_count = fs::read_dir(&dest).unwrap().count();
     assert!(second_count >= first_count, "second extraction should not lose files");
     // Behavior is filesystem-dependent, just verify no files lost
-    assert!(true);
 }
 
 #[test]
