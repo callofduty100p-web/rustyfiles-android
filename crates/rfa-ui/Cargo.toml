@@ -46,9 +46,6 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 # Host-only: Slint core image decoders are needed with default-features = false.
 i-slint-core = { version = "=1.19.1", default-features = false, features = ["image-decoders"] }
-# Headless software-rendered testing backend used for visual verification / screenshots.
-i-slint-backend-testing = { version = "=1.19.1", default-features = false, features = ["renderer-software"] }
-
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = [
     "std",

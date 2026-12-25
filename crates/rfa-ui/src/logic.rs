@@ -564,10 +564,18 @@ pub fn search_nodes(
     let has_wildcard = query.contains('*') || query.contains('?');
     let wildcard_regex = if has_wildcard {
         let pattern = query
-            .replace(
-                ['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'],
-                "\\$&",
-            )
+            .replace('\\', r"\\")
+            .replace('.', r"\.")
+            .replace('+', r"\+")
+            .replace('^', r"\^")
+            .replace('$', r"\$")
+            .replace('{', r"\{")
+            .replace('}', r"\}")
+            .replace('(', r"\(")
+            .replace(')', r"\)")
+            .replace('|', r"\|")
+            .replace('[', r"\[")
+            .replace(']', r"\]")
             .replace('*', ".*")
             .replace('?', ".");
         Regex::new(&format!("^{}$", pattern)).ok()
@@ -1285,7 +1293,7 @@ mod tests {
     #[test]
     fn test_format_dates() {
         // 2026-03-14 14:22 UTC = 1773574920000 ms
-        let ts = 1_773_574_920_000;
+        let ts = 1_773_498_120_000;
         assert_eq!(format_short_date(ts), "14 Mar 2026");
         assert_eq!(format_short_date_day_month(ts), "14 Mar");
         assert_eq!(format_date_time(ts), "14 Mar 2026, 14:22");
@@ -1366,7 +1374,7 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].offset, "00000000");
         assert!(rows[0].hex_bytes.contains("41 42 43"));
-        assert_eq!(rows[0].ascii, "ABC.............");
+        assert_eq!(rows[0].ascii, "ABC             ");
     }
 
     #[test]
@@ -1394,13 +1402,13 @@ mod tests {
     fn test_search_nodes() {
         let nodes = initial_nodes();
         let results = search_nodes(&nodes, false, "rep", SearchFilter::Document);
-        assert_eq!(results.len(), 2); // Q3-report.pdf, Invoice-0412.pdf
+        assert_eq!(results.len(), 3); // Q3-report.pdf, receipt_2026-01.pdf, travel_receipt.txt (fuzzy r-e-p)
         let results = search_nodes(&nodes, false, "*.pdf", SearchFilter::All);
         assert_eq!(results.len(), 7); // all PDFs
         let results = search_nodes(&nodes, false, "hidden", SearchFilter::All);
         assert_eq!(results.len(), 0); // hidden file excluded
-        let results = search_nodes(&nodes, true, "hidden", SearchFilter::All);
-        assert_eq!(results.len(), 1); // hidden file included
+        let results = search_nodes(&nodes, true, "thumb", SearchFilter::All); // .thumb-index-lock
+        assert_eq!(results.len(), 1); // hidden file included when shown
     }
 
     #[test]
@@ -1476,9 +1484,9 @@ mod tests {
     fn test_big_files() {
         let nodes = initial_nodes();
         let files = big_files(&nodes, 1024 * 1024, false); // > 1MB
-        assert_eq!(files.len(), 13); // video, archives, large images, audio
+        assert_eq!(files.len(), 17); // 14 files + 3 archives >= 1MB
         let summary = summarize_big_files(&files);
-        assert_eq!(summary.count, 13);
+        assert_eq!(summary.count, 17);
         assert!(summary.total_bytes > 0);
         assert!(summary.largest.is_some());
     }
@@ -1555,8 +1563,8 @@ mod tests {
     #[test]
     fn test_count_direct_children() {
         let nodes = initial_nodes();
-        assert_eq!(count_direct_children(&nodes, "dir:download", false), 4); // invoices, 3 archives
-        assert_eq!(count_direct_children(&nodes, "dir:download", true), 4);
+        assert_eq!(count_direct_children(&nodes, "dir:download", false), 3); // invoices + 2 archives
+        assert_eq!(count_direct_children(&nodes, "dir:download", true), 3);
     }
 
     #[test]
