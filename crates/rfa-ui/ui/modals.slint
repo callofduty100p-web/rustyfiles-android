@@ -1,0 +1,1016 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, IconButton, RfTextField, ToggleSwitch, Segmented, FileChip } from "widgets.slint";
+
+/// Overlay layer for all modals and snackbar. Non-interactive by default; the shell places it last so it is on top.
+/// Renders conditionally based on `VmStore.vm.*` visibility flags.
+export component ModalsView inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    clip: false;
+
+    // Snackbar — bottom-center pill/toast
+    Rectangle {
+        visible: VmStore.vm.snackbar.visible;
+        width: min(parent.width - 32px, 448px);
+        height: 56px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.width < 768px ? 84px : 24px);
+        background: #2B2B2B;
+        border-radius: 10px;
+        clip: true;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-y: 4px;
+        drop-shadow-color: #2B2B2B;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("snackbar-dismiss", "", "", false); }
+        }
+
+        HorizontalLayout {
+            width: parent.width;
+            height: parent.height;
+            alignment: center;
+            spacing: 12px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            padding-left: 16px;
+            padding-right: 16px;
+
+            Text {
+                text: VmStore.vm.snackbar.message;
+                color: #F5F5F5;
+                font-size: 14px;
+                font-weight: 400;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                width: parent.width - (VmStore.vm.snackbar.has-action ? 100px : 0);
+            }
+
+            if VmStore.vm.snackbar.has-action : Text {
+                text: VmStore.vm.snackbar.action-label;
+                color: #FFB74D;
+                font-size: 14px;
+                font-weight: 700;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    clicked => { AppActions.action("snackbar-action", "", "", false); }
+                }
+            }
+        }
+    }
+
+    // TEXT PROMPT
+    Rectangle {
+        visible: VmStore.vm.prompt.visible;
+        width: parent.width;
+        height: parent.height;
+        background: #2B2B2B;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("prompt-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 448px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width;
+                padding-top: 20px;
+                padding-bottom: 20px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                alignment: center;
+
+                Text {
+                    text: VmStore.vm.prompt.title;
+                    color: #1C1B1F;
+                    font-size: 18px;
+                    font-weight: 600;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                if VmStore.vm.prompt.message != "" : Text {
+                    text: VmStore.vm.prompt.message;
+                    color: #55525A;
+                    font-size: 13px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                RfTextField {
+                    text: VmStore.vm.prompt.value;
+                    placeholder: VmStore.vm.prompt.placeholder;
+                    compact: false;
+                    clearable: true;
+                    edited(v) => { AppActions.action("prompt-set", v, "", false); }
+                    accepted => { AppActions.action("prompt-confirm", "", "", false); }
+                    cleared => { AppActions.action("prompt-set", "", "", false); }
+                    width: parent.width;
+                }
+
+                if VmStore.vm.prompt.error != "" : Text {
+                    text: VmStore.vm.prompt.error;
+                    color: #9E1414;
+                    font-size: 12px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    width: parent.width;
+                    alignment: end;
+                    spacing: 8px;
+
+                    RfButton {
+                        text: "Cancel";
+                        kind: "ghost";
+                        compact: false;
+                        clicked => { AppActions.action("prompt-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.prompt.confirm-label;
+                        kind: "primary";
+                        compact: false;
+                        clicked => { AppActions.action("prompt-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // BULK RENAME
+    Rectangle {
+        visible: VmStore.vm.bulk.visible;
+        width: parent.width;
+        height: parent.height;
+        background: #2B2B2B;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("bulk-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 512px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            ScrollView {
+                width: parent.width;
+                height: parent.height;
+                VerticalLayout {
+                    width: parent.width;
+                    padding-top: 20px;
+                    padding-bottom: 20px;
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    spacing: 16px;
+                    alignment: center;
+
+                    Text {
+                        text: VmStore.vm.bulk.title;
+                        color: #1C1B1F;
+                        font-size: 18px;
+                        font-weight: 600;
+                        width: parent.width;
+                        horizontal-alignment: center;
+                    }
+
+                    // Form grid: Find / Replace (2 columns)
+                    HorizontalLayout {
+                        width: parent.width;
+                        spacing: 12px;
+                        alignment: center;
+
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Find"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.pattern;
+                                placeholder: "Pattern";
+                                compact: false;
+                                edited(v) => { AppActions.action("bulk-set", "pattern", v, false); }
+                            }
+                        }
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Replace"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.replacement;
+                                placeholder: "Replacement";
+                                compact: false;
+                                edited(v) => { AppActions.action("bulk-set", "replacement", v, false); }
+                            }
+                        }
+                    }
+
+                    // Template (full width)
+                    VerticalLayout { spacing: 4px; width: parent.width;
+                        Text { text: "Template"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                        RfTextField {
+                            text: VmStore.vm.bulk.template;
+                            placeholder: "e.g. {name}_{num}.{ext}";
+                            compact: false;
+                            edited(v) => { AppActions.action("bulk-set", "template", v, false); }
+                            width: parent.width;
+                        }
+                    }
+
+                    // Toggles row
+                    HorizontalLayout {
+                        width: parent.width;
+                        spacing: 16px;
+                        alignment: start;
+
+                        ToggleSwitch {
+                            checked: VmStore.vm.bulk.use-regex;
+                            changed(flag) => { AppActions.action("bulk-toggle-regex", "", "", flag); }
+                        }
+                        Text { text: "Use regex"; color: #1C1B1F; font-size: 13px; vertical-alignment: center; }
+
+                        if VmStore.vm.bulk.transform-options.length > 0 : Segmented {
+                            options: VmStore.vm.bulk.transform-options;
+                            selected: VmStore.vm.bulk.transform;
+                            compact: true;
+                            picked(id) => { AppActions.action("bulk-set", "transform", id, false); }
+                            width: 200px;
+                        }
+                    }
+
+                    // Number position (if template or numbering used)
+                    if VmStore.vm.bulk.number-position != "" : HorizontalLayout {
+                        width: parent.width;
+                        spacing: 12px;
+                        alignment: start;
+
+                        Text { text: "Number position:"; color: #55525A; font-size: 13px; vertical-alignment: center; }
+                        RfButton {
+                            text: "At start";
+                            kind: VmStore.vm.bulk.number-position == "prefix" ? "primary" : "outline";
+                            compact: true;
+                            clicked => { AppActions.action("bulk-set", "number-position", "prefix", false); }
+                        }
+                        RfButton {
+                            text: "At end";
+                            kind: VmStore.vm.bulk.number-position == "suffix" ? "primary" : "outline";
+                            compact: true;
+                            clicked => { AppActions.action("bulk-set", "number-position", "suffix", false); }
+                        }
+                    }
+
+                    // Start number & padding (inline row) - show if start-number or padding has value
+                    if VmStore.vm.bulk.start-number != "" || VmStore.vm.bulk.padding != "" : HorizontalLayout {
+                        width: parent.width;
+                        spacing: 12px;
+                        alignment: start;
+
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Start number"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.start-number;
+                                placeholder: "0";
+                                compact: false;
+                                edited(v) => { AppActions.action("bulk-set", "start-number", v, false); }
+                            }
+                        }
+                        VerticalLayout { horizontal-stretch: 1; spacing: 4px;
+                            Text { text: "Padding (digits)"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            RfTextField {
+                                text: VmStore.vm.bulk.padding;
+                                placeholder: "2";
+                                compact: false;
+                                edited(v) => { AppActions.action("bulk-set", "padding", v, false); }
+                            }
+                        }
+                    }
+
+                    if VmStore.vm.bulk.regex-error != "" : Text {
+                        text: VmStore.vm.bulk.regex-error;
+                        color: #9E1414;
+                        font-size: 12px;
+                        width: parent.width;
+                        horizontal-alignment: center;
+                    }
+
+                    // Preview list
+                    Rectangle {
+                        width: parent.width;
+                        height: min(220px, VmStore.vm.bulk.rows.length * 40px + 44px);
+                        background: #F5F5F5;
+                        border-color: #E0DCE4;
+                        border-width: 1px;
+                        border-radius: 8px;
+                        clip: true;
+
+                        VerticalLayout {
+                            width: parent.width;
+                            spacing: 0;
+
+                            Rectangle {
+                                width: parent.width;
+                                height: 36px;
+                                background: #F5F5F5;
+                                border-color: #E0DCE4;
+                                border-width: 1px;
+                                HorizontalLayout {
+                                    width: parent.width;
+                                    padding-top: 0;
+                                    padding-bottom: 0;
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 8px;
+                                    alignment: center;
+                                    Text { text: "Preview"; color: #55525A; font-size: 12px; font-weight: 500; }
+                                    Text {
+                                        text: VmStore.vm.bulk.summary;
+                                        color: #55525A;
+                                        font-size: 12px;
+                                        font-family: "monospace";
+                                        horizontal-alignment: right;
+                                    }
+                                }
+                            }
+
+                            ScrollView {
+                                width: parent.width;
+                                height: parent.height - 36px;
+                                VerticalLayout {
+                                    width: parent.width;
+                                    spacing: 0;
+                                    for row[i] in VmStore.vm.bulk.rows : Rectangle {
+                                        width: parent.width;
+                                        height: 40px;
+                                        border-color: #E0DCE4;
+                                        border-width: i > 0 ? 0.5px : 0;
+                                        background: transparent;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            padding-top: 0;
+                                            padding-bottom: 0;
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 8px;
+                                            alignment: center;
+
+                                            Text {
+                                                text: row.old-name;
+                                                color: row.has-error ? #9E1414 : #55525A;
+                                                font-size: 13px;
+                                                font-family: "monospace";
+                                                width: parent.width * 0.4;
+                                                horizontal-alignment: left;
+                                                overflow: elide;
+                                            }
+
+                                            AppIcon { name: "chevron-right"; size: 16px; color: #6E6A73; }
+
+                                            Text {
+                                                text: row.new-name;
+                                                color: row.has-error ? #9E1414 : (row.new-name != row.old-name ? #B85100 : #6E6A73);
+                                                font-size: 13px;
+                                                font-family: "monospace";
+                                                font-weight: row.new-name != row.old-name ? 600 : 400;
+                                                width: parent.width * 0.4;
+                                                horizontal-alignment: left;
+                                                overflow: elide;
+                                            }
+
+                                            if row.has-error && row.error != "" : Text {
+                                                text: row.error;
+                                                color: #9E1414;
+                                                font-size: 12px;
+                                                horizontal-alignment: right;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Summary counts
+                    HorizontalLayout {
+                        width: parent.width;
+                        spacing: 16px;
+                        alignment: center;
+                        Text { text: "Valid: " + VmStore.vm.bulk.valid-count; color: #007A33; font-size: 12px; }
+                        Text { text: "Errors: " + VmStore.vm.bulk.error-count; color: #9E1414; font-size: 12px; }
+                    }
+
+                    HorizontalLayout {
+                        width: parent.width;
+                        alignment: end;
+                        spacing: 8px;
+                        RfButton {
+                            text: "Cancel";
+                            kind: "ghost";
+                            clicked => { AppActions.action("bulk-cancel", "", "", false); }
+                        }
+                        RfButton {
+                            text: VmStore.vm.bulk.confirm-label;
+                            kind: "primary";
+                            enabled: VmStore.vm.bulk.can-confirm;
+                            clicked => { AppActions.action("bulk-confirm", "", "", false); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // CONFLICT
+    Rectangle {
+        visible: VmStore.vm.conflict.visible;
+        width: parent.width;
+        height: parent.height;
+        background: #2B2B2B;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("conflict-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 448px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width;
+                padding-top: 20px;
+                padding-bottom: 20px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                alignment: center;
+
+                Text {
+                    text: VmStore.vm.conflict.title;
+                    color: #1C1B1F;
+                    font-size: 18px;
+                    font-weight: 600;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                if VmStore.vm.conflict.message != "" : Text {
+                    text: VmStore.vm.conflict.message;
+                    color: #55525A;
+                    font-size: 13px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    width: parent.width;
+                    background: #F5F5F5;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 8px;
+                    VerticalLayout {
+                        width: parent.width;
+                        spacing: 4px;
+                        Text {
+                            text: VmStore.vm.conflict.source-name;
+                            color: #1C1B1F;
+                            font-size: 13px;
+                            font-weight: 500;
+                            font-family: "monospace";
+                            width: parent.width;
+                            horizontal-alignment: left;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "Existing: " + VmStore.vm.conflict.existing-name;
+                            color: #55525A;
+                            font-size: 12px;
+                            font-family: "monospace";
+                            width: parent.width;
+                            horizontal-alignment: left;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    width: parent.width;
+                    spacing: 8px;
+                    for opt in VmStore.vm.conflict.policy-options : Rectangle {
+                        width: parent.width;
+                        height: 44px;
+                        background: opt.active ? #FFE0B2 : transparent;
+                        border-color: #E0DCE4;
+                        border-width: 1px;
+                        border-radius: 8px;
+                        TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            clicked => { AppActions.action("conflict-set-policy", opt.id, "", false); }
+                        }
+                        HorizontalLayout {
+                            width: parent.width;
+                            padding-top: 0;
+                            padding-bottom: 0;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            alignment: center;
+                            Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                border-color: opt.active ? #FF9800 : #C2BCC7;
+                                border-width: 2px;
+                                border-radius: 10px;
+                                Rectangle {
+                                    width: 10px;
+                                    height: 10px;
+                                    x: 5px;
+                                    y: 5px;
+                                    background: opt.active ? #FF9800 : transparent;
+                                    border-radius: 5px;
+                                    visible: opt.active;
+                                }
+                            }
+                            Text {
+                                text: opt.label;
+                                color: opt.active ? #4A2500 : #1C1B1F;
+                                font-size: 14px;
+                                font-weight: opt.active ? 500 : 400;
+                            }
+                        }
+                    }
+                }
+
+                if VmStore.vm.conflict.count > 1 : Rectangle {
+                    width: parent.width;
+                    height: 44px;
+                    TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => { AppActions.action("conflict-apply-all", "", "", !VmStore.vm.conflict.apply-to-all); }
+                    }
+                    HorizontalLayout {
+                        width: parent.width;
+                        padding-top: 0;
+                        padding-bottom: 0;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 10px;
+                        alignment: center;
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            border-color: VmStore.vm.conflict.apply-to-all ? #FF9800 : #C2BCC7;
+                            border-width: 2px;
+                            border-radius: 4px;
+                            background: VmStore.vm.conflict.apply-to-all ? #FF9800 : transparent;
+                            Rectangle {
+                                width: 10px;
+                                height: 10px;
+                                x: 5px;
+                                y: 5px;
+                                background: #1F1200;
+                                visible: VmStore.vm.conflict.apply-to-all;
+                            }
+                        }
+                        Text {
+                            text: "Apply to all " + VmStore.vm.conflict.count + " remaining conflicts";
+                            color: #1C1B1F;
+                            font-size: 13px;
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    width: parent.width;
+                    alignment: end;
+                    spacing: 8px;
+                    RfButton {
+                        text: "Cancel";
+                        kind: "ghost";
+                        clicked => { AppActions.action("conflict-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.conflict.confirm-label;
+                        kind: "primary";
+                        clicked => { AppActions.action("conflict-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // FOLDER PICKER
+    Rectangle {
+        visible: VmStore.vm.picker.visible;
+        width: parent.width;
+        height: parent.height;
+        background: #2B2B2B;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("picker-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 448px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width;
+                padding-top: 20px;
+                padding-bottom: 20px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                alignment: center;
+
+                Text {
+                    text: VmStore.vm.picker.title;
+                    color: #1C1B1F;
+                    font-size: 18px;
+                    font-weight: 600;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                if VmStore.vm.picker.message != "" : Text {
+                    text: VmStore.vm.picker.message;
+                    color: #55525A;
+                    font-size: 13px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    width: parent.width;
+                    height: min(280px, VmStore.vm.picker.options.length * 48px + 8px);
+                    background: #F5F5F5;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 8px;
+                    clip: true;
+
+                    ScrollView {
+                        width: parent.width;
+                        height: parent.height;
+                        VerticalLayout {
+                            width: parent.width;
+                            spacing: 0;
+                            for opt in VmStore.vm.picker.options : Rectangle {
+                                width: parent.width;
+                                height: 48px;
+                                background: opt.selected ? #FFE0B2 : transparent;
+                                border-color: #E0DCE4;
+                                border-width: 0.5px;
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    clicked => { AppActions.action("picker-select", opt.id, "", false); }
+                                }
+                                HorizontalLayout {
+                                    width: parent.width;
+                                    padding-top: 0;
+                                    padding-bottom: 0;
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    spacing: 10px;
+                                    alignment: center;
+                                    AppIcon { name: "folder"; size: 20px; color: #B85100; }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 0;
+                                        Text {
+                                            text: opt.label;
+                                            color: opt.selected ? #4A2500 : #1C1B1F;
+                                            font-size: 13px;
+                                            font-weight: opt.selected ? 500 : 400;
+                                            horizontal-alignment: left;
+                                            overflow: elide;
+                                        }
+                                        Text {
+                                            text: opt.path;
+                                            color: opt.selected ? #4A2500 : #55525A;
+                                            font-size: 11px;
+                                            horizontal-alignment: left;
+                                            overflow: elide;
+                                        }
+                                    }
+                                    if opt.selected : AppIcon { name: "check"; size: 18px; color: #FF9800; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if VmStore.vm.picker.selected-path != "" : Rectangle {
+                    width: parent.width;
+                    background: #F5F5F5;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 8px;
+                    Text {
+                        text: VmStore.vm.picker.selected-path;
+                        color: #55525A;
+                        font-size: 12px;
+                        font-family: "monospace";
+                        width: parent.width;
+                        horizontal-alignment: left;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    width: parent.width;
+                    alignment: end;
+                    spacing: 8px;
+                    RfButton {
+                        text: "Cancel";
+                        kind: "ghost";
+                        clicked => { AppActions.action("picker-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.picker.confirm-label;
+                        kind: "primary";
+                        clicked => { AppActions.action("picker-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // COMPRESS
+    Rectangle {
+        visible: VmStore.vm.compress.visible;
+        width: parent.width;
+        height: parent.height;
+        background: #2B2B2B;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("compress-cancel", "", "", false); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 448px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                width: parent.width;
+                padding-top: 20px;
+                padding-bottom: 20px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                alignment: center;
+
+                Text {
+                    text: VmStore.vm.compress.title;
+                    color: #1C1B1F;
+                    font-size: 18px;
+                    font-weight: 600;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                VerticalLayout {
+                    width: parent.width;
+                    spacing: 6px;
+                    Text { text: "Archive name"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                    RfTextField {
+                        text: VmStore.vm.compress.name;
+                        placeholder: "archive_bundle";
+                        compact: false;
+                        edited(v) => { AppActions.action("compress-set", "name", v, false); }
+                        width: parent.width;
+                    }
+                }
+
+                VerticalLayout {
+                    width: parent.width;
+                    spacing: 6px;
+                    Text { text: "Format"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                    if VmStore.vm.compress.format-options.length > 0 : Segmented {
+                        options: VmStore.vm.compress.format-options;
+                        selected: VmStore.vm.compress.format;
+                        compact: true;
+                        picked(id) => { AppActions.action("compress-set", "format", id, false); }
+                        width: parent.width;
+                    }
+                }
+
+                if VmStore.vm.compress.item-count-label != "" : Text {
+                    text: VmStore.vm.compress.item-count-label;
+                    color: #55525A;
+                    font-size: 12px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                if VmStore.vm.compress.message != "" : Text {
+                    text: VmStore.vm.compress.message;
+                    color: #55525A;
+                    font-size: 13px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                if VmStore.vm.compress.error != "" : Text {
+                    text: VmStore.vm.compress.error;
+                    color: #9E1414;
+                    font-size: 12px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    width: parent.width;
+                    alignment: end;
+                    spacing: 8px;
+                    RfButton {
+                        text: "Cancel";
+                        kind: "ghost";
+                        clicked => { AppActions.action("compress-cancel", "", "", false); }
+                    }
+                    RfButton {
+                        text: VmStore.vm.compress.confirm-label;
+                        kind: "primary";
+                        clicked => { AppActions.action("compress-confirm", "", "", false); }
+                    }
+                }
+            }
+        }
+    }
+
+    // PROPERTIES
+    Rectangle {
+        visible: VmStore.vm.properties.visible;
+        width: parent.width;
+        height: parent.height;
+        background: #2B2B2B;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppActions.action("props-close", "", "", false); }
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 448px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            ScrollView {
+                width: parent.width;
+                height: parent.height;
+                VerticalLayout {
+                    width: parent.width;
+                    padding-top: 20px;
+                    padding-bottom: 20px;
+                    padding-left: 24px;
+                    padding-right: 24px;
+                    spacing: 16px;
+                    alignment: center;
+
+                    Text {
+                        text: VmStore.vm.properties.title;
+                        color: #1C1B1F;
+                        font-size: 18px;
+                        font-weight: 600;
+                        width: parent.width;
+                        horizontal-alignment: center;
+                    }
+
+                    if VmStore.vm.properties.node.id != "" : HorizontalLayout {
+                        width: parent.width;
+                        spacing: 12px;
+                        alignment: center;
+                        FileChip {
+                            node: VmStore.vm.properties.node;
+                            size: "lg";
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: VmStore.vm.properties.node.name;
+                                color: #1C1B1F;
+                                font-size: 15px;
+                                font-weight: 500;
+                                horizontal-alignment: left;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    if VmStore.vm.properties.digest != "" : Rectangle {
+                        width: parent.width;
+                        background: #F5F5F5;
+                        border-color: #E0DCE4;
+                        border-width: 1px;
+                        border-radius: 8px;
+                        Text {
+                            text: VmStore.vm.properties.digest;
+                            color: #55525A;
+                            font-size: 12px;
+                            font-family: "monospace";
+                            width: parent.width;
+                            horizontal-alignment: left;
+                            overflow: elide;
+                        }
+                    }
+
+                    VerticalLayout {
+                        width: parent.width;
+                        spacing: 8px;
+                        for prop in VmStore.vm.properties.rows : HorizontalLayout {
+                            width: parent.width;
+                            spacing: 16px;
+                            alignment: center;
+                            Text {
+                                text: prop.label;
+                                color: #55525A;
+                                font-size: 12px;
+                                width: parent.width * 0.35;
+                                horizontal-alignment: left;
+                            }
+                            Text {
+                                text: prop.value;
+                                color: #1C1B1F;
+                                font-size: 13px;
+                                font-family: prop.mono ? "monospace" : "sans-serif";
+                                width: parent.width * 0.65;
+                                horizontal-alignment: right;
+                                overflow: elide;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        width: parent.width;
+                        alignment: end;
+                        spacing: 8px;
+                        RfButton {
+                            text: VmStore.vm.properties.confirm-label;
+                            kind: "tonal";
+                            clicked => { AppActions.action("props-close", "", "", false); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,634 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, IconButton, FileChip } from "widgets.slint";
+
+/// Full-window overlay for Quick Preview (VmStore.vm.preview).
+/// Visible only when `preview.visible`. Dark canvas, top bar, body by kind, bottom toolbar.
+export component PreviewView inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    visible: VmStore.vm.preview.visible;
+    background: #0D0D0D;
+    clip: true;
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        spacing: 0;
+
+        // TOP BAR (56px)
+        Rectangle {
+            width: parent.width;
+            height: 56px;
+            background: #ECECEC;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            HorizontalLayout {
+                width: parent.width;
+                height: parent.height;
+                padding-top: 0;
+                padding-bottom: 0;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 12px;
+                alignment: center;
+
+                IconButton {
+                    icon: "x";
+                    size: 40px;
+                    icon-size: 20px;
+                    enabled: true;
+                    clicked => { AppActions.action("preview-close", "", "", false); }
+                }
+
+                VerticalLayout {
+                    width: parent.width - 120px;
+                    spacing: 2px;
+                    alignment: center;
+                    Text {
+                        text: VmStore.vm.preview.title;
+                        color: #F5F5F5;
+                        font-size: 15px;
+                        font-weight: 500;
+                        width: parent.width;
+                        horizontal-alignment: left;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: VmStore.vm.preview.subtitle;
+                        color: #BDBDBD;
+                        font-size: 12px;
+                        width: parent.width;
+                        horizontal-alignment: left;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    width: 120px;
+                    spacing: 4px;
+                    alignment: end;
+
+                    if VmStore.vm.preview.kind == "image" : HorizontalLayout {
+                        spacing: 0;
+                        IconButton {
+                            icon: "zoom-out";
+                            size: 36px;
+                            icon-size: 18px;
+                            enabled: VmStore.vm.preview.zoom > 0.5;
+                            clicked => { AppActions.action("preview-zoom", "out", "", false); }
+                        }
+                        IconButton {
+                            icon: "";
+                            size: 36px;
+                            icon-size: 18px;
+                            label: VmStore.vm.preview.zoom-label;
+                            enabled: true;
+                            clicked => { AppActions.action("preview-zoom", "reset", "", false); }
+                        }
+                        IconButton {
+                            icon: "zoom-in";
+                            size: 36px;
+                            icon-size: 18px;
+                            enabled: VmStore.vm.preview.zoom < 4.0;
+                            clicked => { AppActions.action("preview-zoom", "in", "", false); }
+                        }
+                        IconButton {
+                            icon: "rotate-cw";
+                            size: 36px;
+                            icon-size: 18px;
+                            clicked => { AppActions.action("preview-rotate", "cw", "", false); }
+                        }
+                    }
+
+                    IconButton {
+                        icon: "info";
+                        size: 36px;
+                        icon-size: 18px;
+                        active: false;
+                        clicked => { /* Info drawer handled by Rust if needed */ }
+                    }
+                }
+            }
+        }
+
+        // BODY - scrollable viewport
+        ScrollView {
+            width: parent.width;
+            height: parent.height - 56px - 72px;
+            VerticalLayout {
+                width: parent.width;
+                padding: 24px;
+                spacing: 16px;
+                alignment: start;
+
+                // Content by kind
+                if VmStore.vm.preview.kind == "image" : Rectangle {
+                    width: min(parent.width - 48px, 800px);
+                    height: min(root.height - 200px, 600px);
+                    background: transparent;
+                    clip: false;
+
+                    if Assets.has-thumb(VmStore.vm.preview.node.thumb-index) : Rectangle {
+                        width: parent.width;
+                        height: parent.height;
+                        clip: true;
+                        // Wrapper for zoom/rotate transform
+                        Rectangle {
+                            width: parent.width * VmStore.vm.preview.zoom;
+                            height: parent.height * VmStore.vm.preview.zoom;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            transform-rotation: VmStore.vm.preview.rotation * 1deg;
+                            Image {
+                                source: Assets.thumbs[VmStore.vm.preview.node.thumb-index];
+                                width: parent.width;
+                                height: parent.height;
+                                image-fit: contain;
+                            }
+                        }
+                    }
+                    if !(Assets.has-thumb(VmStore.vm.preview.node.thumb-index)) : FileChip {
+                        node: VmStore.vm.preview.node;
+                        size: "lg";
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+
+                if !(VmStore.vm.preview.kind == "image") && (VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") : Rectangle {
+                    width: min(parent.width - 48px, 400px);
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 16px;
+                    clip: true;
+                    VerticalLayout {
+                        width: parent.width;
+                        padding: 24px;
+                        spacing: 16px;
+                        alignment: center;
+
+                        Text {
+                            text: (VmStore.vm.preview.kind == "video" ? "Video clip" : "Audio track") + " · " + VmStore.vm.preview.type-label;
+                            color: #BDBDBD;
+                            font-size: 12px;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                        }
+
+                        FileChip {
+                            node: VmStore.vm.preview.node;
+                            size: "lg";
+                        }
+
+                        Text {
+                            text: VmStore.vm.preview.node.name;
+                            color: #F5F5F5;
+                            font-size: 18px;
+                            font-weight: 600;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if VmStore.vm.preview.dimensions-label != "" : Text {
+                            text: VmStore.vm.preview.dimensions-label + " · " + VmStore.vm.preview.size-label;
+                            color: #BDBDBD;
+                            font-size: 13px;
+                            font-family: "monospace";
+                            width: parent.width;
+                            horizontal-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: parent.width;
+                            height: 6px;
+                            background: #BDBDBD;
+                            border-radius: 3px;
+                            Rectangle {
+                                width: parent.width * 0.5;
+                                height: 6px;
+                                background: #FF9800;
+                                border-radius: 3px;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            width: parent.width;
+                            spacing: 8px;
+                            Text { text: VmStore.vm.preview.duration-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                            Text { text: VmStore.vm.preview.duration-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; horizontal-alignment: right; }
+                        }
+
+                        RfButton {
+                            text: "Play preview";
+                            icon: "play";
+                            kind: "primary";
+                            clicked => { /* Visual only */ }
+                        }
+
+                        Text {
+                            text: "On Android, media opens via FileProvider in your default system player.";
+                            color: #BDBDBD;
+                            font-size: 12px;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && (VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") : Rectangle {
+                    width: min(parent.width - 48px, 800px);
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 16px;
+                    clip: true;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        spacing: 0;
+
+                        Rectangle {
+                            width: parent.width;
+                            height: 40px;
+                            background: #F5F5F5;
+                            border-color: #E0DCE4;
+                            border-width: 1px;
+                            HorizontalLayout {
+                                width: parent.width;
+                                padding-top: 0;
+                                padding-bottom: 0;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                spacing: 12px;
+                                alignment: center;
+                                Text {
+                                    text: "UTF-8 · " + VmStore.vm.preview.lines.length + " lines" + (VmStore.vm.preview.text-truncated ? " (truncated)" : "");
+                                    color: #BDBDBD;
+                                    font-size: 12px;
+                                    font-family: "monospace";
+                                }
+                                HorizontalLayout {
+                                    spacing: 0;
+                                    Rectangle {
+                                        height: 28px;
+                                        background: transparent;
+                                        border-radius: 6px;
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => { /* VM handles view mode */ }
+                                        }
+                                        Text { text: "Text"; color: #F5F5F5; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                    }
+                                    Rectangle {
+                                        height: 28px;
+                                        background: transparent;
+                                        border-radius: 6px;
+                                        TouchArea {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            clicked => { /* VM handles view mode */ }
+                                        }
+                                        Text { text: "Hex"; color: #BDBDBD; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                                    }
+                                }
+                                Text { text: VmStore.vm.preview.size-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                            }
+                        }
+
+                        // Content area - use ScrollView for long content
+                        ScrollView {
+                            width: parent.width;
+                            height: min(400px, VmStore.vm.preview.lines.length * 21px + 16px);
+                            VerticalLayout {
+                                width: parent.width;
+                                padding: 16px;
+                                spacing: 0;
+                                for line[i] in VmStore.vm.preview.lines : HorizontalLayout {
+                                    width: parent.width;
+                                    spacing: 16px;
+                                    Text {
+                                        text: line.number;
+                                        color: #7C7369;
+                                        font-size: 13px;
+                                        font-family: "monospace";
+                                        width: 48px;
+                                        horizontal-alignment: right;
+                                    }
+                                    Text {
+                                        text: line.text;
+                                        color: #F5F0E8;
+                                        font-size: 13px;
+                                        font-family: "monospace";
+                                        width: parent.width - 64px;
+                                        horizontal-alignment: left;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+
+                        // Hex view (conditionally shown - VM would toggle)
+                        if VmStore.vm.preview.hex-rows.length > 0 : ScrollView {
+                            width: parent.width;
+                            height: min(400px, VmStore.vm.preview.hex-rows.length * 22px + 16px);
+                            VerticalLayout {
+                                width: parent.width;
+                                padding: 16px;
+                                spacing: 0;
+                                for row in VmStore.vm.preview.hex-rows : HorizontalLayout {
+                                    width: parent.width;
+                                    spacing: 20px;
+                                    Text { text: row.offset; color: #A99F93; font-size: 13px; font-family: "monospace"; width: 80px; }
+                                    Text { text: row.bytes; color: #F5F0E8; font-size: 13px; font-family: "monospace"; }
+                                    Text { text: row.ascii; color: #FF9A68; font-size: 13px; font-family: "monospace"; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && VmStore.vm.preview.kind == "archive" : Rectangle {
+                    width: min(parent.width - 48px, 500px);
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 16px;
+                    clip: true;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        padding: 24px;
+                        spacing: 16px;
+                        alignment: center;
+
+                        HorizontalLayout {
+                            width: parent.width;
+                            spacing: 16px;
+                            alignment: center;
+                            Rectangle {
+                                width: 48px;
+                                height: 48px;
+                                background: #FFE0B2;
+                                border-radius: 12px;
+                                AppIcon { name: "archive"; size: 24px; color: #B85100; x: 12px; y: 12px; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Text {
+                                    text: VmStore.vm.preview.node.name;
+                                    color: #F5F5F5;
+                                    font-size: 17px;
+                                    font-weight: 600;
+                                    horizontal-alignment: left;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    text: VmStore.vm.preview.type-label + " · " + VmStore.vm.preview.archive-count-label + " · " + VmStore.vm.preview.size-label;
+                                    color: #BDBDBD;
+                                    font-size: 13px;
+                                    font-family: "monospace";
+                                    horizontal-alignment: left;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: parent.width;
+                            height: min(260px, VmStore.vm.preview.archive-rows.length * 36px + 8px);
+                            background: #F5F5F5;
+                            border-color: #E0DCE4;
+                            border-width: 1px;
+                            border-radius: 8px;
+
+                            ScrollView {
+                                width: parent.width;
+                                height: parent.height;
+                                VerticalLayout {
+                                    width: parent.width;
+                                    spacing: 0;
+                                    for entry in VmStore.vm.preview.archive-rows : Rectangle {
+                                        width: parent.width;
+                                        height: 36px;
+                                        border-color: #E0DCE4;
+                                        border-width: 0.5px;
+                                        background: transparent;
+                                        HorizontalLayout {
+                                            width: parent.width;
+                                            padding-top: 0;
+                                            padding-bottom: 0;
+                                            padding-left: 12px;
+                                            padding-right: 12px;
+                                            spacing: 12px;
+                                            alignment: center;
+                                            AppIcon {
+                                                name: entry.is-dir ? "folder" : "file";
+                                                size: 16px;
+                                                color: #BDBDBD;
+                                            }
+                                            Text {
+                                                text: entry.name;
+                                                color: #F5F5F5;
+                                                font-size: 13px;
+                                                font-family: "monospace";
+                                                width: parent.width - entry.depth * 16px - 120px;
+                                                horizontal-alignment: left;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: entry.size-label;
+                                                color: #BDBDBD;
+                                                font-size: 12px;
+                                                font-family: "monospace";
+                                                width: 80px;
+                                                horizontal-alignment: right;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            width: parent.width;
+                            spacing: 12px;
+                            alignment: center;
+                            if VmStore.vm.preview.can-extract : RfButton {
+                                text: "Extract here";
+                                icon: "folder-open";
+                                kind: "outline";
+                                clicked => { AppActions.action("preview-extract", "", "", false); }
+                            }
+                            if VmStore.vm.preview.is-archive : RfButton {
+                                text: "Browse as folder";
+                                icon: "folder-open";
+                                kind: "primary";
+                                clicked => { AppActions.action("preview-open-archive", "", "", false); }
+                            }
+                        }
+                    }
+                }
+
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && VmStore.vm.preview.kind == "binary" : Rectangle {
+                    width: min(parent.width - 48px, 600px);
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 16px;
+                    clip: true;
+
+                    ScrollView {
+                        width: parent.width;
+                        height: min(400px, VmStore.vm.preview.hex-rows.length * 22px + 16px);
+                        VerticalLayout {
+                            width: parent.width;
+                            padding: 16px;
+                            spacing: 0;
+                            for row in VmStore.vm.preview.hex-rows : HorizontalLayout {
+                                width: parent.width;
+                                spacing: 20px;
+                                Text { text: row.offset; color: #A99F93; font-size: 13px; font-family: "monospace"; width: 80px; }
+                                Text { text: row.bytes; color: #F5F0E8; font-size: 13px; font-family: "monospace"; }
+                                Text { text: row.ascii; color: #FF9A68; font-size: 13px; font-family: "monospace"; }
+                            }
+                        }
+                    }
+                }
+
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && !(VmStore.vm.preview.kind == "binary") && VmStore.vm.preview.kind == "folder" : Rectangle {
+                    width: min(parent.width - 48px, 400px);
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 16px;
+                    clip: true;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        padding: 32px;
+                        spacing: 16px;
+                        alignment: center;
+                        AppIcon { name: "folder-open"; size: 64px; color: #B85100; }
+                        Text {
+                            text: VmStore.vm.preview.node.name;
+                            color: #F5F5F5;
+                            font-size: 18px;
+                            font-weight: 600;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                        if VmStore.vm.preview.node.child-count-label != "" : Text {
+                            text: VmStore.vm.preview.node.child-count-label;
+                            color: #BDBDBD;
+                            font-size: 13px;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                if !(VmStore.vm.preview.kind == "image") && !(VmStore.vm.preview.kind == "video" || VmStore.vm.preview.kind == "audio") && !(VmStore.vm.preview.kind == "text" || VmStore.vm.preview.kind == "code") && !(VmStore.vm.preview.kind == "archive") && !(VmStore.vm.preview.kind == "binary") && !(VmStore.vm.preview.kind == "folder") : Rectangle {
+                    width: min(parent.width - 48px, 400px);
+                    background: #ECECEC;
+                    border-color: #E0DCE4;
+                    border-width: 1px;
+                    border-radius: 16px;
+                    clip: true;
+
+                    VerticalLayout {
+                        width: parent.width;
+                        padding: 24px;
+                        spacing: 12px;
+                        alignment: center;
+                        AppIcon { name: "info"; size: 48px; color: #BDBDBD; }
+                        Text {
+                            text: VmStore.vm.preview.title;
+                            color: #F5F5F5;
+                            font-size: 17px;
+                            font-weight: 600;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: VmStore.vm.preview.subtitle;
+                            color: #BDBDBD;
+                            font-size: 13px;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        if VmStore.vm.preview.error-label != "" : Text {
+                            text: VmStore.vm.preview.error-label;
+                            color: #9E1414;
+                            font-size: 12px;
+                            width: parent.width;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // BOTTOM TOOLBAR (72px)
+        Rectangle {
+            width: parent.width;
+            height: 72px;
+            background: #ECECEC;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            HorizontalLayout {
+                width: parent.width;
+                height: parent.height;
+                padding-top: 0;
+                padding-bottom: 0;
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 8px;
+                alignment: center;
+
+                HorizontalLayout {
+                    spacing: 4px;
+
+                    if VmStore.vm.preview.kind == "image" : HorizontalLayout {
+                        spacing: 0;
+                        IconButton { icon: "zoom-out"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-zoom", "out", "", false); } }
+                        IconButton { icon: ""; size: 36px; icon-size: 18px; label: VmStore.vm.preview.zoom-label; clicked => { AppActions.action("preview-zoom", "reset", "", false); } }
+                        IconButton { icon: "zoom-in"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-zoom", "in", "", false); } }
+                        IconButton { icon: "rotate-ccw"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-rotate", "ccw", "", false); } }
+                        IconButton { icon: "rotate-cw"; size: 36px; icon-size: 18px; clicked => { AppActions.action("preview-rotate", "cw", "", false); } }
+                    }
+
+                    if VmStore.vm.preview.kind != "image" : HorizontalLayout {
+                        spacing: 0;
+                        IconButton { icon: "chevron-left"; size: 36px; icon-size: 18px; enabled: true; clicked => { AppActions.action("preview-prev", "", "", false); } }
+                        IconButton { icon: "chevron-right"; size: 36px; icon-size: 18px; enabled: true; clicked => { AppActions.action("preview-next", "", "", false); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 16px;
+                    Text { text: VmStore.vm.preview.zoom-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                    Text { text: VmStore.vm.preview.page-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                    if VmStore.vm.preview.digest-label != "" : Text { text: VmStore.vm.preview.digest-label; color: #BDBDBD; font-size: 12px; font-family: "monospace"; }
+                }
+
+                }
+
+                if VmStore.vm.preview.error-label != "" : Text {
+                    text: VmStore.vm.preview.error-label;
+                    color: #9E1414;
+                    font-size: 12px;
+                    width: 200px;
+                    horizontal-alignment: right;
+                }
+}
+}
+}

@@ -1,0 +1,11 @@
+# Spike build outputs (reference code only, never merged into app crates)
+**/target/
+**/build/
+**/.gradle/
+**/.kotlin/
+**/jniLibs/
+**/.cxx/
+*.apk
+*.aab
+local.properties
+*.log

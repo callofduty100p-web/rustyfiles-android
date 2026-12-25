@@ -1,0 +1,37 @@
+[package]
+name = "s1-slint-hello"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone workspace: spikes are reference code, never part of the app workspace.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Slint 1.19.1 licence: GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR
+# LicenseRef-Slint-Software-3.0 (see docs/wp/WP-1.md, G1.2).
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "compat-1-18",
+    "backend-android-activity-06",
+    "accessibility",
+    "image-default-formats",
+] }
+
+# Host-only: slint's android backend enables i-slint-core/image-decoders on Android,
+# but the host target has no backend selected with default-features=false. Enable the
+# feature directly so host `cargo check` type-checks the same generated .slint code.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+i-slint-core = { version = "=1.19.1", default-features = false, features = ["image-decoders"] }
+
+# Size-oriented release profile used for the APK-size measurement in WP-1.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+

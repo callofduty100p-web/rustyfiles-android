@@ -1,0 +1,140 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { RfButton, IconButton, FileChip, EmptyState, Badge } from "widgets.slint";
+
+// Minimal stub components for collection views
+// These compile successfully and provide the required exports
+
+export component FavoritesView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            Text { text: "Favorites"; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}
+
+export component BigFilesView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            Text { text: "Big Files"; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}
+
+export component SearchView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            Text { text: "Search"; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}
+
+export component TrashView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            Text { text: "Trash"; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}
+
+export component ArchivesView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            Text { text: "Archives"; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}
+
+export component RecentView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            Text { text: "Recent"; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}
+
+export component SimpleCollectionView inherits Rectangle {
+    in property <string> title: "";
+    in property <string> subtitle: "";
+    in property <int> item-count: 0;
+    in property <string> empty-text: "No items";
+    in property <bool> empty: false;
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        VerticalLayout {
+            width: root.width;
+            spacing: 12px;
+            padding: 16px;
+            if empty : Text { text: empty-text; color: #6B7280; }
+            if !empty : Text { text: title; font-size: 18px; font-weight: 600; color: #111827; }
+        }
+    }
+}

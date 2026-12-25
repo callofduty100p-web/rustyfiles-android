@@ -1,0 +1,431 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, JobVm, JournalVm } from "types.slint";
+import { IconButton, Badge, EmptyState, FileChip } from "widgets.slint";
+
+// ============================================================
+// Job row component (defined before OperationsView)
+// ============================================================
+component JobRow {
+    in property <JobVm> job-data;
+    in property <int> row-index;
+    callback on-pause;
+    callback on-resume;
+    callback on-cancel;
+
+    width: 100%;
+    height: 84px;
+
+    // Alternating row background
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #F5F5F5;
+    }
+
+    // Tone indicator box with icon
+    Rectangle {
+        x: 0;
+        y: 12px;
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        background: #ECECEC;
+    }
+
+    AppIcon {
+        x: 8px;
+        y: 20px;
+        name: job-data.icon;
+        size: 24px;
+        color: #55525A;
+    }
+
+    // Label and detail
+    VerticalLayout {
+        x: 52px;
+        y: 12px;
+        width: parent.width - 52px - 120px;
+        spacing: 4px;
+
+        Text {
+            text: job-data.label;
+            font-size: 14px;
+            font-weight: 500;
+            color: #1C1B1F;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+
+        Text {
+            text: job-data.detail + " · " + job-data.status-label;
+            font-size: 12px;
+            color: #55525A;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+    }
+
+    // Progress bar and labels
+    VerticalLayout {
+        x: parent.width - 110px;
+        y: 12px;
+        width: 100px;
+        alignment: end;
+        spacing: 2px;
+
+        // Progress bar (only when active)
+        if job-data.active && job-data.progress > 0 : Rectangle {
+            width: 100%;
+            height: 6px;
+            background: #EBE7EF;
+            border-radius: 3px;
+            clip: true;
+
+            Rectangle {
+                width: job-data.progress * parent.width / 100.0;
+                height: 100%;
+                background: #FF9800;
+                border-radius: 3px;
+            }
+        }
+
+        Text {
+            text: job-data.progress-label;
+            font-size: 11px;
+            font-family: "JetBrains Mono";
+            color: #55525A;
+        }
+
+        Text {
+            text: job-data.bytes-label;
+            font-size: 11px;
+            font-family: "JetBrains Mono";
+            color: #55525A;
+        }
+
+        Text {
+            text: job-data.time-label;
+            font-size: 11px;
+            font-family: "JetBrains Mono";
+            color: #55525A;
+        }
+    }
+
+    // Action buttons
+    HorizontalLayout {
+        x: parent.width - 100px;
+        y: 56px;
+        spacing: 4px;
+
+        if job-data.can-pause : IconButton {
+            icon: "pause";
+            size: 28px;
+            icon-size: 14px;
+            enabled: true;
+            label: "Pause";
+            clicked => { root.on-pause(); }
+        }
+
+        if job-data.can-resume : IconButton {
+            icon: "play";
+            size: 28px;
+            icon-size: 14px;
+            enabled: true;
+            label: "Resume";
+            clicked => { root.on-resume(); }
+        }
+
+        if job-data.can-cancel : IconButton {
+            icon: "x";
+            size: 28px;
+            icon-size: 14px;
+            enabled: true;
+            label: "Cancel";
+            danger: true;
+            clicked => { root.on-cancel(); }
+        }
+    }
+}
+
+// ============================================================
+// Journal row component (defined before OperationsView)
+// ============================================================
+component JournalRow {
+    in property <JournalVm> entry-data;
+    in property <int> row-index;
+
+    width: 100%;
+    height: 48px;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #F5F5F5;
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 12px;
+
+        // Tone indicator icon
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            background: #ECECEC;
+
+            AppIcon {
+                x: (parent.width - 18px) / 2;
+                y: (parent.height - 18px) / 2;
+                name: entry-data.icon;
+                size: 18px;
+                color: #55525A;
+            }
+        }
+
+        // Label and kind
+        VerticalLayout {
+            spacing: 2px;
+
+            Text {
+                text: entry-data.label;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            Text {
+                text: entry-data.kind-label + " · " + entry-data.time-label;
+                font-size: 12px;
+                color: #55525A;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+        }
+    }
+}
+
+// ============================================================
+// Operations view
+// ============================================================
+export component OperationsView inherits Rectangle {
+    width: 100%;
+    height: 100%;
+    background: #FFFFFF;
+
+    property <length> content-padding: root.width < 768px ? 16px : 24px;
+    property <length> card-radius: 12px;
+    property <length> header-height: 64px;
+
+    // Phone header area
+    Rectangle {
+        width: 100%;
+        height: header-height;
+        background: #F5F5F5;
+
+        Text {
+            y: 20px;
+            text: VmStore.vm.operations.jobs-title;
+            font-size: 20px;
+            font-weight: 600;
+            color: #1C1B1F;
+        }
+
+        // Undo/Redo buttons
+        HorizontalLayout {
+            x: parent.width - 180px;
+            y: 16px;
+            spacing: 8px;
+
+            IconButton {
+                icon: "undo-2";
+                size: 32px;
+                icon-size: 16px;
+                enabled: VmStore.vm.operations.can-undo;
+                label: VmStore.vm.operations.undo-label;
+                clicked => {
+                    AppActions.action("undo", "", "", false);
+                }
+            }
+
+            IconButton {
+                icon: "redo-2";
+                size: 32px;
+                icon-size: 16px;
+                enabled: VmStore.vm.operations.can-redo;
+                label: VmStore.vm.operations.redo-label;
+                clicked => {
+                    AppActions.action("redo", "", "", false);
+                }
+            }
+        }
+    }
+
+    ScrollView {
+        width: 100%;
+        y: header-height;
+        height: parent.height - header-height - (root.width < 768px ? 80px : 0);
+
+        VerticalLayout {
+            width: 100%;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            padding-left: content-padding;
+            padding-right: content-padding;
+            spacing: 16px;
+
+            // Job queue card
+            Rectangle {
+                width: 100%;
+                background: #F5F5F5;
+                border-width: 1px;
+                border-color: #EBE7EF;
+                border-radius: card-radius;
+                clip: true;
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 0;
+
+                    // Card header
+                    Rectangle {
+                        width: 100%;
+                        height: 48px;
+                        background: #F5F5F5;
+
+                        HorizontalLayout {
+                            width: 100%;
+                            alignment: center;
+                            spacing: 8px;
+
+                            Text {
+                                text: VmStore.vm.operations.jobs-title;
+                                font-size: 14px;
+                                font-weight: 600;
+                                color: #1C1B1F;
+                            }
+
+                            // Active count badge
+                            if VmStore.vm.operations.active-count > 0 : Badge {
+                                text: VmStore.vm.operations.active-count;
+                                bg: #FFE0B2;
+                                fg: #4A2500;
+                            }
+
+                            HorizontalLayout { spacing: 0; }
+
+                            // Undo/Redo buttons (duplicate for desktop visibility)
+                            if root.width >= 768px : HorizontalLayout {
+                                spacing: 8px;
+
+                                IconButton {
+                                    icon: "undo-2";
+                                    size: 28px;
+                                    icon-size: 14px;
+                                    enabled: VmStore.vm.operations.can-undo;
+                                    label: VmStore.vm.operations.undo-label;
+                                    clicked => {
+                                        AppActions.action("undo", "", "", false);
+                                    }
+                                }
+
+                                IconButton {
+                                    icon: "redo-2";
+                                    size: 28px;
+                                    icon-size: 14px;
+                                    enabled: VmStore.vm.operations.can-redo;
+                                    label: VmStore.vm.operations.redo-label;
+                                    clicked => {
+                                        AppActions.action("redo", "", "", false);
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Job list
+                    if VmStore.vm.operations.jobs-empty : Rectangle {
+                        width: 100%;
+                        EmptyState {
+                            icon: "layout-grid";
+                            title: "No active jobs";
+                            detail: "Copy, move, extract, or send files to track progress here.";
+                        }
+                    }
+                    if !(VmStore.vm.operations.jobs-empty) : VerticalLayout {
+                        width: 100%;
+                        spacing: 0;
+
+                        for job[i] in VmStore.vm.operations.jobs : JobRow {
+                            job-data: job;
+                            row-index: i;
+                            on-pause => {
+                                AppActions.action("job-pause", job.id, "", false);
+                            }
+                            on-resume => {
+                                AppActions.action("job-resume", job.id, "", false);
+                            }
+                            on-cancel => {
+                                AppActions.action("job-cancel", job.id, "", false);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Journal card
+            Rectangle {
+                width: 100%;
+                background: #F5F5F5;
+                border-width: 1px;
+                border-color: #EBE7EF;
+                border-radius: card-radius;
+                clip: true;
+
+                VerticalLayout {
+                    width: 100%;
+                    spacing: 0;
+
+                    // Card header
+                    Rectangle {
+                        width: 100%;
+                        height: 48px;
+                        background: #F5F5F5;
+
+                        Text {
+                            vertical-alignment: center;
+                            text: VmStore.vm.operations.journal-title;
+                            font-size: 14px;
+                            font-weight: 600;
+                            color: #1C1B1F;
+                        }
+                    }
+
+                    // Journal list
+                    if VmStore.vm.operations.journal-empty : Rectangle {
+                        width: 100%;
+                        EmptyState {
+                            icon: "clock";
+                            title: "Journal is empty";
+                            detail: "Rename, create, move, or trash items to build undo history.";
+                        }
+                    }
+                    if !(VmStore.vm.operations.journal-empty) : VerticalLayout {
+                        width: 100%;
+                        spacing: 0;
+
+                        for entry[i] in VmStore.vm.operations.journal : JournalRow {
+                            entry-data: entry;
+                            row-index: i;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

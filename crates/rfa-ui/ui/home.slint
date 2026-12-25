@@ -1,0 +1,11 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets } from "types.slint";
+import { SectionLabel, FileChip, RfButton, EmptyState } from "widgets.slint";
+
+export component HomeView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: 100%;
+    height: 100%;
+}

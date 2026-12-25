@@ -1,0 +1,397 @@
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { OptionVm, NodeVm, Assets } from "types.slint";
+
+export component RfButton inherits Rectangle {
+    in property <string> text;
+    in property <string> icon: "";
+    in property <string> kind: "primary"; // "primary"|"tonal"|"outline"|"ghost"|"danger"|"danger-tonal"|"accent"
+    in property <bool> compact: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: root.compact ? 32px : 40px;
+    min-width: root.compact ? 64px : 88px;
+    border-radius: 10px;
+    clip: true;
+
+    property <color> bg-color: root.enabled ? (
+        root.kind == "primary" ? #3B82F6 :
+        root.kind == "tonal" ? #E0E7FF :
+        root.kind == "outline" ? transparent :
+        root.kind == "ghost" ? transparent :
+        root.kind == "accent" ? #E0E7FF :
+        root.kind == "danger" || root.kind == "danger-tonal" ? #FEE2E2 :
+        #3B82F6
+    ) : #F3F4F6;
+
+    property <color> text-color: root.enabled ? (
+        root.kind == "primary" ? #111827 :
+        root.kind == "tonal" ? #1F2937 :
+        root.kind == "outline" ? #3B82F6 :
+        root.kind == "ghost" ? #3B82F6 :
+        root.kind == "accent" ? #111827 :
+        root.kind == "danger" || root.kind == "danger-tonal" ? #991B1B :
+        #111827
+    ) : #9CA3AF;
+
+    property <color> b-color: root.enabled ? (
+        root.kind == "outline" ? #E5E7EB : transparent
+    ) : #E5E7EB;
+
+    property <color> hover-color: root.enabled ? (
+        root.kind == "primary" ? #2563EB :
+        root.kind == "tonal" ? #E0E7FF :
+        root.kind == "outline" ? #F3F4F6 :
+        root.kind == "ghost" ? #F3F4F6 :
+        root.kind == "accent" ? #E0E7FF :
+        root.kind == "danger" || root.kind == "danger-tonal" ? #FEE2E2 :
+        #2563EB
+    ) : #F3F4F6;
+
+    property <color> pressed-color: root.enabled ? (
+        root.kind == "primary" ? #2563EB : #3B82F6
+    ) : #F3F4F6;
+
+    background: ta.pressed ? root.pressed-color : (false ? root.hover-color : root.bg-color);
+    border-width: root.kind == "outline" ? 1px : 0px;
+    border-color: root.b-color;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        alignment: center;
+
+        if root.icon != "" : VerticalLayout {
+            alignment: center;
+            AppIcon {
+                name: root.icon;
+                size: 16px;
+                color: root.text-color;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.text-color;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <length> size: 36px;
+    in property <length> icon-size: 18px;
+    in property <bool> active: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    in property <string> label: "";
+    callback clicked();
+
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    clip: true;
+
+    property <color> bg-color: root.enabled ? (
+        root.active ? (root.danger ? #FEE2E2 : #E0E7FF) :
+        root.danger ? #FEE2E2 : transparent
+    ) : #F3F4F6;
+
+    property <color> icon-color: root.enabled ? (
+        root.active ? (root.danger ? #991B1B : #111827) :
+        root.danger ? #991B1B : #111827
+    ) : #9CA3AF;
+
+    property <color> hover-color: root.enabled ? (
+        root.active ? (root.danger ? #FEE2E2 : #E0E7FF) : #F3F4F6
+    ) : #F3F4F6;
+
+    property <color> pressed-color: root.enabled ? #3B82F6 : #F3F4F6;
+
+    background: ta.pressed ? root.pressed-color : (false ? root.hover-color : root.bg-color);
+
+    if root.icon != "" : AppIcon {
+        x: (parent.width - root.icon-size) / 2;
+        y: (parent.height - root.icon-size) / 2;
+        name: root.icon;
+        size: root.icon-size;
+        color: root.icon-color;
+    }
+
+    if root.icon == "" && root.label != "" : Text {
+        text: root.label;
+        color: root.icon-color;
+        font-size: 11px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component RfTextField inherits Rectangle {
+    in property <string> text;
+    in property <string> placeholder: "";
+    in property <string> icon: "";
+    in property <bool> compact: false;
+    in property <bool> clearable: false;
+    in property <bool> enabled: true;
+    callback edited(string);
+    callback accepted();
+    callback cleared();
+
+    height: root.compact ? 32px : 40px;
+    border-radius: 10px;
+    clip: true;
+    border-width: 1px;
+    background: root.enabled ? #FFFFFF : #F3F4F6;
+    border-color: tf.has-focus ? #3B82F6 : (root.enabled ? #E5E7EB : #E5E7EB);
+
+    if root.icon != "" : AppIcon {
+        name: root.icon;
+        size: 18px;
+        color: #6B7280;
+        x: 12px;
+        y: (root.height - 18px) / 2;
+    }
+
+    tf := TextInput {
+        x: root.icon != "" ? 40px : 12px;
+        width: root.clearable && root.text != "" ? root.width - (root.icon != "" ? 72px : 44px) : root.width - (root.icon != "" ? 52px : 24px);
+        height: root.height;
+        text: root.text;
+        color: #111827;
+        font-size: root.compact ? 13px : 14px;
+        vertical-alignment: center;
+        selection-background-color: #3B82F6;
+        enabled: root.enabled;
+
+        edited => { root.edited(self.text); }
+        accepted => { root.accepted(); }
+    }
+
+    Text {
+        text: root.placeholder;
+        color: #6B7280;
+        font-size: root.compact ? 13px : 14px;
+        x: root.icon != "" ? 40px : 12px;
+        height: root.height;
+        visible: root.text == "" && !tf.has-focus;
+        horizontal-alignment: left;
+        vertical-alignment: center;
+    }
+
+    if root.clearable && root.text != "" && root.enabled : IconButton {
+        icon: "x";
+        size: 24px;
+        icon-size: 14px;
+        x: root.width - 30px;
+        y: (root.height - 24px) / 2;
+        clicked => { root.cleared(); }
+    }
+}
+
+export component ToggleSwitch inherits Rectangle {
+    in property <bool> checked;
+    callback changed(bool);
+
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    clip: true;
+    background: root.checked ? #3B82F6 : #E5E7EB;
+
+    Rectangle {
+        width: 20px;
+        height: 20px;
+        x: root.checked ? 22px : 2px;
+        y: 2px;
+        border-radius: 10px;
+        background: #F9FAFB;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+
+    TouchArea {
+        width: root.width;
+        height: root.height;
+        mouse-cursor: pointer;
+        clicked => { root.changed(!root.checked); }
+    }
+}
+
+component ButtonItem inherits Rectangle {
+    in property <OptionVm> option;
+    in property <bool> is-selected;
+    in property <bool> compact;
+    in property <int> index;
+    in property <int> count;
+    callback picked();
+
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    background: root.is-selected ? #E0E7FF : transparent;
+
+    Text {
+        text: root.option.label;
+        color: root.is-selected ? #111827 : #6B7280;
+        font-size: root.compact ? 12px : 13px;
+        font-weight: root.is-selected ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        width: root.width;
+        height: root.height;
+        mouse-cursor: pointer;
+        clicked => { root.picked(); }
+    }
+}
+
+export component Segmented inherits Rectangle {
+    in property <[OptionVm]> options;
+    in property <string> selected: "";
+    in property <bool> compact: false;
+    callback picked(string);
+
+    height: root.compact ? 32px : 40px;
+    border-radius: 10px;
+    clip: true;
+    background: #F9FAFB;
+
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for opt[i] in root.options : ButtonItem {
+            option: opt;
+            is-selected: opt.id == root.selected;
+            compact: root.compact;
+            index: i;
+            count: root.options.length;
+            picked => { root.picked(opt.id); }
+        }
+    }
+}
+
+export component FileChip inherits Rectangle {
+    in property <NodeVm> node;
+    in property <string> size: "md"; // "sm"|"md"|"lg"
+
+    property <length> chip-size: root.size == "sm" ? 28px : (root.size == "lg" ? 48px : 36px);
+    property <length> chip-radius: root.size == "sm" ? 6px : (root.size == "lg" ? 10px : 8px);
+    property <length> chip-font-size: root.size == "sm" ? 9px : (root.size == "lg" ? 13px : 10px);
+
+    width: root.chip-size;
+    height: root.chip-size;
+    border-radius: root.chip-radius;
+    clip: true;
+
+    if Assets.has-thumb(root.node.thumb-index) : Image {
+        source: Assets.thumbs[root.node.thumb-index];
+        width: root.width;
+        height: root.height;
+        image-fit: cover;
+    }
+
+    if !Assets.has-thumb(root.node.thumb-index) : Rectangle {
+        width: root.width;
+        height: root.height;
+        background: root.node.chip-bg;
+
+        Text {
+            text: root.node.chip-label;
+            color: root.node.chip-fg;
+            font-size: root.chip-font-size;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SectionLabel inherits Text {
+    font-size: 12px;
+    font-weight: 600;
+    color: #6B7280;
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <color> bg;
+    in property <color> fg;
+
+    height: 20px;
+    min-width: 24px;
+    border-radius: 10px;
+    clip: true;
+    background: root.bg;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: root.fg;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> detail;
+
+    width: 100%;
+    height: 100%;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+
+        HorizontalLayout {
+            alignment: center;
+            AppIcon {
+                name: root.icon;
+                size: 40px;
+                color: #6B7280;
+            }
+        }
+
+        Text {
+            text: root.title;
+            color: #111827;
+            font-size: 15px;
+            font-weight: 500;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: root.detail;
+            color: #6B7280;
+            font-size: 13px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+    }
+}

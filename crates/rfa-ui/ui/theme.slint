@@ -1,0 +1,226 @@
+// Device-independent palette from prototype/src/index.css (authoritative).
+// 100% of colors used by the UI come from these functions.
+export global Theme {
+    in-out property <bool> dark: true;
+    in-out property <bool> dynamic: false;
+
+    // Surfaces & ink
+    public pure function bg() -> color {
+        return dark ? (dynamic ? #171210 : #121212) : (dynamic ? #FCF8F5 : #FFFFFF);
+    }
+    public function surface() -> color {
+        return dark ? (dynamic ? #221B18 : #1E1E1E) : (dynamic ? #F5EEE8 : #F5F5F5);
+    }
+    public function surfaceRaised() -> color {
+        return dark ? (dynamic ? #2D2420 : #282828) : #FFFFFF;
+    }
+    public function surfaceSunken() -> color {
+        return dark ? (dynamic ? #0F0B0A : #0A0A0A) : (dynamic ? #ECE3DC : #ECECEC);
+    }
+    public function surfaceInverse() -> color {
+        return dark ? #F2F2F2 : #2B2B2B;
+    }
+    public function ink() -> color {
+        return dark ? #F2F0F5 : #1C1B1F;
+    }
+    public function inkMuted() -> color {
+        return dark ? #BDB8C4 : #55525A;
+    }
+    public function inkSubtle() -> color {
+        return dark ? #9E98A6 : #6E6A73;
+    }
+    public function inkInverse() -> color {
+        return dark ? #1C1B1F : #F5F5F5;
+    }
+    public function inkInverseMuted() -> color {
+        return dark ? #55525A : #CBC7D0;
+    }
+    public function actionInverse() -> color {
+        return dark ? #C75600 : #FFB74D;
+    }
+    public function outline() -> color {
+        return dark ? (dynamic ? #3B312C : #333138) : (dynamic ? #DDD2C8 : #E0DCE4);
+    }
+    public function outlineStrong() -> color {
+        return dark ? #56525E : #C2BCC7;
+    }
+    public function outlineDisabled() -> color {
+        return dark ? #49454F : #CBC7D0;
+    }
+    public function divider() -> color {
+        return dark ? #29272D : #EBE7EF;
+    }
+
+    // Primary — Orange
+    public function accent() -> color {
+        return dark ? (dynamic ? #FFAB40 : #FF9800) : (dynamic ? #EF6C00 : #FF9800);
+    }
+    public function onAccent() -> color {
+        return dark ? (dynamic ? #241400 : #1F1200) : (dynamic ? #FFFFFF : #1F1200);
+    }
+    public function accentPressed() -> color {
+        return dark ? (dynamic ? #FFC270 : #FFB74D) : (dynamic ? #D85B00 : #F57C00);
+    }
+    public function accentText() -> color {
+        return dark ? (dynamic ? #FFBA6B : #FFB74D) : (dynamic ? #B84A00 : #B85100);
+    }
+    public function accentSubtle() -> color {
+        return dark ? (dynamic ? #522A00 : #4A2C00) : (dynamic ? #FFDCC2 : #FFE0B2);
+    }
+    public function onAccentSubtle() -> color {
+        return dark ? (dynamic ? #FFE0BA : #FFE0B2) : (dynamic ? #4A1E00 : #4A2500);
+    }
+    public function selectionFill() -> color {
+        return dark ? #3A2504 : #FFF3E0;
+    }
+    public function selectionBar() -> color {
+        return #FF9800;
+    }
+
+    // Secondary — Purple
+    public function secondary() -> color {
+        return dark ? (dynamic ? #D4B4F2 : #CE93D8) : (dynamic ? #7B4AA8 : #9C27B0);
+    }
+    public function onSecondary() -> color {
+        return dark ? #38004A : #FFFFFF;
+    }
+    public function secondaryContainer() -> color {
+        return dark ? (dynamic ? #3E2656 : #4A145A) : (dynamic ? #EFE2FA : #F3E5F5);
+    }
+    public function onSecondaryContainer() -> color {
+        return dark ? (dynamic ? #F2E6FF : #F3E5F5) : (dynamic ? #331350 : #4A0E5C);
+    }
+
+    // Tertiary — Green
+    public function tertiary() -> color {
+        return #00C853;
+    }
+    public function onTertiary() -> color {
+        return #00290E;
+    }
+    public function tertiaryContainer() -> color {
+        return dark ? #003E19 : #D3F7E1;
+    }
+    public function onTertiaryContainer() -> color {
+        return dark ? #B9F6CA : #003915;
+    }
+
+    // Status
+    public function danger() -> color {
+        return dark ? #FFB4AB : #BA1A1A;
+    }
+    public function onDanger() -> color {
+        return dark ? #690005 : #FFFFFF;
+    }
+    public function dangerText() -> color {
+        return dark ? #FFB4AB : #9E1414;
+    }
+    public function dangerSubtle() -> color {
+        return dark ? #5C1111 : #FFDAD6;
+    }
+    public function onDangerSubtle() -> color {
+        return dark ? #FFDAD6 : #410002;
+    }
+    public function dot() -> color {
+        return dark ? #F04438 : #D92D20;
+    }
+    public function warning() -> color {
+        return dark ? #FFB74D : #8A5100;
+    }
+    public function warningSubtle() -> color {
+        return dark ? #4A2C00 : #FFF0CC;
+    }
+    public function onWarningSubtle() -> color {
+        return dark ? #FFE0B2 : #4A2B00;
+    }
+    public function success() -> color {
+        return #00C853;
+    }
+    public function successText() -> color {
+        return dark ? #69F0AE : #007A33;
+    }
+    public function successSubtle() -> color {
+        return dark ? #003E19 : #D3F7E1;
+    }
+    public function onSuccessSubtle() -> color {
+        return dark ? #B9F6CA : #003915;
+    }
+
+    // File-type chips
+    public function chipPdfBg() -> color {
+        return dark ? #4A1919 : #FDECEA;
+    }
+    public function chipPdfFg() -> color {
+        return dark ? #FFB4AB : #B42318;
+    }
+    public function chipZipBg() -> color {
+        return dark ? #4A2C00 : #FFE0B2;
+    }
+    public function chipZipFg() -> color {
+        return dark ? #FFCC80 : #8A3F00;
+    }
+    public function chipXlsBg() -> color {
+        return dark ? #3D1A4A : #F3E5F5;
+    }
+    public function chipXlsFg() -> color {
+        return dark ? #E1BEE7 : #7B1FA2;
+    }
+    public function chipNeutralBg() -> color {
+        return dark ? #2B2930 : #ECE9F0;
+    }
+    public function chipNeutralFg() -> color {
+        return dark ? #CFCAD6 : #3B3740;
+    }
+
+    public function disabledContainer() -> color {
+        return dark ? #2A282D : #E6E3E8;
+    }
+    public function disabledContent() -> color {
+        return dark ? #75707A : #8B8791;
+    }
+    public function scrim() -> color {
+        return dark ? rgba(0, 0, 0, 0.66) : rgba(0, 0, 0, 0.44);
+    }
+    public function hover() -> color {
+        return dark ? rgba(242, 240, 245, 0.06) : rgba(28, 27, 31, 0.045);
+    }
+    public function pressed() -> color {
+        return dark ? rgba(242, 240, 245, 0.12) : rgba(28, 27, 31, 0.095);
+    }
+    public function previewCanvas() -> color {
+        return dark ? #0B0B0B : #0D0D0D;
+    }
+    public function onPreview() -> color {
+        return #F5F5F5;
+    }
+    public function onPreviewMuted() -> color {
+        return #BDBDBD;
+    }
+
+    // Resolve a CSS custom-property token name emitted by Rust view-model code.
+    public function token(name: string) -> color {
+        if name == "--chip-pdf-bg" { return chipPdfBg(); }
+        if name == "--chip-pdf-fg" { return chipPdfFg(); }
+        if name == "--chip-zip-bg" { return chipZipBg(); }
+        if name == "--chip-zip-fg" { return chipZipFg(); }
+        if name == "--chip-xls-bg" { return chipXlsBg(); }
+        if name == "--chip-xls-fg" { return chipXlsFg(); }
+        if name == "--chip-neutral-bg" { return chipNeutralBg(); }
+        if name == "--chip-neutral-fg" { return chipNeutralFg(); }
+        if name == "--m3-secondary" { return secondary(); }
+        if name == "--m3-secondary-container" { return secondaryContainer(); }
+        if name == "--m3-on-secondary-container" { return onSecondaryContainer(); }
+        if name == "--m3-tertiary" { return tertiary(); }
+        if name == "--m3-tertiary-container" { return tertiaryContainer(); }
+        if name == "--rf-accent" { return accent(); }
+        if name == "--rf-accent-text" { return accentText(); }
+        if name == "--rf-accent-subtle" { return accentSubtle(); }
+        if name == "--rf-on-accent-subtle" { return onAccentSubtle(); }
+        if name == "--rf-ink" { return ink(); }
+        if name == "--rf-ink-muted" { return inkMuted(); }
+        if name == "--rf-ink-subtle" { return inkSubtle(); }
+        if name == "--rf-danger-text" { return dangerText(); }
+        if name == "--rf-surface" { return surface(); }
+        return inkMuted();
+    }
+}
