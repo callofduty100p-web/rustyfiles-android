@@ -7,8 +7,8 @@ import { RfButton, IconButton, RfTextField, ToggleSwitch, Segmented, FileChip } 
 /// Overlay layer for all modals and snackbar. Non-interactive by default; the shell places it last so it is on top.
 /// Renders conditionally based on `VmStore.vm.*` visibility flags.
 export component ModalsView inherits Rectangle {
-    width: parent.width;
-    height: parent.height;
+    width: 100%;
+    height: 100%;
     clip: false;
 
     // Snackbar — bottom-center pill/toast
@@ -16,8 +16,8 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.snackbar.visible;
         width: min(parent.width - 32px, 448px);
         height: 56px;
-        x: (parent.width - width) / 2;
-        y: parent.height - height - (root.width < 768px ? 84px : 24px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.width < 768px ? 84px : 24px);
         background: #2B2B2B;
         border-radius: 10px;
         clip: true;
@@ -82,8 +82,8 @@ export component ModalsView inherits Rectangle {
 
         Rectangle {
             width: min(parent.width - 32px, 448px);
-            x: (parent.width - width) / 2;
-            y: (parent.height - height) / 2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -173,8 +173,8 @@ export component ModalsView inherits Rectangle {
 
         Rectangle {
             width: min(parent.width - 32px, 512px);
-            x: (parent.width - width) / 2;
-            y: (parent.height - height) / 2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -461,8 +461,8 @@ export component ModalsView inherits Rectangle {
 
         Rectangle {
             width: min(parent.width - 32px, 448px);
-            x: (parent.width - width) / 2;
-            y: (parent.height - height) / 2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -650,8 +650,8 @@ export component ModalsView inherits Rectangle {
 
         Rectangle {
             width: min(parent.width - 32px, 448px);
-            x: (parent.width - width) / 2;
-            y: (parent.height - height) / 2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -798,8 +798,8 @@ export component ModalsView inherits Rectangle {
 
         Rectangle {
             width: min(parent.width - 32px, 448px);
-            x: (parent.width - width) / 2;
-            y: (parent.height - height) / 2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -909,8 +909,8 @@ export component ModalsView inherits Rectangle {
 
         Rectangle {
             width: min(parent.width - 32px, 448px);
-            x: (parent.width - width) / 2;
-            y: (parent.height - height) / 2;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
