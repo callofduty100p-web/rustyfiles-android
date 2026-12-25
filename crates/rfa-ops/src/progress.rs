@@ -1,9 +1,9 @@
 //! Progress reporting for file operations.
 
+use crossbeam_channel::{Receiver, Sender, bounded};
+use rfa_api::{JobHost, JobId};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use crossbeam_channel::{bounded, Receiver, Sender};
-use rfa_api::{JobHost, JobId};
 
 /// Progress update event.
 #[derive(Debug, Clone, Copy)]
@@ -86,7 +86,10 @@ impl ProgressReporter {
             state.last_report = Instant::now();
         }
 
-        if should_report && state.bytes_total > 0 && let Some(ref host) = self.host {
+        if should_report
+            && state.bytes_total > 0
+            && let Some(ref host) = self.host
+        {
             host.job_progress(self.job_id, state.bytes_done, state.bytes_total);
         }
     }

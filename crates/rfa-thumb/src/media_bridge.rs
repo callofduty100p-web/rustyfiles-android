@@ -1,6 +1,6 @@
 //! MediaBridge integration for video thumbnails, audio covers, and APK icons.
 
-use rfa_api::{Bitmap, MediaBridge, MAX_BITMAP_BYTES};
+use rfa_api::{Bitmap, MAX_BITMAP_BYTES, MediaBridge};
 
 /// Extension trait for MediaBridge to provide typed thumbnail sources.
 pub trait MediaBridgeExt {
@@ -66,7 +66,8 @@ pub fn scale_bitmap_if_needed(bitmap: Bitmap, max_dimension: u32) -> Bitmap {
         return bitmap;
     }
 
-    let (target_width, target_height) = compute_target_size(bitmap.width(), bitmap.height(), max_dimension);
+    let (target_width, target_height) =
+        compute_target_size(bitmap.width(), bitmap.height(), max_dimension);
     let rgba = match bitmap.data() {
         rfa_api::BitmapData::Rgba8(bytes) => bytes.clone(),
         rfa_api::BitmapData::Encoded(_) => {
@@ -75,8 +76,9 @@ pub fn scale_bitmap_if_needed(bitmap: Bitmap, max_dimension: u32) -> Bitmap {
         }
     };
 
-    let img = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(bitmap.width(), bitmap.height(), rgba)
-        .expect("Invalid bitmap dimensions");
+    let img =
+        image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(bitmap.width(), bitmap.height(), rgba)
+            .expect("Invalid bitmap dimensions");
     let resized = image::imageops::resize(
         &img,
         target_width,

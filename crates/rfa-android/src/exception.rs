@@ -21,10 +21,16 @@ pub fn map_java_exception(class_name: &str, message: &str) -> FsError {
         "SecurityException" | "AccessDeniedException" => FsError::PermissionDenied,
         "FileAlreadyExistsException" => FsError::AlreadyExists,
         "UnsupportedOperationException" => FsError::Unsupported,
-        "IllegalArgumentException" | "IllegalStateException" | "IOException"
-        | "FileSystemException" | "Exception" | "RuntimeException" => {
+        "IllegalArgumentException"
+        | "IllegalStateException"
+        | "IOException"
+        | "FileSystemException"
+        | "Exception"
+        | "RuntimeException" => {
             let upper = message.to_ascii_uppercase();
-            if upper.contains("ENOSPC") || upper.contains("NO SPACE") || upper.contains("NO SPACE LEFT")
+            if upper.contains("ENOSPC")
+                || upper.contains("NO SPACE")
+                || upper.contains("NO SPACE LEFT")
             {
                 FsError::OutOfSpace
             } else if upper.contains("EROFS") || upper.contains("READ-ONLY") {

@@ -5,8 +5,8 @@
  * Edition 2024, #![forbid(unsafe_code)], std + regex (default-features=false) only.
  */
 
+use crate::logic::{get_extension, natural_compare, sanitize_archive_path, split_name_and_ext};
 use crate::model::*;
-use crate::logic::{get_extension, split_name_and_ext, sanitize_archive_path, natural_compare};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -61,10 +61,17 @@ fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
             SortField::Type => {
                 let ext_a = get_extension(&a.name);
                 let ext_b = get_extension(&b.name);
-                let kind_a = if ext_a.is_empty() { format!("{:?}", a.kind) } else { ext_a };
-                let kind_b = if ext_b.is_empty() { format!("{:?}", b.kind) } else { ext_b };
-                natural_compare(&kind_a, &kind_b)
-                    .then_with(|| natural_compare(&a.name, &b.name))
+                let kind_a = if ext_a.is_empty() {
+                    format!("{:?}", a.kind)
+                } else {
+                    ext_a
+                };
+                let kind_b = if ext_b.is_empty() {
+                    format!("{:?}", b.kind)
+                } else {
+                    ext_b
+                };
+                natural_compare(&kind_a, &kind_b).then_with(|| natural_compare(&a.name, &b.name))
             }
         };
         if cmp == std::cmp::Ordering::Equal {
@@ -111,14 +118,28 @@ pub fn list_archive_subdir(archive: &FsNode, sub_path: &str) -> Vec<ArchiveListi
 // ============================================================================
 
 /// Create a folder (ports createFolderNode).
-pub fn create_folder(nodes: &[FsNode], parent_id: &str, name: &str, now_ms: i64) -> Result<(Vec<FsNode>, JournalEntry), String> {
+pub fn create_folder(
+    nodes: &[FsNode],
+    parent_id: &str,
+    name: &str,
+    now_ms: i64,
+) -> Result<(Vec<FsNode>, JournalEntry), String> {
     let err = is_valid_node_name(name);
-    if let Some(e) = err { return Err(e); }
+    if let Some(e) = err {
+        return Err(e);
+    }
     let name = name.trim();
 
     // Check for case-insensitive collision
-    if nodes.iter().any(|n| n.parent_id.as_deref() == Some(parent_id) && n.backend != BackendKind::Trash && n.name.to_lowercase() == name.to_lowercase()) {
-        return Err(format!("A file or folder named \"{}\" already exists.", name));
+    if nodes.iter().any(|n| {
+        n.parent_id.as_deref() == Some(parent_id)
+            && n.backend != BackendKind::Trash
+            && n.name.to_lowercase() == name.to_lowercase()
+    }) {
+        return Err(format!(
+            "A file or folder named \"{}\" already exists.",
+            name
+        ));
     }
 
     let parent = nodes.iter().find(|n| n.id == parent_id);
@@ -127,7 +148,11 @@ pub fn create_folder(nodes: &[FsNode], parent_id: &str, name: &str, now_ms: i64)
         name: name.to_string(),
         parent_id: Some(parent_id.to_string()),
         kind: NodeKind::Dir,
-        backend: if parent.is_some_and(|p| p.backend == BackendKind::Remote) { BackendKind::Remote } else { BackendKind::Local },
+        backend: if parent.is_some_and(|p| p.backend == BackendKind::Remote) {
+            BackendKind::Remote
+        } else {
+            BackendKind::Local
+        },
         remote_id: parent.and_then(|p| p.remote_id.clone()),
         size: 0,
         modified_at: now_ms,
@@ -161,10 +186,18 @@ pub fn create_folder(nodes: &[FsNode], parent_id: &str, name: &str, now_ms: i64)
 /// Validate node name (ports isValidNodeName).
 fn is_valid_node_name(name: &str) -> Option<String> {
     let trimmed = name.trim();
-    if trimmed.is_empty() { return Some("Name cannot be empty.".to_string()); }
-    if trimmed == "." || trimmed == ".." { return Some("Name cannot be \".\" or \"..\".".to_string()); }
-    if trimmed.contains('/') || trimmed.contains('\\') { return Some("Name cannot contain slashes.".to_string()); }
-    if trimmed.len() > 200 { return Some("Name is too long (max 200 characters).".to_string()); }
+    if trimmed.is_empty() {
+        return Some("Name cannot be empty.".to_string());
+    }
+    if trimmed == "." || trimmed == ".." {
+        return Some("Name cannot be \".\" or \"..\".".to_string());
+    }
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        return Some("Name cannot contain slashes.".to_string());
+    }
+    if trimmed.len() > 200 {
+        return Some("Name is too long (max 200 characters).".to_string());
+    }
     None
 }
 
@@ -173,17 +206,44 @@ fn is_valid_node_name(name: &str) -> Option<String> {
 // ============================================================================
 
 /// Rename a single node (ports renameSingleNode).
-pub fn rename_node(nodes: &[FsNode], id: &str, new_name: &str, now_ms: i64) -> Result<(Vec<FsNode>, JournalEntry), String> {
+pub fn rename_node(
+    nodes: &[FsNode],
+    id: &str,
+    new_name: &str,
+    now_ms: i64,
+) -> Result<(Vec<FsNode>, JournalEntry), String> {
     let err = is_valid_node_name(new_name);
-    if let Some(e) = err { return Err(e); }
+    if let Some(e) = err {
+        return Err(e);
+    }
     let new_name = new_name.trim();
 
-    let target_idx = nodes.iter().position(|n| n.id == id).ok_or("Item no longer exists.")?;
+    let target_idx = nodes
+        .iter()
+        .position(|n| n.id == id)
+        .ok_or("Item no longer exists.")?;
     let target = &nodes[target_idx];
-    if new_name == target.name { return Ok((nodes.to_vec(), JournalEntry { id: String::new(), label: String::new(), timestamp: now_ms, kind: JournalKind::Rename, undo_patch: JournalPatch::new_undo(vec![], vec![], vec![]), redo_patch: JournalPatch::new_redo(vec![], vec![], vec![]) })); }
+    if new_name == target.name {
+        return Ok((
+            nodes.to_vec(),
+            JournalEntry {
+                id: String::new(),
+                label: String::new(),
+                timestamp: now_ms,
+                kind: JournalKind::Rename,
+                undo_patch: JournalPatch::new_undo(vec![], vec![], vec![]),
+                redo_patch: JournalPatch::new_redo(vec![], vec![], vec![]),
+            },
+        ));
+    }
 
     // Check collision
-    if nodes.iter().any(|n| n.id != id && n.parent_id == target.parent_id && n.backend != BackendKind::Trash && n.name.to_lowercase() == new_name.to_lowercase()) {
+    if nodes.iter().any(|n| {
+        n.id != id
+            && n.parent_id == target.parent_id
+            && n.backend != BackendKind::Trash
+            && n.name.to_lowercase() == new_name.to_lowercase()
+    }) {
         return Err(format!("\"{}\" already exists in this folder.", new_name));
     }
 
@@ -210,7 +270,11 @@ pub fn rename_node(nodes: &[FsNode], id: &str, new_name: &str, now_ms: i64) -> R
 // ============================================================================
 
 /// Bulk rename nodes (new function using bulk_rename_preview logic).
-pub fn bulk_rename_nodes(nodes: &[FsNode], renames: &[(String, String)], now_ms: i64) -> Result<(Vec<FsNode>, JournalEntry), String> {
+pub fn bulk_rename_nodes(
+    nodes: &[FsNode],
+    renames: &[(String, String)],
+    now_ms: i64,
+) -> Result<(Vec<FsNode>, JournalEntry), String> {
     let mut updated_before = Vec::new();
     let mut updated_after = Vec::new();
     let mut new_nodes = nodes.to_vec();
@@ -218,7 +282,9 @@ pub fn bulk_rename_nodes(nodes: &[FsNode], renames: &[(String, String)], now_ms:
     for (id, new_name) in renames {
         if let Some(idx) = new_nodes.iter().position(|n| n.id.as_str() == id.as_str()) {
             let target = &new_nodes[idx];
-            if new_name.as_str() == target.name.as_str() { continue; }
+            if new_name.as_str() == target.name.as_str() {
+                continue;
+            }
             let before = target.clone();
             let mut after = target.clone();
             after.name = new_name.clone();
@@ -235,7 +301,11 @@ pub fn bulk_rename_nodes(nodes: &[FsNode], renames: &[(String, String)], now_ms:
 
     let journal = JournalEntry {
         id: next_id(now_ms, "j"),
-        label: format!("Bulk renamed {} item{}", updated_before.len(), if updated_before.len() == 1 { "" } else { "s" }),
+        label: format!(
+            "Bulk renamed {} item{}",
+            updated_before.len(),
+            if updated_before.len() == 1 { "" } else { "s" }
+        ),
         timestamp: now_ms,
         kind: JournalKind::BulkRename,
         undo_patch: JournalPatch::new_undo(vec![], vec![], updated_before),
@@ -250,7 +320,11 @@ pub fn bulk_rename_nodes(nodes: &[FsNode], renames: &[(String, String)], now_ms:
 // ============================================================================
 
 /// Trash nodes (ports trashNodes).
-pub fn trash_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> Result<(Vec<FsNode>, JournalEntry), String> {
+pub fn trash_nodes(
+    nodes: &[FsNode],
+    ids: &[String],
+    now_ms: i64,
+) -> Result<(Vec<FsNode>, JournalEntry), String> {
     let id_set: HashSet<&String> = ids.iter().collect();
     let mut before = Vec::new();
     let mut after = Vec::new();
@@ -265,7 +339,12 @@ pub fn trash_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> Result<(Vec
         let mut trashed = n.clone();
         trashed.backend = BackendKind::Trash;
         trashed.trashed_from_parent_id = n.parent_id.clone();
-        trashed.trashed_from_path = Some(n.parent_id.as_ref().map(|pid| get_display_path(nodes, pid)).unwrap_or_else(|| "Internal storage".to_string()));
+        trashed.trashed_from_path = Some(
+            n.parent_id
+                .as_ref()
+                .map(|pid| get_display_path(nodes, pid))
+                .unwrap_or_else(|| "Internal storage".to_string()),
+        );
         trashed.trashed_at = Some(now_ms);
         after.push(trashed.clone());
         new_nodes.push(trashed);
@@ -294,14 +373,23 @@ pub fn trash_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> Result<(Vec
 }
 
 /// Restore trashed nodes (ports restoreTrashedNodes).
-pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (Vec<FsNode>, Option<JournalEntry>, usize) {
+pub fn restore_trashed_nodes(
+    nodes: &[FsNode],
+    ids: &[String],
+    now_ms: i64,
+) -> (Vec<FsNode>, Option<JournalEntry>, usize) {
     let id_set: HashSet<&String> = ids.iter().collect();
     let existing_ids: HashSet<&String> = nodes.iter().map(|n| &n.id).collect();
     let mut sibling_names: HashMap<String, HashSet<String>> = HashMap::new();
 
     for n in nodes {
-        if n.backend != BackendKind::Trash && let Some(pid) = &n.parent_id {
-            sibling_names.entry(pid.clone()).or_default().insert(n.name.clone());
+        if n.backend != BackendKind::Trash
+            && let Some(pid) = &n.parent_id
+        {
+            sibling_names
+                .entry(pid.clone())
+                .or_default()
+                .insert(n.name.clone());
         }
     }
 
@@ -315,7 +403,9 @@ pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (
             continue;
         }
         before.push(n.clone());
-        let target_parent_id = n.trashed_from_parent_id.clone()
+        let target_parent_id = n
+            .trashed_from_parent_id
+            .clone()
             .filter(|pid| existing_ids.contains(pid))
             .unwrap_or_else(|| ROOT_INTERNAL_ID.to_string());
 
@@ -341,7 +431,11 @@ pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (
     let restored_count = after.len();
     let journal = JournalEntry {
         id: next_id(now_ms, "j"),
-        label: if after.len() == 1 { format!("Restored \"{}\"", after[0].name) } else { format!("Restored {} items", after.len()) },
+        label: if after.len() == 1 {
+            format!("Restored \"{}\"", after[0].name)
+        } else {
+            format!("Restored {} items", after.len())
+        },
         timestamp: now_ms,
         kind: JournalKind::Restore,
         undo_patch: JournalPatch::new_undo(vec![], vec![], before),
@@ -354,7 +448,11 @@ pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (
 /// Delete permanently (ports deletePermanently).
 pub fn delete_permanently(nodes: &[FsNode], ids: &[String]) -> Vec<FsNode> {
     let to_remove = collect_descendant_ids(nodes, ids);
-    nodes.iter().filter(|n| !to_remove.contains(&n.id)).cloned().collect()
+    nodes
+        .iter()
+        .filter(|n| !to_remove.contains(&n.id))
+        .cloned()
+        .collect()
 }
 
 // ============================================================================
@@ -362,38 +460,56 @@ pub fn delete_permanently(nodes: &[FsNode], ids: &[String]) -> Vec<FsNode> {
 // ============================================================================
 
 /// Find conflict (ports detectConflicts - returns first or None).
-pub fn find_conflict(nodes: &[FsNode], source_ids: &[String], target_parent_id: &str, mode: TransferMode) -> Option<PendingConflict> {
+pub fn find_conflict(
+    nodes: &[FsNode],
+    source_ids: &[String],
+    target_parent_id: &str,
+    mode: TransferMode,
+) -> Option<PendingConflict> {
     let conflicts = detect_conflicts(nodes, source_ids, target_parent_id, mode);
     conflicts.into_iter().next()
 }
 
 /// Detect all conflicts (helper from fsOps.ts).
-fn detect_conflicts(nodes: &[FsNode], source_ids: &[String], target_parent_id: &str, mode: TransferMode) -> Vec<PendingConflict> {
-    let target_siblings: Vec<&FsNode> = nodes.iter()
-        .filter(|n| n.parent_id.as_deref() == Some(target_parent_id) && n.backend != BackendKind::Trash)
+fn detect_conflicts(
+    nodes: &[FsNode],
+    source_ids: &[String],
+    target_parent_id: &str,
+    mode: TransferMode,
+) -> Vec<PendingConflict> {
+    let target_siblings: Vec<&FsNode> = nodes
+        .iter()
+        .filter(|n| {
+            n.parent_id.as_deref() == Some(target_parent_id) && n.backend != BackendKind::Trash
+        })
         .collect();
-    let by_lower: HashMap<String, &FsNode> = target_siblings.iter()
+    let by_lower: HashMap<String, &FsNode> = target_siblings
+        .iter()
         .map(|n| (n.name.to_lowercase(), *n))
         .collect();
 
     let mut conflicts = Vec::new();
     for sid in source_ids {
         if let Some(src) = nodes.iter().find(|n| n.id == *sid) {
-            if mode == TransferMode::Move && src.parent_id.as_deref() == Some(target_parent_id) { continue; }
-            if let Some(existing) = by_lower.get(&src.name.to_lowercase()) && existing.id != src.id {
+            if mode == TransferMode::Move && src.parent_id.as_deref() == Some(target_parent_id) {
+                continue;
+            }
+            if let Some(existing) = by_lower.get(&src.name.to_lowercase())
+                && existing.id != src.id
+            {
                 conflicts.push(PendingConflict {
-                        source_node_id: src.id.clone(),
-                        source_name: src.name.clone(),
-                        source_size: src.size,
-                        source_modified_at: src.modified_at,
-                        existing_node_id: existing.id.clone(),
-                        existing_name: existing.name.clone(),
-                        existing_size: existing.size,
-                        existing_modified_at: existing.modified_at,
-                        target_parent_id: target_parent_id.to_string(),
-                        mode,
-                        remaining_count: 0,
-                    });
+                    source_node_id: src.id.clone(),
+                    source_name: src.name.clone(),
+                    source_size: src.size,
+                    source_modified_at: src.modified_at,
+                    existing_node_id: existing.id.clone(),
+                    existing_name: existing.name.clone(),
+                    existing_size: existing.size,
+                    existing_modified_at: existing.modified_at,
+                    target_parent_id: target_parent_id.to_string(),
+                    mode,
+                    remaining_count: 0,
+                });
             }
         }
     }
@@ -414,7 +530,9 @@ pub fn apply_transfer_with_policy(
     policy: ConflictPolicy,
     now_ms: i64,
 ) -> Result<(Vec<FsNode>, JournalEntry), String> {
-    let target_parent = nodes.iter().find(|n| n.id == target_parent_id)
+    let target_parent = nodes
+        .iter()
+        .find(|n| n.id == target_parent_id)
         .ok_or("Target folder not found.")?;
 
     let mut working = nodes.to_vec();
@@ -438,22 +556,36 @@ pub fn apply_transfer_with_policy(
         copy.id = new_id;
         copy.name = override_name.unwrap_or_else(|| src.name.clone());
         copy.parent_id = Some(new_parent_id.to_string());
-        copy.backend = if target_parent.backend == BackendKind::Remote { BackendKind::Remote } else { BackendKind::Local };
+        copy.backend = if target_parent.backend == BackendKind::Remote {
+            BackendKind::Remote
+        } else {
+            BackendKind::Local
+        };
         copy.remote_id = target_parent.remote_id.clone();
         copy.modified_at = now_ms;
         let mut out = vec![copy.clone()];
-        let children: Vec<&FsNode> = all_nodes.iter()
+        let children: Vec<&FsNode> = all_nodes
+            .iter()
             .filter(|n| n.parent_id.as_deref() == Some(&src.id) && n.backend != BackendKind::Trash)
             .collect();
         for child in children {
-            out.extend(clone_subtree(child, &copy.id, None, target_parent, now_ms, all_nodes));
+            out.extend(clone_subtree(
+                child,
+                &copy.id,
+                None,
+                target_parent,
+                now_ms,
+                all_nodes,
+            ));
         }
         out
     }
 
     for sid in source_ids {
         let src_idx = working.iter().position(|n| n.id == *sid);
-        let Some(src_idx) = src_idx else { continue; };
+        let Some(src_idx) = src_idx else {
+            continue;
+        };
         let src = working[src_idx].clone();
 
         // Prevent moving into self or descendant
@@ -465,32 +597,50 @@ pub fn apply_transfer_with_policy(
             continue;
         }
 
-        let siblings: Vec<&FsNode> = working.iter()
-            .filter(|n| n.parent_id.as_deref() == Some(target_parent_id) && n.backend != BackendKind::Trash)
+        let siblings: Vec<&FsNode> = working
+            .iter()
+            .filter(|n| {
+                n.parent_id.as_deref() == Some(target_parent_id) && n.backend != BackendKind::Trash
+            })
             .collect();
-        let existing = siblings.iter().find(|n| n.id != src.id && n.name.to_lowercase() == src.name.to_lowercase());
+        let existing = siblings
+            .iter()
+            .find(|n| n.id != src.id && n.name.to_lowercase() == src.name.to_lowercase());
         let policy_to_use = existing.map(|_| policy).unwrap_or(ConflictPolicy::KeepBoth);
 
-        if let Some(_existing) = existing && policy_to_use == ConflictPolicy::Skip {
+        if let Some(_existing) = existing
+            && policy_to_use == ConflictPolicy::Skip
+        {
             continue;
         }
 
         let mut final_name = src.name.clone();
         if let Some(existing) = existing {
             if policy_to_use == ConflictPolicy::KeepBoth {
-                let sibling_names: HashSet<String> = siblings.iter().map(|s| s.name.clone()).collect();
+                let sibling_names: HashSet<String> =
+                    siblings.iter().map(|s| s.name.clone()).collect();
                 final_name = make_keep_both_name(&sibling_names, &src.name);
             } else if policy_to_use == ConflictPolicy::Replace {
-                let to_remove = collect_descendant_ids(&working, std::slice::from_ref(&existing.id));
+                let to_remove =
+                    collect_descendant_ids(&working, std::slice::from_ref(&existing.id));
                 for rem in &working {
-                    if to_remove.contains(&rem.id) { removed_nodes.push(rem.clone()); }
+                    if to_remove.contains(&rem.id) {
+                        removed_nodes.push(rem.clone());
+                    }
                 }
                 working.retain(|n| !to_remove.contains(&n.id));
             }
         }
 
         if mode == TransferMode::Copy {
-            let clones = clone_subtree(&src, target_parent_id, Some(final_name), target_parent, now_ms, &working);
+            let clones = clone_subtree(
+                &src,
+                target_parent_id,
+                Some(final_name),
+                target_parent,
+                now_ms,
+                &working,
+            );
             applied_count += 1;
             working.extend(clones.clone());
             added_nodes.extend(clones);
@@ -499,11 +649,18 @@ pub fn apply_transfer_with_policy(
             let mut moved = src.clone();
             moved.name = final_name;
             moved.parent_id = Some(target_parent_id.to_string());
-            moved.backend = if target_parent.backend == BackendKind::Remote { BackendKind::Remote } else { BackendKind::Local };
+            moved.backend = if target_parent.backend == BackendKind::Remote {
+                BackendKind::Remote
+            } else {
+                BackendKind::Local
+            };
             moved.remote_id = target_parent.remote_id.clone();
             moved.modified_at = now_ms;
             updated_after.push(moved.clone());
-            working = working.into_iter().map(|n| if n.id == src.id { moved.clone() } else { n }).collect();
+            working = working
+                .into_iter()
+                .map(|n| if n.id == src.id { moved.clone() } else { n })
+                .collect();
             applied_count += 1;
         }
     }
@@ -512,13 +669,27 @@ pub fn apply_transfer_with_policy(
         return Err("No items transferred.".to_string());
     }
 
-    let verb = if mode == TransferMode::Copy { "Copied" } else { "Moved" };
+    let verb = if mode == TransferMode::Copy {
+        "Copied"
+    } else {
+        "Moved"
+    };
     let removed_ids: Vec<String> = removed_nodes.iter().map(|n| n.id.clone()).collect();
     let journal = JournalEntry {
         id: next_id(now_ms, "j"),
-        label: format!("{} {} item{} to {}", verb, applied_count, if applied_count == 1 { "" } else { "s" }, target_parent.name),
+        label: format!(
+            "{} {} item{} to {}",
+            verb,
+            applied_count,
+            if applied_count == 1 { "" } else { "s" },
+            target_parent.name
+        ),
         timestamp: now_ms,
-        kind: if mode == TransferMode::Copy { JournalKind::Copy } else { JournalKind::Move },
+        kind: if mode == TransferMode::Copy {
+            JournalKind::Copy
+        } else {
+            JournalKind::Move
+        },
         undo_patch: JournalPatch::new_undo(
             added_nodes.iter().map(|n| n.id.clone()).collect(),
             removed_nodes,
@@ -543,7 +714,10 @@ pub fn compress_nodes(
     parent_id: &str,
     now_ms: i64,
 ) -> Result<(Vec<FsNode>, JournalEntry), String> {
-    let normalized_name = if archive_name.trim().ends_with(&format!("{}.", format.as_str())) {
+    let normalized_name = if archive_name
+        .trim()
+        .ends_with(&format!("{}.", format.as_str()))
+    {
         archive_name.trim().to_string()
     } else {
         format!("{}.{}", archive_name.trim(), format.as_str())
@@ -552,7 +726,10 @@ pub fn compress_nodes(
         return Err(err);
     }
 
-    let selected: Vec<&FsNode> = nodes.iter().filter(|n| source_ids.contains(&n.id)).collect();
+    let selected: Vec<&FsNode> = nodes
+        .iter()
+        .filter(|n| source_ids.contains(&n.id))
+        .collect();
     if selected.is_empty() {
         return Err("Select at least one item to compress.".to_string());
     }
@@ -568,7 +745,11 @@ pub fn compress_nodes(
         format: ArchiveFormat,
         all_nodes: &[FsNode],
     ) {
-        let path = if prefix.is_empty() { node.name.clone() } else { format!("{}/{}", prefix, node.name) };
+        let path = if prefix.is_empty() {
+            node.name.clone()
+        } else {
+            format!("{}/{}", prefix, node.name)
+        };
         let safe = match sanitize_archive_path(&path) {
             Some(s) => s,
             None => return,
@@ -583,8 +764,11 @@ pub fn compress_nodes(
                 content: None,
                 image_url: None,
             });
-            let children: Vec<&FsNode> = all_nodes.iter()
-                .filter(|c| c.parent_id.as_deref() == Some(&node.id) && c.backend != BackendKind::Trash)
+            let children: Vec<&FsNode> = all_nodes
+                .iter()
+                .filter(|c| {
+                    c.parent_id.as_deref() == Some(&node.id) && c.backend != BackendKind::Trash
+                })
                 .collect();
             for child in children {
                 push_node(child, &safe, entries, total_size, format, all_nodes);
@@ -614,7 +798,8 @@ pub fn compress_nodes(
         push_node(item, "", &mut entries, &mut total_size, format, nodes);
     }
 
-    let siblings: HashSet<String> = nodes.iter()
+    let siblings: HashSet<String> = nodes
+        .iter()
         .filter(|n| n.parent_id.as_deref() == Some(parent_id) && n.backend != BackendKind::Trash)
         .map(|n| n.name.clone())
         .collect();
@@ -629,11 +814,14 @@ pub fn compress_nodes(
         size: total_size,
         modified_at: now_ms,
         hidden: false,
-        mime: Some(match format {
-            ArchiveFormat::Zip => "application/zip",
-            ArchiveFormat::SevenZ => "application/x-7z-compressed",
-            ArchiveFormat::TarGz => "application/gzip",
-        }.to_string()),
+        mime: Some(
+            match format {
+                ArchiveFormat::Zip => "application/zip",
+                ArchiveFormat::SevenZ => "application/x-7z-compressed",
+                ArchiveFormat::TarGz => "application/gzip",
+            }
+            .to_string(),
+        ),
         content: None,
         image_url: None,
         dimensions: None,
@@ -667,22 +855,36 @@ pub fn extract_archive(
     target_parent_id: &str,
     now_ms: i64,
 ) -> Result<(Vec<FsNode>, JournalEntry), String> {
-    let archive = nodes.iter().find(|n| n.id == archive_id)
+    let archive = nodes
+        .iter()
+        .find(|n| n.id == archive_id)
         .ok_or("Archive not found.")?;
     if archive.kind != NodeKind::Archive {
         return Err("Not an archive.".to_string());
     }
-    let entries = archive.archive_entries.as_ref().ok_or("Archive has no entries.")?;
+    let entries = archive
+        .archive_entries
+        .as_ref()
+        .ok_or("Archive has no entries.")?;
 
-    let base_name = archive.name.trim_end_matches(".zip")
+    let base_name = archive
+        .name
+        .trim_end_matches(".zip")
         .trim_end_matches(".tar.gz")
         .trim_end_matches(".tgz")
         .trim_end_matches(".7z")
         .trim_end_matches(".tar");
-    let base_name = if base_name.is_empty() { "extracted" } else { base_name };
+    let base_name = if base_name.is_empty() {
+        "extracted"
+    } else {
+        base_name
+    };
 
-    let siblings: HashSet<String> = nodes.iter()
-        .filter(|n| n.parent_id.as_deref() == Some(target_parent_id) && n.backend != BackendKind::Trash)
+    let siblings: HashSet<String> = nodes
+        .iter()
+        .filter(|n| {
+            n.parent_id.as_deref() == Some(target_parent_id) && n.backend != BackendKind::Trash
+        })
         .map(|n| n.name.clone())
         .collect();
     let folder_name = make_keep_both_name(&siblings, base_name);
@@ -800,7 +1002,12 @@ pub fn extract_archive(
 
     let journal = JournalEntry {
         id: next_id(now_ms, "j"),
-        label: format!("Extracted {} item{} from \"{}\"", extracted_count, if extracted_count == 1 { "" } else { "s" }, archive.name),
+        label: format!(
+            "Extracted {} item{} from \"{}\"",
+            extracted_count,
+            if extracted_count == 1 { "" } else { "s" },
+            archive.name
+        ),
         timestamp: now_ms,
         kind: JournalKind::Extract,
         undo_patch: JournalPatch::new_undo(
@@ -808,7 +1015,11 @@ pub fn extract_archive(
             vec![],
             vec![],
         ),
-        redo_patch: JournalPatch::new_redo(created.clone(), created.iter().map(|n| n.id.clone()).collect(), vec![]),
+        redo_patch: JournalPatch::new_redo(
+            created.clone(),
+            created.iter().map(|n| n.id.clone()).collect(),
+            vec![],
+        ),
     };
 
     let mut new_nodes = nodes.to_vec();
@@ -823,7 +1034,12 @@ pub fn extract_archive(
 /// Apply undo (ports applyUndo).
 pub fn apply_undo(nodes: &[FsNode], entry: &JournalEntry) -> Vec<FsNode> {
     let added_set: HashSet<&String> = entry.undo_patch.added_ids.iter().collect();
-    let before_map: HashMap<&String, &FsNode> = entry.undo_patch.updated_before.iter().map(|n| (&n.id, n)).collect();
+    let before_map: HashMap<&String, &FsNode> = entry
+        .undo_patch
+        .updated_before
+        .iter()
+        .map(|n| (&n.id, n))
+        .collect();
     let mut next: Vec<FsNode> = nodes
         .iter()
         .filter(|n| !added_set.contains(&n.id))
@@ -841,7 +1057,12 @@ pub fn apply_undo(nodes: &[FsNode], entry: &JournalEntry) -> Vec<FsNode> {
 /// Apply redo (ports applyRedo).
 pub fn apply_redo(nodes: &[FsNode], entry: &JournalEntry) -> Vec<FsNode> {
     let removed_set: HashSet<&String> = entry.redo_patch.removed_ids.iter().collect();
-    let after_map: HashMap<&String, &FsNode> = entry.redo_patch.updated_after.iter().map(|n| (&n.id, n)).collect();
+    let after_map: HashMap<&String, &FsNode> = entry
+        .redo_patch
+        .updated_after
+        .iter()
+        .map(|n| (&n.id, n))
+        .collect();
     let mut next: Vec<FsNode> = nodes
         .iter()
         .filter(|n| !removed_set.contains(&n.id))
@@ -862,7 +1083,9 @@ pub fn apply_redo(nodes: &[FsNode], entry: &JournalEntry) -> Vec<FsNode> {
 
 /// Make collision-free name (ports makeKeepBothName).
 fn make_keep_both_name(existing: &HashSet<String>, desired: &str) -> String {
-    if !existing.contains(desired) { return desired.to_string(); }
+    if !existing.contains(desired) {
+        return desired.to_string();
+    }
     let (stem, ext) = split_name_and_ext(desired);
     let mut i = 2;
     while existing.contains(&format!("{} ({}){}", stem, i, ext)) {
@@ -878,7 +1101,10 @@ pub fn collect_descendant_ids(nodes: &[FsNode], ids: &[String]) -> HashSet<Strin
     while changed {
         changed = false;
         for n in nodes {
-            if let Some(pid) = &n.parent_id && result.contains(pid) && !result.contains(&n.id) {
+            if let Some(pid) = &n.parent_id
+                && result.contains(pid)
+                && !result.contains(&n.id)
+            {
                 result.insert(n.id.clone());
                 changed = true;
             }
@@ -905,7 +1131,13 @@ mod tests {
     #[test]
     fn test_list_children() {
         let nodes = initial_nodes();
-        let children = list_children(&nodes, ROOT_INTERNAL_ID, false, SortField::Name, SortDir::Asc);
+        let children = list_children(
+            &nodes,
+            ROOT_INTERNAL_ID,
+            false,
+            SortField::Name,
+            SortDir::Asc,
+        );
         assert_eq!(children.len(), 5); // Download, Pictures, Documents, Music, RustyFiles (.cache is hidden)
         assert_eq!(children[0].name, "Documents"); // folders first, alphabetical
     }
@@ -915,7 +1147,16 @@ mod tests {
         let nodes = initial_nodes();
         let children = list_children(&nodes, "dir:download", false, SortField::Name, SortDir::Asc);
         // invoices (dir) should come before archives
-        assert!(children.iter().position(|n| n.id == "dir:invoices").unwrap() < children.iter().position(|n| n.id == "arc:delivery").unwrap());
+        assert!(
+            children
+                .iter()
+                .position(|n| n.id == "dir:invoices")
+                .unwrap()
+                < children
+                    .iter()
+                    .position(|n| n.id == "arc:delivery")
+                    .unwrap()
+        );
     }
 
     #[test]
@@ -950,7 +1191,8 @@ mod tests {
     #[test]
     fn test_create_folder() {
         let nodes = initial_nodes();
-        let (new_nodes, journal) = create_folder(&nodes, "dir:download", "NewFolder", 1000).unwrap();
+        let (new_nodes, journal) =
+            create_folder(&nodes, "dir:download", "NewFolder", 1000).unwrap();
         assert_eq!(new_nodes.len(), nodes.len() + 1);
         assert_eq!(journal.kind, JournalKind::Mkdir);
         // Undo
@@ -984,7 +1226,8 @@ mod tests {
     fn test_restore_trashed_nodes() {
         let nodes = initial_nodes();
         let (trashed_nodes, _) = trash_nodes(&nodes, &["f:inv1".to_string()], 3000).unwrap();
-        let (restored_nodes, journal, count) = restore_trashed_nodes(&trashed_nodes, &["f:inv1".to_string()], 4000);
+        let (restored_nodes, journal, count) =
+            restore_trashed_nodes(&trashed_nodes, &["f:inv1".to_string()], 4000);
         assert_eq!(count, 1);
         let restored = restored_nodes.iter().find(|n| n.id == "f:inv1").unwrap();
         assert_eq!(restored.backend, BackendKind::Local);
@@ -1002,7 +1245,12 @@ mod tests {
     #[test]
     fn test_find_conflict() {
         let nodes = initial_nodes();
-        let conflict = find_conflict(&nodes, &["f:inv3".to_string()], "dir:invoices_march", TransferMode::Copy);
+        let conflict = find_conflict(
+            &nodes,
+            &["f:inv3".to_string()],
+            "dir:invoices_march",
+            TransferMode::Copy,
+        );
         assert!(conflict.is_some());
         assert_eq!(conflict.unwrap().existing_name, "invoice_2026-03.pdf");
     }
@@ -1017,10 +1265,14 @@ mod tests {
             TransferMode::Copy,
             ConflictPolicy::KeepBoth,
             5000,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(journal.kind, JournalKind::Copy);
         // Should have created "invoice_2026-03 (2).pdf"
-        let copied = new_nodes.iter().find(|n| n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-03 (2).pdf");
+        let copied = new_nodes.iter().find(|n| {
+            n.parent_id.as_deref() == Some("dir:invoices_march")
+                && n.name == "invoice_2026-03 (2).pdf"
+        });
         assert!(copied.is_some());
     }
 
@@ -1034,7 +1286,8 @@ mod tests {
             TransferMode::Copy,
             ConflictPolicy::Skip,
             5001,
-        ).expect_err("skipping the only conflicting item should transfer nothing");
+        )
+        .expect_err("skipping the only conflicting item should transfer nothing");
         assert_eq!(err, "No items transferred.");
     }
 
@@ -1048,9 +1301,12 @@ mod tests {
             TransferMode::Copy,
             ConflictPolicy::Replace,
             5002,
-        ).unwrap();
+        )
+        .unwrap();
         // Original in march should be replaced
-        let in_march = new_nodes.iter().find(|n| n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-03.pdf");
+        let in_march = new_nodes.iter().find(|n| {
+            n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-03.pdf"
+        });
         assert!(in_march.is_some());
         assert_eq!(in_march.unwrap().size, 1_240_120); // size from f:inv3
     }
@@ -1065,9 +1321,13 @@ mod tests {
             ArchiveFormat::Zip,
             "dir:download",
             6000,
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(journal.kind, JournalKind::Compress);
-        let archive = new_nodes.iter().find(|n| n.kind == NodeKind::Archive && n.name == "test_archive.zip").unwrap();
+        let archive = new_nodes
+            .iter()
+            .find(|n| n.kind == NodeKind::Archive && n.name == "test_archive.zip")
+            .unwrap();
         assert!(archive.archive_entries.is_some());
         assert_eq!(archive.archive_entries.as_ref().unwrap().len(), 2);
     }
@@ -1082,11 +1342,20 @@ mod tests {
             ArchiveFormat::Zip,
             "dir:download",
             7000,
-        ).unwrap();
-        let archive = compressed_nodes.iter().find(|n| n.name == "extract_test.zip").unwrap();
-        let (extracted_nodes, journal) = extract_archive(&compressed_nodes, &archive.id, "dir:documents", 8000).unwrap();
+        )
+        .unwrap();
+        let archive = compressed_nodes
+            .iter()
+            .find(|n| n.name == "extract_test.zip")
+            .unwrap();
+        let (extracted_nodes, journal) =
+            extract_archive(&compressed_nodes, &archive.id, "dir:documents", 8000).unwrap();
         assert_eq!(journal.kind, JournalKind::Extract);
-        assert!(extracted_nodes.iter().any(|n| n.parent_id.as_deref() == Some("dir:documents") && n.name == "extract_test"));
+        assert!(
+            extracted_nodes.iter().any(
+                |n| n.parent_id.as_deref() == Some("dir:documents") && n.name == "extract_test"
+            )
+        );
     }
 
     #[test]
@@ -1128,7 +1397,10 @@ mod tests {
         let mut existing = HashSet::new();
         existing.insert("invoice.pdf".to_string());
         existing.insert("invoice (2).pdf".to_string());
-        assert_eq!(make_keep_both_name(&existing, "invoice.pdf"), "invoice (3).pdf");
+        assert_eq!(
+            make_keep_both_name(&existing, "invoice.pdf"),
+            "invoice (3).pdf"
+        );
         assert_eq!(make_keep_both_name(&existing, "other.pdf"), "other.pdf");
     }
 

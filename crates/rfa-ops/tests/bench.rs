@@ -7,13 +7,13 @@
 //!
 //! `cargo test -p rfa-ops --test bench -- --ignored --nocapture`
 
+use rfa_api::{BackendId, CancelToken, Location};
+use rfa_fs::DirectFs;
+use rfa_ops::{ConflictPolicy, JobHandle, Journal, Trash};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use rfa_api::{BackendId, CancelToken, Location};
-use rfa_fs::DirectFs;
-use rfa_ops::{ConflictPolicy, JobHandle, Journal, Trash};
 use tempfile::tempdir;
 
 fn loc(backend: BackendId, path: &Path) -> Location {
@@ -64,14 +64,26 @@ fn bench_copy_10000_small_files() {
     let start = Instant::now();
     // Throughput benchmark: journal fsync per entry is measured separately in
     // bench_journal_operations; here we test copy throughput without journal.
-    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, None);
+    let result = rfa_ops::copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        None,
+    );
     let elapsed = start.elapsed();
 
     assert!(result.is_ok());
     let bytes = result.unwrap();
     assert!(bytes > 0);
 
-    println!("COPY 10k files: {:?} ({} bytes, {:.2} MB/s)", elapsed, bytes, bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
+    println!(
+        "COPY 10k files: {:?} ({} bytes, {:.2} MB/s)",
+        elapsed,
+        bytes,
+        bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64()
+    );
 
     // Should complete in reasonable time
     assert!(elapsed < Duration::from_secs(60));
@@ -96,7 +108,12 @@ fn bench_copy_10000_small_files_naive() {
     }
     let elapsed = start.elapsed();
 
-    println!("NAIVE COPY 10k files: {:?} ({} bytes, {:.2} MB/s)", elapsed, total_bytes, total_bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
+    println!(
+        "NAIVE COPY 10k files: {:?} ({} bytes, {:.2} MB/s)",
+        elapsed,
+        total_bytes,
+        total_bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64()
+    );
 
     assert!(elapsed < Duration::from_secs(120));
 }
@@ -116,13 +133,26 @@ fn bench_move_same_volume_10000() {
 
     let start = Instant::now();
     // Throughput benchmark: journal fsync per entry is measured separately.
-    let result = rfa_ops::move_op(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, None, None);
+    let result = rfa_ops::move_op(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        None,
+        None,
+    );
     let elapsed = start.elapsed();
 
     assert!(result.is_ok());
     let bytes = result.unwrap();
 
-    println!("MOVE 10k files (same volume): {:?} ({} bytes, {:.2} MB/s)", elapsed, bytes, bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
+    println!(
+        "MOVE 10k files (same volume): {:?} ({} bytes, {:.2} MB/s)",
+        elapsed,
+        bytes,
+        bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64()
+    );
 
     assert!(elapsed < Duration::from_secs(60));
 }
@@ -140,7 +170,12 @@ fn bench_trash_10000() {
     let job = JobHandle::new(cancel, progress_tx);
 
     let sources: Vec<Location> = (0..10000)
-        .map(|i| loc(BackendId(1), &trash_src.join(format!("bench_file_{:05}.txt", i))))
+        .map(|i| {
+            loc(
+                BackendId(1),
+                &trash_src.join(format!("bench_file_{:05}.txt", i)),
+            )
+        })
         .collect();
 
     let start = Instant::now();
@@ -153,7 +188,12 @@ fn bench_trash_10000() {
     assert_eq!(bytes, 10000 * 1024);
     assert_eq!(trash.list_entries().unwrap().len(), 10000);
 
-    println!("TRASH 10k files: {:?} ({} bytes, {:.2} MB/s)", elapsed, bytes, bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
+    println!(
+        "TRASH 10k files: {:?} ({} bytes, {:.2} MB/s)",
+        elapsed,
+        bytes,
+        bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64()
+    );
 
     assert!(elapsed < Duration::from_secs(60));
 }
@@ -205,7 +245,14 @@ fn bench_progress_reporting() {
     let job = JobHandle::new(cancel, progress_tx);
 
     let start = Instant::now();
-    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, None);
+    let result = rfa_ops::copy(
+        &*mock,
+        vec![source],
+        dest,
+        ConflictPolicy::Replace,
+        &job,
+        None,
+    );
     let elapsed = start.elapsed();
     assert!(result.is_ok());
 
@@ -215,7 +262,12 @@ fn bench_progress_reporting() {
         update_count += 1;
     }
 
-    println!("PROGRESS updates for 10k: {} in {:?} ({:.1} updates/sec)", update_count, elapsed, update_count as f64 / elapsed.as_secs_f64());
+    println!(
+        "PROGRESS updates for 10k: {} in {:?} ({:.1} updates/sec)",
+        update_count,
+        elapsed,
+        update_count as f64 / elapsed.as_secs_f64()
+    );
 
     // Should be throttled to ~10/sec
     let updates_per_sec = update_count as f64 / elapsed.as_secs_f64();

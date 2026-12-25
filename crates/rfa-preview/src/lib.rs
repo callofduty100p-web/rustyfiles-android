@@ -77,9 +77,7 @@ pub fn classify_extension(ext: &str) -> PreviewKind {
 ///
 /// Delegates to [`rfa_archive::list`] and converts each entry. Errors are
 /// mapped to [`PreviewError::Fs`].
-pub fn preview_archive_entries(
-    path: &Path,
-) -> Result<Vec<ArchivePreviewEntry>, PreviewError> {
+pub fn preview_archive_entries(path: &Path) -> Result<Vec<ArchivePreviewEntry>, PreviewError> {
     let entries = rfa_archive::list(path)
         .map_err(|e| PreviewError::Fs(FsError::Other(e.to_string().into())))?;
     Ok(entries

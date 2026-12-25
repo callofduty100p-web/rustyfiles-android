@@ -3,10 +3,10 @@
 use lru::LruCache;
 use rfa_api::Bitmap;
 use serde::{Deserialize, Serialize};
-use std::num::NonZeroUsize;
-use std::sync::Mutex;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::num::NonZeroUsize;
+use std::sync::Mutex;
 
 /// Configuration for the memory cache.
 #[derive(Clone, Copy, Debug)]
@@ -203,10 +203,10 @@ impl MemCache {
 /// Key for thumbnail requests, derived from source path, mtime, size, and target dimensions.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ThumbRequestKey {
-    pub source_id: String,   // Path, URI, or content ID
-    pub mtime_ms: i64,       // Modification time for invalidation
-    pub size: u64,           // File size for invalidation
-    pub max_dimension: u32,  // Target max dimension
+    pub source_id: String,  // Path, URI, or content ID
+    pub mtime_ms: i64,      // Modification time for invalidation
+    pub size: u64,          // File size for invalidation
+    pub max_dimension: u32, // Target max dimension
 }
 
 impl ThumbRequestKey {
@@ -333,11 +333,11 @@ mod tests {
         let mut hasher1 = std::collections::hash_map::DefaultHasher::new();
         key1.hash(&mut hasher1);
         let h1 = hasher1.finish();
-        
+
         let mut hasher2 = std::collections::hash_map::DefaultHasher::new();
         key2.hash(&mut hasher2);
         let h2 = hasher2.finish();
-        
+
         assert_eq!(h1, h2, "Equal keys should have equal hashes");
     }
 }

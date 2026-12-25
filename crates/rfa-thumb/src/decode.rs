@@ -1,9 +1,9 @@
 //! Image decoding with bounded pixel/memory caps and EXIF orientation handling.
 
 use image::{
-    codecs::jpeg::JpegDecoder, codecs::png::PngDecoder, codecs::webp::WebPDecoder,
-    codecs::bmp::BmpDecoder, codecs::gif::GifDecoder, codecs::tiff::TiffDecoder,
-    ImageDecoder, ImageFormat,
+    ImageDecoder, ImageFormat, codecs::bmp::BmpDecoder, codecs::gif::GifDecoder,
+    codecs::jpeg::JpegDecoder, codecs::png::PngDecoder, codecs::tiff::TiffDecoder,
+    codecs::webp::WebPDecoder,
 };
 use nom_exif::{Exif, ExifTag, MediaParser, MediaSource};
 use rfa_api::{Bitmap, MAX_BITMAP_BYTES};
@@ -117,11 +117,15 @@ pub fn decode_image(bytes: &[u8], config: DecodeConfig) -> Result<DecodedThumbna
     let pixel_bytes = rgba.as_raw().len();
 
     if pixel_bytes > config.max_output_bytes {
-        return Err(DecodeError::OutputTooLarge(pixel_bytes, config.max_output_bytes));
+        return Err(DecodeError::OutputTooLarge(
+            pixel_bytes,
+            config.max_output_bytes,
+        ));
     }
 
-    let bitmap = Bitmap::new_rgba8(target_width, target_height, rgba.into_raw())
-        .ok_or(DecodeError::OutputTooLarge(pixel_bytes, config.max_output_bytes))?;
+    let bitmap = Bitmap::new_rgba8(target_width, target_height, rgba.into_raw()).ok_or(
+        DecodeError::OutputTooLarge(pixel_bytes, config.max_output_bytes),
+    )?;
 
     Ok(DecodedThumbnail {
         bitmap,
@@ -132,7 +136,10 @@ pub fn decode_image(bytes: &[u8], config: DecodeConfig) -> Result<DecodedThumbna
 }
 
 /// Decodes an image from a file path.
-pub fn decode_image_from_path(path: &Path, config: DecodeConfig) -> Result<DecodedThumbnail, DecodeError> {
+pub fn decode_image_from_path(
+    path: &Path,
+    config: DecodeConfig,
+) -> Result<DecodedThumbnail, DecodeError> {
     let bytes = std::fs::read(path)?;
     decode_image(&bytes, config)
 }
@@ -151,7 +158,10 @@ fn detect_format(bytes: &[u8]) -> Option<ImageFormat> {
         return Some(ImageFormat::Png);
     }
     // WebP: RIFF....WEBP
-    if bytes[0..4] == [0x52, 0x49, 0x46, 0x46] && bytes.len() >= 12 && bytes[8..12] == [0x57, 0x45, 0x42, 0x50] {
+    if bytes[0..4] == [0x52, 0x49, 0x46, 0x46]
+        && bytes.len() >= 12
+        && bytes[8..12] == [0x57, 0x45, 0x42, 0x50]
+    {
         return Some(ImageFormat::WebP);
     }
     // BMP: BM
@@ -159,7 +169,9 @@ fn detect_format(bytes: &[u8]) -> Option<ImageFormat> {
         return Some(ImageFormat::Bmp);
     }
     // GIF: GIF87a or GIF89a
-    if bytes[0..6] == [0x47, 0x49, 0x46, 0x38, 0x37, 0x61] || bytes[0..6] == [0x47, 0x49, 0x46, 0x38, 0x39, 0x61] {
+    if bytes[0..6] == [0x47, 0x49, 0x46, 0x38, 0x37, 0x61]
+        || bytes[0..6] == [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]
+    {
         return Some(ImageFormat::Gif);
     }
     // TIFF: II (little-endian) or MM (big-endian)
@@ -187,7 +199,10 @@ fn compute_target_size(width: u32, height: u32, max_dimension: u32) -> (u32, u32
 }
 
 /// JPEG decoding with EXIF orientation support.
-fn decode_jpeg(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
+fn decode_jpeg(
+    bytes: &[u8],
+    config: DecodeConfig,
+) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
     let decoder = JpegDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
@@ -195,7 +210,11 @@ fn decode_jpeg(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImag
 
     // Check pixel budget before decoding
     if (width as u64) * (height as u64) > MAX_PIXEL_BUDGET {
-        return Err(DecodeError::DimensionsTooLarge(width, height, config.max_dimension));
+        return Err(DecodeError::DimensionsTooLarge(
+            width,
+            height,
+            config.max_dimension,
+        ));
     }
 
     let dynamic_image = image::DynamicImage::from_decoder(decoder)?;
@@ -222,8 +241,9 @@ fn apply_jpeg_exif_orientation(
 /// Parses EXIF orientation from JPEG/TIFF bytes using nom-exif.
 fn parse_exif_orientation(bytes: &[u8]) -> Result<u32, DecodeError> {
     let mut parser = MediaParser::new();
-    let media_source = MediaSource::from_memory(bytes.to_vec()).map_err(|e| DecodeError::ExifError(e.to_string()))?;
-    
+    let media_source = MediaSource::from_memory(bytes.to_vec())
+        .map_err(|e| DecodeError::ExifError(e.to_string()))?;
+
     let exif_iter = match parser.parse_exif(media_source) {
         Ok(iter) => iter,
         Err(e) => {
@@ -251,20 +271,23 @@ fn apply_orientation(img: image::DynamicImage, orientation: u32) -> image::Dynam
     // 1 = normal, 2 = flip H, 3 = rotate 180, 4 = flip V
     // 5 = transpose, 6 = rotate 90 CW, 7 = transverse, 8 = rotate 270 CW
     match orientation {
-        1 => img, // Normal
-        2 => img.fliph(), // Flip horizontal
-        3 => img.rotate180(), // Rotate 180
-        4 => img.flipv(), // Flip vertical
-        5 => img.fliph().rotate90(), // Transpose
-        6 => img.rotate90(), // Rotate 90 CW
+        1 => img,                     // Normal
+        2 => img.fliph(),             // Flip horizontal
+        3 => img.rotate180(),         // Rotate 180
+        4 => img.flipv(),             // Flip vertical
+        5 => img.fliph().rotate90(),  // Transpose
+        6 => img.rotate90(),          // Rotate 90 CW
         7 => img.fliph().rotate270(), // Transverse
-        8 => img.rotate270(), // Rotate 270 CW
+        8 => img.rotate270(),         // Rotate 270 CW
         _ => img,
     }
 }
 
 /// PNG decoding.
-fn decode_png(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
+fn decode_png(
+    bytes: &[u8],
+    config: DecodeConfig,
+) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
     let decoder = PngDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
@@ -273,7 +296,11 @@ fn decode_png(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
     // PNG decoder doesn't support scaled decode in image 0.25
     // Check pixel budget
     if (width as u64) * (height as u64) > MAX_PIXEL_BUDGET {
-        return Err(DecodeError::DimensionsTooLarge(width, height, config.max_dimension));
+        return Err(DecodeError::DimensionsTooLarge(
+            width,
+            height,
+            config.max_dimension,
+        ));
     }
 
     let dynamic_image = image::DynamicImage::from_decoder(decoder)?;
@@ -281,14 +308,21 @@ fn decode_png(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
 }
 
 /// WebP decoding.
-fn decode_webp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
+fn decode_webp(
+    bytes: &[u8],
+    config: DecodeConfig,
+) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
     let decoder = WebPDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
 
     if (width as u64) * (height as u64) > MAX_PIXEL_BUDGET {
-        return Err(DecodeError::DimensionsTooLarge(width, height, config.max_dimension));
+        return Err(DecodeError::DimensionsTooLarge(
+            width,
+            height,
+            config.max_dimension,
+        ));
     }
 
     let dynamic_image = image::DynamicImage::from_decoder(decoder)?;
@@ -296,14 +330,21 @@ fn decode_webp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImag
 }
 
 /// BMP decoding.
-fn decode_bmp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
+fn decode_bmp(
+    bytes: &[u8],
+    config: DecodeConfig,
+) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
     let decoder = BmpDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
 
     if (width as u64) * (height as u64) > MAX_PIXEL_BUDGET {
-        return Err(DecodeError::DimensionsTooLarge(width, height, config.max_dimension));
+        return Err(DecodeError::DimensionsTooLarge(
+            width,
+            height,
+            config.max_dimension,
+        ));
     }
 
     let dynamic_image = image::DynamicImage::from_decoder(decoder)?;
@@ -311,14 +352,21 @@ fn decode_bmp(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
 }
 
 /// GIF decoding (first frame only).
-fn decode_gif(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
+fn decode_gif(
+    bytes: &[u8],
+    config: DecodeConfig,
+) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
     let decoder = GifDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
 
     if (width as u64) * (height as u64) > MAX_PIXEL_BUDGET {
-        return Err(DecodeError::DimensionsTooLarge(width, height, config.max_dimension));
+        return Err(DecodeError::DimensionsTooLarge(
+            width,
+            height,
+            config.max_dimension,
+        ));
     }
 
     let dynamic_image = image::DynamicImage::from_decoder(decoder)?;
@@ -326,14 +374,21 @@ fn decode_gif(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage
 }
 
 /// TIFF decoding with EXIF orientation support.
-fn decode_tiff(bytes: &[u8], config: DecodeConfig) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
+fn decode_tiff(
+    bytes: &[u8],
+    config: DecodeConfig,
+) -> Result<(image::DynamicImage, u32, u32), DecodeError> {
     let decoder = TiffDecoder::new(Cursor::new(bytes))?;
     let (width, height) = decoder.dimensions();
     let original_width = width;
     let original_height = height;
 
     if (width as u64) * (height as u64) > MAX_PIXEL_BUDGET {
-        return Err(DecodeError::DimensionsTooLarge(width, height, config.max_dimension));
+        return Err(DecodeError::DimensionsTooLarge(
+            width,
+            height,
+            config.max_dimension,
+        ));
     }
 
     let dynamic_image = image::DynamicImage::from_decoder(decoder)?;
@@ -402,13 +457,19 @@ mod tests {
     #[test]
     fn decode_rejects_empty() {
         let config = DecodeConfig::default();
-        assert!(matches!(decode_image(&[], config), Err(DecodeError::EmptyInput)));
+        assert!(matches!(
+            decode_image(&[], config),
+            Err(DecodeError::EmptyInput)
+        ));
     }
 
     #[test]
     fn decode_rejects_unsupported() {
         let config = DecodeConfig::default();
-        assert!(matches!(decode_image(b"not an image", config), Err(DecodeError::UnsupportedFormat)));
+        assert!(matches!(
+            decode_image(b"not an image", config),
+            Err(DecodeError::UnsupportedFormat)
+        ));
     }
 
     #[test]

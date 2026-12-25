@@ -7,11 +7,9 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use rfa_archive::{
-    compress, compress_with, CompressOptions, Format,
-};
-use zip::write::{FileOptions, ExtendedFileOptions};
+use rfa_archive::{CompressOptions, Format, compress, compress_with};
 use zip::ZipWriter;
+use zip::write::{ExtendedFileOptions, FileOptions};
 
 /// Generate all test fixtures in `tests/data/`.
 pub fn generate_fixtures() -> anyhow::Result<()> {
@@ -27,7 +25,10 @@ pub fn generate_fixtures() -> anyhow::Result<()> {
     // Regular files
     fs::write(src_dir.join("plain.txt"), b"Hello, world!\n")?;
     fs::write(src_dir.join("empty.txt"), b"")?;
-    fs::write(src_dir.join("utf8.txt"), "Türkçe: ŞİĞÜÖÇ şiğüöç\n中文: 你好\n日本語: こんにちは\n".as_bytes())?;
+    fs::write(
+        src_dir.join("utf8.txt"),
+        "Türkçe: ŞİĞÜÖÇ şiğüöç\n中文: 你好\n日本語: こんにちは\n".as_bytes(),
+    )?;
 
     // Subdirectories
     fs::create_dir_all(src_dir.join("subdir"))?;
@@ -40,7 +41,9 @@ pub fn generate_fixtures() -> anyhow::Result<()> {
     fs::write(src_dir.join("special [brackets].txt"), b"Brackets\n")?;
 
     // Large file (for streaming tests)
-    let large_data: Vec<u8> = (0..1_000_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect();
+    let large_data: Vec<u8> = (0..1_000_000u32)
+        .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+        .collect();
     fs::write(src_dir.join("large.bin"), &large_data)?;
 
     // Binary file with null bytes
@@ -62,61 +65,167 @@ pub fn generate_fixtures() -> anyhow::Result<()> {
 
     // Generate ZIP (uncompressed)
     let zip_path = generated_dir.join("test.zip");
-    compress(std::slice::from_ref(&src_dir), zip_path, Format::Zip, 0, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        zip_path,
+        Format::Zip,
+        0,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate ZIP (deflate)
     let zip_deflate_path = generated_dir.join("test_deflate.zip");
-    compress(std::slice::from_ref(&src_dir), zip_deflate_path, Format::Zip, 6, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        zip_deflate_path,
+        Format::Zip,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate ZIP with AES-256 encryption
     let zip_aes_path = generated_dir.join("test_aes.zip");
-    let opts = CompressOptions { password: Some("testpassword".into()), ..Default::default() };
-    compress_with(std::slice::from_ref(&src_dir), zip_aes_path, Format::Zip, 6, &opts, &mut |_| {}, &|| false)?;
+    let opts = CompressOptions {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
+    compress_with(
+        std::slice::from_ref(&src_dir),
+        zip_aes_path,
+        Format::Zip,
+        6,
+        &opts,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate 7z
     let sz_path = generated_dir.join("test.7z");
-    compress(std::slice::from_ref(&src_dir), sz_path, Format::SevenZ, 5, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        sz_path,
+        Format::SevenZ,
+        5,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate 7z with AES-256 encryption
     let sz_aes_path = generated_dir.join("test_aes.7z");
-    let opts = CompressOptions { password: Some("testpassword".into()), ..Default::default() };
-    compress_with(std::slice::from_ref(&src_dir), sz_aes_path, Format::SevenZ, 5, &opts, &mut |_| {}, &|| false)?;
+    let opts = CompressOptions {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
+    compress_with(
+        std::slice::from_ref(&src_dir),
+        sz_aes_path,
+        Format::SevenZ,
+        5,
+        &opts,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate tar.zst
     let tzst_path = generated_dir.join("test.tar.zst");
-    compress(std::slice::from_ref(&src_dir), tzst_path, Format::TarZst, 3, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        tzst_path,
+        Format::TarZst,
+        3,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate tar.gz
     let tgz_path = generated_dir.join("test.tar.gz");
-    compress(std::slice::from_ref(&src_dir), tgz_path, Format::TarGz, 6, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        tgz_path,
+        Format::TarGz,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate tar.xz
     let txz_path = generated_dir.join("test.tar.xz");
-    compress(std::slice::from_ref(&src_dir), txz_path, Format::TarXz, 6, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        txz_path,
+        Format::TarXz,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate tar.bz2
     let tbz2_path = generated_dir.join("test.tar.bz2");
-    compress(std::slice::from_ref(&src_dir), tbz2_path, Format::TarBz2, 6, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        tbz2_path,
+        Format::TarBz2,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate plain tar
     let tar_path = generated_dir.join("test.tar");
-    compress(std::slice::from_ref(&src_dir), tar_path, Format::Tar, 0, &mut |_| {}, &|| false)?;
+    compress(
+        std::slice::from_ref(&src_dir),
+        tar_path,
+        Format::Tar,
+        0,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate single-file gz
     let gz_path = generated_dir.join("single.txt.gz");
-    compress(&[src_dir.join("plain.txt")], gz_path, Format::Gz, 6, &mut |_| {}, &|| false)?;
+    compress(
+        &[src_dir.join("plain.txt")],
+        gz_path,
+        Format::Gz,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate single-file zst
     let zst_path = generated_dir.join("single.txt.zst");
-    compress(&[src_dir.join("plain.txt")], zst_path, Format::Zst, 3, &mut |_| {}, &|| false)?;
+    compress(
+        &[src_dir.join("plain.txt")],
+        zst_path,
+        Format::Zst,
+        3,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate single-file xz
     let xz_path = generated_dir.join("single.txt.xz");
-    compress(&[src_dir.join("plain.txt")], xz_path, Format::Xz, 6, &mut |_| {}, &|| false)?;
+    compress(
+        &[src_dir.join("plain.txt")],
+        xz_path,
+        Format::Xz,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate single-file bz2
     let bz2_path = generated_dir.join("single.txt.bz2");
-    compress(&[src_dir.join("plain.txt")], bz2_path, Format::Bz2, 6, &mut |_| {}, &|| false)?;
+    compress(
+        &[src_dir.join("plain.txt")],
+        bz2_path,
+        Format::Bz2,
+        6,
+        &mut |_| {},
+        &|| false,
+    )?;
 
     // Generate ZIP with non-UTF-8 names (CP857 Turkish)
     generate_zip_cp857(&generated_dir)?;
@@ -136,7 +245,7 @@ pub fn generate_fixtures() -> anyhow::Result<()> {
 /// and manually patch the filename bytes afterward.
 fn generate_zip_cp857(dir: &Path) -> anyhow::Result<()> {
     let path = dir.join("test_cp857.zip");
-    
+
     // Create a simple ZIP with a placeholder name
     let file = File::create(&path)?;
     let mut zw = ZipWriter::new(BufWriter::new(file));
@@ -148,7 +257,7 @@ fn generate_zip_cp857(dir: &Path) -> anyhow::Result<()> {
     zw.start_file("dunya.txt", options)?;
     zw.write_all(b"Another Turkish name\n")?;
     zw.finish()?.flush()?;
-    
+
     // Now manually patch the filename bytes in the ZIP to use CP857 encoding
     // "sirket.txt" -> CP857 "Şirket.txt" (0x9E 0x69 0x72 0x6B 0x65 0x74 0x2E 0x74 0x78 0x74) - 10 bytes
     // "dunya.txt" -> CP857 "Dünya.txt" (0xE4 0x75 0x6E 0x79 0x61 0x2E 0x74 0x78 0x74) - 9 bytes
@@ -166,7 +275,7 @@ fn generate_zip_cp857(dir: &Path) -> anyhow::Result<()> {
         data[pos..pos + dunya.len()].copy_from_slice(&cp857_dunya);
     }
     fs::write(&path, &data)?;
-    
+
     Ok(())
 }
 
@@ -203,7 +312,8 @@ fn generate_malformed_archives(dir: &Path) -> anyhow::Result<()> {
     let zipslip_zip = dir.join("zipslip.zip");
     let file = File::create(&zipslip_zip)?;
     let mut zw = ZipWriter::new(BufWriter::new(file));
-    let options: FileOptions<'_, '_, ExtendedFileOptions> = FileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let options: FileOptions<'_, '_, ExtendedFileOptions> =
+        FileOptions::default().compression_method(zip::CompressionMethod::Stored);
     zw.start_file("/etc/passwd", options.clone())?;
     zw.write_all(b"malicious")?;
     zw.finish()?.flush()?;

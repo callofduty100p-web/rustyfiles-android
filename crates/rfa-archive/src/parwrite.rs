@@ -24,7 +24,9 @@ pub(crate) const SMALL: u64 = 4 << 20;
 /// close), so more than the cores pays off: 20 000 small files, 8 threads 26.5 s, 16 21.6 s,
 /// 32 16.7 s (Windows' tar 21.7 s).
 pub(crate) fn threads() -> usize {
-    std::thread::available_parallelism().map_or(8, |n| n.get() * 2).clamp(4, 32)
+    std::thread::available_parallelism()
+        .map_or(8, |n| n.get() * 2)
+        .clamp(4, 32)
 }
 
 /// Bytes waiting in the queue at most.
@@ -60,32 +62,54 @@ pub(crate) struct ParWriter {
 
 /// Creates `wanted` (or a free variant of its name: never overwrites) with `data`.
 /// Returns whether the name had to change.
-pub(crate) fn write_new(wanted: &Path, data: &[u8], mtime: Option<SystemTime>, made: &Mutex<HashSet<PathBuf>>) -> Result<bool> {
+pub(crate) fn write_new(
+    wanted: &Path,
+    data: &[u8],
+    mtime: Option<SystemTime>,
+    made: &Mutex<HashSet<PathBuf>>,
+) -> Result<bool> {
     // each folder once (asking the file system again per file costs two calls through the
     // antivirus filter)
     if let Some(parent) = wanted.parent()
         && !made.lock().unwrap().contains(parent)
     {
-        fs::create_dir_all(parent).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &parent.display().to_string()))?;
+        fs::create_dir_all(parent).with_context(|| {
+            crate::tr::tr("Klasör oluşturulamadı: {path}")
+                .replace("{path}", &parent.display().to_string())
+        })?;
         made.lock().unwrap().insert(parent.to_path_buf());
     }
     // the plain name first; only a clash looks for a free one
     let mut target = wanted.to_path_buf();
     let mut file = loop {
-        match fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&target)
+        {
             Ok(f) => break f,
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 let next = unique_path(wanted, true);
                 if next == target {
                     // unique_path saw nothing there yet create_new did: someone else's race
-                    return Err(e).with_context(|| crate::tr::tr("Dosya oluşturulamadı: {path}").replace("{path}", &target.display().to_string()));
+                    return Err(e).with_context(|| {
+                        crate::tr::tr("Dosya oluşturulamadı: {path}")
+                            .replace("{path}", &target.display().to_string())
+                    });
                 }
                 target = next;
             }
-            Err(e) => return Err(e).with_context(|| crate::tr::tr("Dosya oluşturulamadı: {path}").replace("{path}", &target.display().to_string())),
+            Err(e) => {
+                return Err(e).with_context(|| {
+                    crate::tr::tr("Dosya oluşturulamadı: {path}")
+                        .replace("{path}", &target.display().to_string())
+                });
+            }
         }
     };
-    let res = file.write_all(data).with_context(|| crate::tr::tr("Yazılamadı: {path}").replace("{path}", &target.display().to_string()));
+    let res = file.write_all(data).with_context(|| {
+        crate::tr::tr("Yazılamadı: {path}").replace("{path}", &target.display().to_string())
+    });
     if res.is_ok()
         && let Some(t) = mtime
     {
@@ -107,14 +131,26 @@ impl ParWriter {
         let threads = (0..threads.max(1))
             .map(|i| {
                 let (rx, sh) = (rx.clone(), sh.clone());
-                std::thread::Builder::new().name(format!("rf-unpack-write-{i}")).spawn(move || worker(&rx, &sh)).expect("writer thread")
+                std::thread::Builder::new()
+                    .name(format!("rf-unpack-write-{i}"))
+                    .spawn(move || worker(&rx, &sh))
+                    .expect("writer thread")
             })
             .collect();
-        Self { tx: Some(tx), threads, sh }
+        Self {
+            tx: Some(tx),
+            threads,
+            sh,
+        }
     }
 
     /// Queues a file; waits while the queue holds more than the byte budget.
-    pub(crate) fn submit(&self, wanted: PathBuf, data: Vec<u8>, mtime: Option<SystemTime>) -> Result<()> {
+    pub(crate) fn submit(
+        &self,
+        wanted: PathBuf,
+        data: Vec<u8>,
+        mtime: Option<SystemTime>,
+    ) -> Result<()> {
         self.check()?;
         let n = data.len() as u64;
         {
@@ -126,7 +162,12 @@ impl ParWriter {
         }
         self.check()?;
         if let Some(tx) = &self.tx {
-            tx.send(Job { wanted, data, mtime }).map_err(|_| anyhow::anyhow!(crate::tr::tr("yazıcı durdu")))?;
+            tx.send(Job {
+                wanted,
+                data,
+                mtime,
+            })
+            .map_err(|_| anyhow::anyhow!(crate::tr::tr("yazıcı durdu")))?;
         }
         Ok(())
     }
@@ -155,7 +196,11 @@ impl ParWriter {
         }
         self.check()?;
         let sh = &self.sh;
-        Ok((sh.files.load(Ordering::Relaxed), sh.bytes.load(Ordering::Relaxed), sh.renamed.load(Ordering::Relaxed)))
+        Ok((
+            sh.files.load(Ordering::Relaxed),
+            sh.bytes.load(Ordering::Relaxed),
+            sh.renamed.load(Ordering::Relaxed),
+        ))
     }
 }
 
@@ -217,7 +262,12 @@ mod tests {
         let d = tmp("ok");
         let pw = ParWriter::new(8);
         for i in 0..500u32 {
-            pw.submit(d.join(format!("a/b{}/f{i}.txt", i % 7)), format!("içerik {i}").into_bytes(), None).unwrap();
+            pw.submit(
+                d.join(format!("a/b{}/f{i}.txt", i % 7)),
+                format!("içerik {i}").into_bytes(),
+                None,
+            )
+            .unwrap();
         }
         // the same name three times: never overwritten, the later ones get "(2)", "(3)"
         for k in 0..3u8 {
@@ -226,8 +276,14 @@ mod tests {
         let (files, bytes, renamed) = pw.finish().unwrap();
         assert_eq!((files, renamed), (503, 2));
         assert!(bytes > 0);
-        assert_eq!(fs::read(d.join("a/b3/f10.txt")).unwrap(), b"i\xc3\xa7erik 10");
-        let mut got: Vec<Vec<u8>> = ["aynı.txt", "aynı (2).txt", "aynı (3).txt"].iter().map(|n| fs::read(d.join(n)).unwrap()).collect();
+        assert_eq!(
+            fs::read(d.join("a/b3/f10.txt")).unwrap(),
+            b"i\xc3\xa7erik 10"
+        );
+        let mut got: Vec<Vec<u8>> = ["aynı.txt", "aynı (2).txt", "aynı (3).txt"]
+            .iter()
+            .map(|n| fs::read(d.join(n)).unwrap())
+            .collect();
         got.sort();
         assert_eq!(got, vec![vec![0u8; 10], vec![1u8; 10], vec![2u8; 10]]);
         let _ = fs::remove_dir_all(&d);
@@ -239,9 +295,13 @@ mod tests {
         fs::write(d.join("dosya"), b"x").unwrap();
         let pw = ParWriter::new(4);
         // a folder can't be made where a file is
-        pw.submit(d.join("dosya/içinde.txt"), b"y".to_vec(), None).unwrap();
+        pw.submit(d.join("dosya/içinde.txt"), b"y".to_vec(), None)
+            .unwrap();
         let err = pw.finish().unwrap_err();
-        assert!(format!("{err:#}").contains("Klasör oluşturulamadı"), "{err:#}");
+        assert!(
+            format!("{err:#}").contains("Klasör oluşturulamadı"),
+            "{err:#}"
+        );
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -250,7 +310,8 @@ mod tests {
         let d = tmp("drop");
         let pw = ParWriter::new(2);
         for i in 0..200u32 {
-            pw.submit(d.join(format!("f{i}")), vec![0; 1000], None).unwrap();
+            pw.submit(d.join(format!("f{i}")), vec![0; 1000], None)
+                .unwrap();
         }
         pw.abandon();
         drop(pw); // joins the writers

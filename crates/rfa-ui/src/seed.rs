@@ -1371,21 +1371,19 @@ pub fn initial_ferry_peers() -> Vec<FerryPeer> {
 
 /// Initial remote connections — exact port of INITIAL_REMOTES from seedData.ts
 pub fn initial_remotes() -> Vec<RemoteConnection> {
-    vec![
-        RemoteConnection {
-            id: "conn:nas".to_string(),
-            label: "Studio NAS".to_string(),
-            protocol: RemoteProtocol::Sftp,
-            host: "studio-nas.local".to_string(),
-            port: 22,
-            username: "deploy".to_string(),
-            auth_method: AuthMethod::Key,
-            credential_stored_in_keystore: true,
-            connected: true,
-            root_node_id: "remote:nas".to_string(),
-            last_connected_at: Some(d(2026, 3, 14, 10, 0)),
-        },
-    ]
+    vec![RemoteConnection {
+        id: "conn:nas".to_string(),
+        label: "Studio NAS".to_string(),
+        protocol: RemoteProtocol::Sftp,
+        host: "studio-nas.local".to_string(),
+        port: 22,
+        username: "deploy".to_string(),
+        auth_method: AuthMethod::Key,
+        credential_stored_in_keystore: true,
+        connected: true,
+        root_node_id: "remote:nas".to_string(),
+        last_connected_at: Some(d(2026, 3, 14, 10, 0)),
+    }]
 }
 
 /// Initial incoming transfers — exact port of INITIAL_INCOMING_TRANSFERS from favorites.ts
@@ -1421,14 +1419,12 @@ pub fn initial_jobs() -> Vec<JobEntry> {
 
 /// Initial tabs — single home tab
 pub fn initial_tabs() -> Vec<TabState> {
-    vec![
-        TabState {
-            id: "tab:home".to_string(),
-            label: "Internal storage".to_string(),
-            location_id: ROOT_INTERNAL_ID.to_string(),
-            archive_sub_path: String::new(),
-        },
-    ]
+    vec![TabState {
+        id: "tab:home".to_string(),
+        label: "Internal storage".to_string(),
+        location_id: ROOT_INTERNAL_ID.to_string(),
+        archive_sub_path: String::new(),
+    }]
 }
 
 #[cfg(test)]
@@ -1445,7 +1441,10 @@ mod tests {
     #[test]
     fn test_root_exists() {
         let nodes = initial_nodes();
-        let root = nodes.iter().find(|n| n.id == ROOT_INTERNAL_ID).expect("root missing");
+        let root = nodes
+            .iter()
+            .find(|n| n.id == ROOT_INTERNAL_ID)
+            .expect("root missing");
         assert_eq!(root.name, "Internal storage");
         assert_eq!(root.kind, NodeKind::Dir);
         assert_eq!(root.backend, BackendKind::Local);
@@ -1454,7 +1453,10 @@ mod tests {
     #[test]
     fn test_trash_items_exist() {
         let nodes = initial_nodes();
-        let trash: Vec<_> = nodes.iter().filter(|n| n.backend == BackendKind::Trash).collect();
+        let trash: Vec<_> = nodes
+            .iter()
+            .filter(|n| n.backend == BackendKind::Trash)
+            .collect();
         assert_eq!(trash.len(), 3);
         assert!(trash.iter().any(|n| n.id == "tr:1"));
         assert!(trash.iter().any(|n| n.id == "tr:2"));
@@ -1464,7 +1466,10 @@ mod tests {
     #[test]
     fn test_archive_nodes_have_entries() {
         let nodes = initial_nodes();
-        let archives: Vec<_> = nodes.iter().filter(|n| n.kind == NodeKind::Archive).collect();
+        let archives: Vec<_> = nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Archive)
+            .collect();
         assert_eq!(archives.len(), 4);
         for arc in archives {
             assert!(arc.archive_entries.is_some());

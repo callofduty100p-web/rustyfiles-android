@@ -4,11 +4,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rfa_api::{CancelToken, FsBackend};
 
-use crate::crawl::{CrawlConfig, Crawler, CrawlerHandle, IndexBuildConfig, BuilderSink};
+use crate::crawl::{BuilderSink, CrawlConfig, Crawler, CrawlerHandle, IndexBuildConfig};
 use crate::index::NameIndex;
+use crate::persist::PersistError;
 use crate::types::IndexLocation;
 use crate::watcher::{IndexWatcher, WatcherConfig, WatcherHandle};
-use crate::persist::PersistError;
 
 /// Progress information during index build.
 #[derive(Clone, Debug, Default)]
@@ -56,7 +56,10 @@ impl IndexManager {
 
     /// Builds the index from scratch for all configured roots.
     /// This is a blocking operation that runs on the current thread.
-    pub fn build_full(&self, progress_tx: Option<crossbeam_channel::Sender<BuildProgress>>) -> Result<(), String> {
+    pub fn build_full(
+        &self,
+        progress_tx: Option<crossbeam_channel::Sender<BuildProgress>>,
+    ) -> Result<(), String> {
         let total_roots = self.crawl_config.roots.len();
         let mut completed = 0;
 
@@ -102,7 +105,8 @@ impl IndexManager {
         let mut index = self.index.write();
 
         let mut sink = BuilderSink::new(&mut index, self.build_config.clone());
-        self.backend.list(&location, &mut sink, &cancel_token)
+        self.backend
+            .list(&location, &mut sink, &cancel_token)
             .map_err(|e| e.to_string())?;
 
         Ok(())
@@ -152,7 +156,10 @@ impl IndexManager {
     }
 
     /// Loads the index from disk into owned memory.
-    pub fn load_owned(&self, path: &std::path::Path) -> Result<crate::index::OwnedNameIndex, PersistError> {
+    pub fn load_owned(
+        &self,
+        path: &std::path::Path,
+    ) -> Result<crate::index::OwnedNameIndex, PersistError> {
         crate::index::OwnedNameIndex::load(path)
     }
 }
@@ -163,7 +170,7 @@ use std::sync::Arc;
 mod tests {
     use super::*;
     use crate::types::{IndexLocation, RootConfig};
-    use rfa_api::{BackendId, FsBackend, FsError, Location, RawEntry, ListingSink, Meta, Kind};
+    use rfa_api::{BackendId, FsBackend, FsError, Kind, ListingSink, Location, Meta, RawEntry};
     use std::sync::Arc;
 
     struct TestBackend {
@@ -177,12 +184,14 @@ mod tests {
             sink: &mut dyn ListingSink,
             _cancel: &CancelToken,
         ) -> Result<(), FsError> {
-            let raw: Vec<RawEntry> = self.entries.iter().map(|(name, kind)| {
-                RawEntry {
+            let raw: Vec<RawEntry> = self
+                .entries
+                .iter()
+                .map(|(name, kind)| RawEntry {
                     name: std::ffi::OsStr::new(name),
                     kind: *kind,
-                }
-            }).collect();
+                })
+                .collect();
             sink.batch(&raw);
             Ok(())
         }
@@ -195,7 +204,11 @@ mod tests {
             Err(FsError::Unsupported)
         }
 
-        fn create(&self, _at: &Location, _kind: Kind) -> Result<Box<dyn rfa_api::WriteAt>, FsError> {
+        fn create(
+            &self,
+            _at: &Location,
+            _kind: Kind,
+        ) -> Result<Box<dyn rfa_api::WriteAt>, FsError> {
             Err(FsError::Unsupported)
         }
 
@@ -236,7 +249,13 @@ mod tests {
         let index = manager.index();
         let idx = index.read();
         assert_eq!(idx.valid_len(), 4); // root + 3 entries
-        assert!(idx.find_child(crate::types::ROOT_NODE_ID, "foo.txt").is_some());
-        assert!(idx.find_child(crate::types::ROOT_NODE_ID, "Documents").is_some());
+        assert!(
+            idx.find_child(crate::types::ROOT_NODE_ID, "foo.txt")
+                .is_some()
+        );
+        assert!(
+            idx.find_child(crate::types::ROOT_NODE_ID, "Documents")
+                .is_some()
+        );
     }
 }

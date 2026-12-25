@@ -22,7 +22,9 @@ mod worker;
 
 pub use cache_disk::{DiskCache, DiskCacheConfig, DiskCacheEntry, DiskCacheMetrics};
 pub use cache_mem::{MemCache, MemCacheConfig, MemCacheEntry, MemCacheMetrics, ThumbRequestKey};
-pub use decode::{DecodeConfig, DecodeError, DecodedThumbnail, decode_image, decode_image_from_path};
+pub use decode::{
+    DecodeConfig, DecodeError, DecodedThumbnail, decode_image, decode_image_from_path,
+};
 pub use low_memory::{LowMemoryRegistry, ReleasableCache, register_low_memory_handler};
 pub use media_bridge::{
     FakeMediaBridgeExt, MediaBridgeExt, MediaThumbnailSource, scale_bitmap_if_needed,
@@ -81,7 +83,10 @@ impl ThumbnailService {
     /// carries a `ThumbRequest` — clippy flags `result_large_err`. Boxing would
     /// change the public error enum, so this lint is intentionally allowed.
     #[allow(clippy::result_large_err)]
-    pub fn new(config: ThumbnailServiceConfig, platform: &dyn Platform) -> Result<Self, ThumbServiceError> {
+    pub fn new(
+        config: ThumbnailServiceConfig,
+        platform: &dyn Platform,
+    ) -> Result<Self, ThumbServiceError> {
         let mem_cache = Arc::new(MemCache::new(MemCacheConfig {
             max_bytes: config.mem_cache_bytes,
         }));
@@ -223,7 +228,9 @@ mod tests {
         let key = ThumbRequestKey::new("test://image.jpg", 1000, 100, 256);
         let rx = service.request_thumbnail(
             key.clone(),
-            ThumbSource::MediaBridge { uri: "test://image.jpg".into() },
+            ThumbSource::MediaBridge {
+                uri: "test://image.jpg".into(),
+            },
             Priority::Normal,
             CancelToken::new(),
         );

@@ -1,16 +1,16 @@
 //! Trash implementation with per-volume trash folders and restore metadata.
 
+use crate::error::{OpError, OpResult, TrashError};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-use crate::error::{OpError, OpResult, TrashError};
 
 /// Trash entry metadata for restore capability.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,7 +63,11 @@ impl Trash {
                 context: format!("create trash root {}", root.display()),
             })?;
         }
-        Ok(Self { root, max_entries, cached_count: Arc::new(Mutex::new(None)) })
+        Ok(Self {
+            root,
+            max_entries,
+            cached_count: Arc::new(Mutex::new(None)),
+        })
     }
 
     fn count_entries(&self) -> OpResult<usize> {
@@ -152,7 +156,9 @@ impl Trash {
             }
         };
         if current_count >= self.max_entries {
-            return Err(OpError::Trash(TrashError::TrashFull { max: self.max_entries }));
+            return Err(OpError::Trash(TrashError::TrashFull {
+                max: self.max_entries,
+            }));
         }
 
         let id = Uuid::new_v4().to_string();
@@ -187,7 +193,8 @@ impl Trash {
 
         // Write trashinfo to a temp file and rename it into place so readers
         // never observe a half-written metadata file.
-        let info_json = serde_json::to_vec_pretty(&info).map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
+        let info_json = serde_json::to_vec_pretty(&info)
+            .map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
         let tmp_info_path = self.root.join(format!("{}.trashinfo.tmp", id));
         if let Err(error) = fs::write(&tmp_info_path, &info_json) {
             let _ = fs::remove_file(&tmp_info_path);
@@ -222,7 +229,8 @@ impl Trash {
             code: e.raw_os_error().unwrap_or(-1),
             context: format!("read trashinfo {}", info_path.display()),
         })?;
-        let info: TrashInfo = serde_json::from_slice(&info_data).map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
+        let info: TrashInfo = serde_json::from_slice(&info_data)
+            .map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
 
         let trash_path = self.root.join(id);
         if !trash_path.exists() {
@@ -419,7 +427,14 @@ mod tests {
 
         let restored = trash.restore(&entry.id).unwrap();
         assert_ne!(restored, file);
-        assert!(restored.file_name().unwrap().to_str().unwrap().contains(" (2)"));
+        assert!(
+            restored
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .contains(" (2)")
+        );
         assert!(file.exists());
         assert_eq!(fs::read_to_string(&file).unwrap(), "new content");
         assert_eq!(fs::read_to_string(&restored).unwrap(), "original");
@@ -471,6 +486,9 @@ mod tests {
         let file = dir.path().join("test3.txt");
         fs::write(&file, b"x").unwrap();
         let result = trash.trash(&file, None);
-        assert!(matches!(result, Err(OpError::Trash(TrashError::TrashFull { .. }))));
+        assert!(matches!(
+            result,
+            Err(OpError::Trash(TrashError::TrashFull { .. }))
+        ));
     }
 }

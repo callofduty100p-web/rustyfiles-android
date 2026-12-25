@@ -342,8 +342,7 @@ fn run_poll(
             first.get_or_insert(last_change);
         }
         if let Some(start) = first
-            && (last_change.elapsed() >= debounce
-                || start.elapsed() >= debounce.saturating_mul(5))
+            && (last_change.elapsed() >= debounce || start.elapsed() >= debounce.saturating_mul(5))
         {
             let stamp = DirStamp::capture(&dir).unwrap_or_else(|_| DirStamp::missing());
             callback(WatchBatch {

@@ -2,12 +2,12 @@
 
 use crate::cache_disk::{DiskCache, DiskCacheConfig};
 use crate::cache_mem::{MemCache, MemCacheConfig, ThumbRequestKey};
-use crate::decode::{decode_image_from_path, DecodeConfig, DecodeError};
+use crate::decode::{DecodeConfig, DecodeError, decode_image_from_path};
 use crate::low_memory::LowMemoryRegistry;
 use crate::media_bridge::get_media_thumbnail;
-use crate::placeholder::{generate_placeholder, PlaceholderKind};
+use crate::placeholder::{PlaceholderKind, generate_placeholder};
 use crate::request::{CacheLevel, InFlightRequest, ThumbRequest, ThumbResponse, ThumbSource};
-use crossbeam_channel::{bounded, Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use rfa_api::{Bitmap, MediaBridge};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -371,7 +371,10 @@ fn process_request_inner(
                 Err(DecodeError::UnsupportedFormat)
             }
         }
-        ThumbSource::ArchiveEntry { archive_path: _, entry_path } => {
+        ThumbSource::ArchiveEntry {
+            archive_path: _,
+            entry_path,
+        } => {
             // For now, treat as file path (rfa-archive integration would extract first)
             decode_image_from_path(std::path::Path::new(entry_path), *decode_config)
         }
@@ -475,11 +478,16 @@ mod tests {
         let config = WorkerPoolConfig {
             thread_count: 1,
             max_thumb_px: 64,
-            mem_cache: Arc::new(MemCache::new(MemCacheConfig { max_bytes: 1024 * 1024 })),
-            disk_cache: Arc::new(DiskCache::new(DiskCacheConfig {
-                root_dir: dir.path().to_path_buf(),
+            mem_cache: Arc::new(MemCache::new(MemCacheConfig {
                 max_bytes: 1024 * 1024,
-            }).unwrap()),
+            })),
+            disk_cache: Arc::new(
+                DiskCache::new(DiskCacheConfig {
+                    root_dir: dir.path().to_path_buf(),
+                    max_bytes: 1024 * 1024,
+                })
+                .unwrap(),
+            ),
             low_memory_registry: Arc::new(LowMemoryRegistry::new()),
             media_bridge: None,
         };
@@ -513,11 +521,16 @@ mod tests {
         let config = WorkerPoolConfig {
             thread_count: 1,
             max_thumb_px: 64,
-            mem_cache: Arc::new(MemCache::new(MemCacheConfig { max_bytes: 1024 * 1024 })),
-            disk_cache: Arc::new(DiskCache::new(DiskCacheConfig {
-                root_dir: dir.path().to_path_buf(),
+            mem_cache: Arc::new(MemCache::new(MemCacheConfig {
                 max_bytes: 1024 * 1024,
-            }).unwrap()),
+            })),
+            disk_cache: Arc::new(
+                DiskCache::new(DiskCacheConfig {
+                    root_dir: dir.path().to_path_buf(),
+                    max_bytes: 1024 * 1024,
+                })
+                .unwrap(),
+            ),
             low_memory_registry: Arc::new(LowMemoryRegistry::new()),
             media_bridge: None,
         };
@@ -555,7 +568,10 @@ mod tests {
         // Both should get the same result
         assert!(resp1.bitmap.is_some());
         assert!(resp2.bitmap.is_some());
-        assert_eq!(resp1.bitmap.as_ref().unwrap().width(), resp2.bitmap.as_ref().unwrap().width());
+        assert_eq!(
+            resp1.bitmap.as_ref().unwrap().width(),
+            resp2.bitmap.as_ref().unwrap().width()
+        );
 
         pool.shutdown();
     }
@@ -566,11 +582,16 @@ mod tests {
         let config = WorkerPoolConfig {
             thread_count: 1,
             max_thumb_px: 64,
-            mem_cache: Arc::new(MemCache::new(MemCacheConfig { max_bytes: 1024 * 1024 })),
-            disk_cache: Arc::new(DiskCache::new(DiskCacheConfig {
-                root_dir: dir.path().to_path_buf(),
+            mem_cache: Arc::new(MemCache::new(MemCacheConfig {
                 max_bytes: 1024 * 1024,
-            }).unwrap()),
+            })),
+            disk_cache: Arc::new(
+                DiskCache::new(DiskCacheConfig {
+                    root_dir: dir.path().to_path_buf(),
+                    max_bytes: 1024 * 1024,
+                })
+                .unwrap(),
+            ),
             low_memory_registry: Arc::new(LowMemoryRegistry::new()),
             media_bridge: None,
         };
@@ -606,11 +627,16 @@ mod tests {
         let config = WorkerPoolConfig {
             thread_count: 1,
             max_thumb_px: 64,
-            mem_cache: Arc::new(MemCache::new(MemCacheConfig { max_bytes: 1024 * 1024 })),
-            disk_cache: Arc::new(DiskCache::new(DiskCacheConfig {
-                root_dir: dir.path().to_path_buf(),
+            mem_cache: Arc::new(MemCache::new(MemCacheConfig {
                 max_bytes: 1024 * 1024,
-            }).unwrap()),
+            })),
+            disk_cache: Arc::new(
+                DiskCache::new(DiskCacheConfig {
+                    root_dir: dir.path().to_path_buf(),
+                    max_bytes: 1024 * 1024,
+                })
+                .unwrap(),
+            ),
             low_memory_registry: Arc::new(LowMemoryRegistry::new()),
             media_bridge: None,
         };

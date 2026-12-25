@@ -392,11 +392,16 @@ impl IndexPersistence {
 
         // Parse names
         let names_ptr = names_section.offset;
-        let name_count = u32::from_le_bytes(data[names_ptr..names_ptr + 4].try_into().unwrap()) as usize;
+        let name_count =
+            u32::from_le_bytes(data[names_ptr..names_ptr + 4].try_into().unwrap()) as usize;
         let offsets_ptr = names_ptr + 4;
         let mut name_offsets = Vec::with_capacity(name_count);
         for i in 0..name_count {
-            let off = u32::from_le_bytes(data[offsets_ptr + i * 4..offsets_ptr + i * 4 + 4].try_into().unwrap());
+            let off = u32::from_le_bytes(
+                data[offsets_ptr + i * 4..offsets_ptr + i * 4 + 4]
+                    .try_into()
+                    .unwrap(),
+            );
             name_offsets.push(off);
         }
         let strings_start = offsets_ptr + name_count * 4;
@@ -476,7 +481,10 @@ mod tests {
 
     #[test]
     fn header_magic_validation() {
-        let mut header = IndexHeader { magic: *b"WRONG!!!", ..Default::default() };
+        let mut header = IndexHeader {
+            magic: *b"WRONG!!!",
+            ..Default::default()
+        };
         assert!(header.validate_magic().is_err());
         header.magic = MAGIC;
         header.version = VERSION;

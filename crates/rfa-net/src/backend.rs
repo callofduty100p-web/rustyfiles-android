@@ -101,13 +101,13 @@ impl NetLocation {
         let url = url::Url::parse(&path_str)
             .map_err(|e| NetError::Protocol(format!("invalid network location URL: {e}")))?;
 
-        let scheme = NetScheme::parse(url.scheme()).ok_or_else(|| {
-            NetError::Protocol(format!("unsupported scheme: {}", url.scheme()))
-        })?;
+        let scheme = NetScheme::parse(url.scheme())
+            .ok_or_else(|| NetError::Protocol(format!("unsupported scheme: {}", url.scheme())))?;
 
-        let host = url.host_str().ok_or_else(|| {
-            NetError::Protocol("missing host".into())
-        })?.to_string();
+        let host = url
+            .host_str()
+            .ok_or_else(|| NetError::Protocol("missing host".into()))?
+            .to_string();
 
         let port = url.port().unwrap_or(scheme.default_port());
         let username = url.username().to_string();
@@ -212,7 +212,11 @@ impl fmt::Debug for NetLocation {
 
 impl fmt::Display for NetLocation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}://{}@{}:{}{}", self.scheme, self.username, self.host, self.port, self.remote_path)
+        write!(
+            f,
+            "{}://{}@{}:{}{}",
+            self.scheme, self.username, self.host, self.port, self.remote_path
+        )
     }
 }
 
@@ -354,7 +358,11 @@ impl FsBackend for NetBackend {
         }
     }
 
-    fn create(&self, at: &Location, kind: rfa_api::Kind) -> Result<Box<dyn rfa_api::WriteAt>, FsError> {
+    fn create(
+        &self,
+        at: &Location,
+        kind: rfa_api::Kind,
+    ) -> Result<Box<dyn rfa_api::WriteAt>, FsError> {
         let net_loc = NetLocation::from_location(at).map_err(net_error_to_fs_error)?;
         match net_loc.scheme() {
             NetScheme::Sftp => {

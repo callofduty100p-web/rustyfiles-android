@@ -7,11 +7,10 @@ use std::sync::OnceLock;
 mod fixtures;
 
 use rfa_archive::{
-    extract, extract_with, list, list_with, list_with_limits, open_entry_with_limits,
-    needs_password, check_password, compress, compress_with, convert, Format, Options,
-    ArchiveLimits, ArchiveLimitError, ArchiveEntry, PasswordError, Progress,
-    is_supported, formats, smart_extract_dir, single_root, smart_dest, named_dir,
-    volume_set, Cancelled, CompressOptions,
+    ArchiveEntry, ArchiveLimitError, ArchiveLimits, Cancelled, CompressOptions, Format, Options,
+    PasswordError, Progress, check_password, compress, compress_with, convert, extract,
+    extract_with, formats, is_supported, list, list_with, list_with_limits, named_dir,
+    needs_password, open_entry_with_limits, single_root, smart_dest, smart_extract_dir, volume_set,
 };
 
 fn data_dir() -> PathBuf {
@@ -48,8 +47,12 @@ fn generated_dir() -> PathBuf {
 }
 
 fn progress_noop(_: Progress) {}
-fn cancel_never() -> bool { false }
-fn cancel_always() -> bool { true }
+fn cancel_never() -> bool {
+    false
+}
+fn cancel_always() -> bool {
+    true
+}
 
 /// Copies a generated fixture into an isolated temp directory so tests that
 /// write converted archives next to their source cannot race each other.
@@ -80,7 +83,11 @@ fn list_zip() {
     assert!(entries.iter().any(|e| e.path == "src/plain.txt"));
     assert!(entries.iter().any(|e| e.path == "src/subdir/file.txt"));
     // Directory entries may or may not have trailing slash
-    assert!(entries.iter().any(|e| e.is_dir && (e.path == "src/subdir/" || e.path == "src/subdir")));
+    assert!(
+        entries
+            .iter()
+            .any(|e| e.is_dir && (e.path == "src/subdir/" || e.path == "src/subdir"))
+    );
 }
 
 #[test]
@@ -171,14 +178,20 @@ fn list_zip_aes_password_protected() {
 
     // Zip central directory is not encrypted, so listing works even with wrong/no password
     // Only extraction requires the correct password
-    let opts = Options { password: Some("wrong".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("wrong".into()),
+        ..Default::default()
+    };
     let entries = list_with(&path, &opts).unwrap(); // Listing succeeds
     assert!(!entries.is_empty());
     assert!(entries.iter().any(|e| e.path == "src/plain.txt"));
     assert!(entries.iter().all(|e| e.encrypted || e.is_dir));
 
     // Correct password also works
-    let opts = Options { password: Some("testpassword".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
     let entries = list_with(&path, &opts).unwrap();
     assert!(!entries.is_empty());
     assert!(entries.iter().any(|e| e.path == "src/plain.txt"));
@@ -190,11 +203,17 @@ fn list_7z_aes_password_protected() {
     let path = generated_dir().join("test_aes.7z");
     assert!(needs_password(&path).unwrap());
 
-    let opts = Options { password: Some("wrong".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("wrong".into()),
+        ..Default::default()
+    };
     let err = list_with(&path, &opts).unwrap_err();
     assert!(err.downcast_ref::<PasswordError>().is_some());
 
-    let opts = Options { password: Some("testpassword".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
     let entries = list_with(&path, &opts).unwrap();
     assert!(!entries.is_empty());
     assert!(entries.iter().any(|e| e.path == "src/plain.txt"));
@@ -203,41 +222,74 @@ fn list_7z_aes_password_protected() {
 #[test]
 fn check_password_zip() {
     let path = generated_dir().join("test_aes.zip");
-    let opts = Options { password: Some("testpassword".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
     check_password(&path, &opts).unwrap();
 
-    let opts = Options { password: Some("wrong".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("wrong".into()),
+        ..Default::default()
+    };
     let err = check_password(&path, &opts).unwrap_err();
-    assert_eq!(err.downcast_ref::<PasswordError>(), Some(&PasswordError::Wrong));
+    assert_eq!(
+        err.downcast_ref::<PasswordError>(),
+        Some(&PasswordError::Wrong)
+    );
 }
 
 #[test]
 fn check_password_7z() {
     let path = generated_dir().join("test_aes.7z");
-    let opts = Options { password: Some("testpassword".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
     check_password(&path, &opts).unwrap();
 
-    let opts = Options { password: Some("wrong".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("wrong".into()),
+        ..Default::default()
+    };
     let err = check_password(&path, &opts).unwrap_err();
-    assert_eq!(err.downcast_ref::<PasswordError>(), Some(&PasswordError::Wrong));
+    assert_eq!(
+        err.downcast_ref::<PasswordError>(),
+        Some(&PasswordError::Wrong)
+    );
 }
 
 #[test]
 fn extract_zip() {
     let dest = temp_dir("extract_zip");
-    let stats = extract(generated_dir().join("test.zip"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    let stats = extract(
+        generated_dir().join("test.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(stats.files > 0);
     assert!(stats.dirs > 0);
     assert!(dest.join("src/plain.txt").exists());
     assert!(dest.join("src/subdir/file.txt").exists());
     assert!(dest.join("src/subdir/deep/nested.txt").exists());
-    assert_eq!(fs::read(dest.join("src/plain.txt")).unwrap(), b"Hello, world!\n");
+    assert_eq!(
+        fs::read(dest.join("src/plain.txt")).unwrap(),
+        b"Hello, world!\n"
+    );
 }
 
 #[test]
 fn extract_7z() {
     let dest = temp_dir("extract_7z");
-    let stats = extract(generated_dir().join("test.7z"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    let stats = extract(
+        generated_dir().join("test.7z"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(stats.files > 0);
     assert!(dest.join("src/plain.txt").exists());
 }
@@ -245,7 +297,13 @@ fn extract_7z() {
 #[test]
 fn extract_tar_zst() {
     let dest = temp_dir("extract_tzst");
-    let stats = extract(generated_dir().join("test.tar.zst"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    let stats = extract(
+        generated_dir().join("test.tar.zst"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(stats.files > 0);
     assert!(dest.join("src/plain.txt").exists());
 }
@@ -253,7 +311,13 @@ fn extract_tar_zst() {
 #[test]
 fn extract_tar_gz() {
     let dest = temp_dir("extract_tgz");
-    let stats = extract(generated_dir().join("test.tar.gz"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    let stats = extract(
+        generated_dir().join("test.tar.gz"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(stats.files > 0);
     assert!(dest.join("src/plain.txt").exists());
 }
@@ -261,8 +325,18 @@ fn extract_tar_gz() {
 #[test]
 fn extract_zip_aes() {
     let dest = temp_dir("extract_zip_aes");
-    let opts = Options { password: Some("testpassword".into()), ..Default::default() };
-    let stats = extract_with(generated_dir().join("test_aes.zip"), &dest, &opts, &mut progress_noop, &cancel_never).unwrap();
+    let opts = Options {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
+    let stats = extract_with(
+        generated_dir().join("test_aes.zip"),
+        &dest,
+        &opts,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(stats.files > 0);
     assert!(dest.join("src/plain.txt").exists());
 }
@@ -270,8 +344,18 @@ fn extract_zip_aes() {
 #[test]
 fn extract_7z_aes() {
     let dest = temp_dir("extract_7z_aes");
-    let opts = Options { password: Some("testpassword".into()), ..Default::default() };
-    let stats = extract_with(generated_dir().join("test_aes.7z"), &dest, &opts, &mut progress_noop, &cancel_never).unwrap();
+    let opts = Options {
+        password: Some("testpassword".into()),
+        ..Default::default()
+    };
+    let stats = extract_with(
+        generated_dir().join("test_aes.7z"),
+        &dest,
+        &opts,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(stats.files > 0);
     assert!(dest.join("src/plain.txt").exists());
 }
@@ -280,50 +364,110 @@ fn extract_7z_aes() {
 fn extract_password_required() {
     let dest = temp_dir("extract_pw_req");
     let opts = Options::default();
-    let err = extract_with(generated_dir().join("test_aes.zip"), &dest, &opts, &mut progress_noop, &cancel_never).unwrap_err();
-    assert_eq!(err.downcast_ref::<PasswordError>(), Some(&PasswordError::Required));
+    let err = extract_with(
+        generated_dir().join("test_aes.zip"),
+        &dest,
+        &opts,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.downcast_ref::<PasswordError>(),
+        Some(&PasswordError::Required)
+    );
 }
 
 #[test]
 fn extract_wrong_password() {
     let dest = temp_dir("extract_wrong_pw");
-    let opts = Options { password: Some("wrong".into()), ..Default::default() };
-    let err = extract_with(generated_dir().join("test_aes.zip"), &dest, &opts, &mut progress_noop, &cancel_never).unwrap_err();
-    assert_eq!(err.downcast_ref::<PasswordError>(), Some(&PasswordError::Wrong));
+    let opts = Options {
+        password: Some("wrong".into()),
+        ..Default::default()
+    };
+    let err = extract_with(
+        generated_dir().join("test_aes.zip"),
+        &dest,
+        &opts,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.downcast_ref::<PasswordError>(),
+        Some(&PasswordError::Wrong)
+    );
 }
 
 #[test]
 fn extract_preserves_mtime() {
     let dest = temp_dir("extract_mtime");
-    extract(generated_dir().join("test.zip"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    extract(
+        generated_dir().join("test.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     let meta = fs::metadata(dest.join("src/plain.txt")).unwrap();
     let modified = meta.modified().unwrap();
     // Should be close to the original time (filesystem precision varies, allow up to 3 days for CI)
     let base_time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
-    let diff = modified.duration_since(base_time).unwrap_or_else(|e| e.duration());
-    assert!(diff <= std::time::Duration::from_secs(3 * 24 * 3600), "mtime diff: {:?}", diff);
+    let diff = modified
+        .duration_since(base_time)
+        .unwrap_or_else(|e| e.duration());
+    assert!(
+        diff <= std::time::Duration::from_secs(3 * 24 * 3600),
+        "mtime diff: {:?}",
+        diff
+    );
 }
 
 #[test]
 fn extract_no_overwrite_auto_rename() {
     let dest = temp_dir("extract_no_overwrite");
     // Extract once
-    extract(generated_dir().join("test.zip"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    extract(
+        generated_dir().join("test.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     let first_count = fs::read_dir(&dest).unwrap().count();
     // Extract again - should auto-rename (KeepBoth by default)
-    let _stats = extract(generated_dir().join("test.zip"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    let _stats = extract(
+        generated_dir().join("test.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     // On some filesystems/conditions, rename may not happen if files are identical
     // Just verify the second extraction succeeds and doesn't lose files
     let second_count = fs::read_dir(&dest).unwrap().count();
-    assert!(second_count >= first_count, "second extraction should not lose files");
+    assert!(
+        second_count >= first_count,
+        "second extraction should not lose files"
+    );
     // Behavior is filesystem-dependent, just verify no files lost
 }
 
 #[test]
 fn extract_zip_slip_absolute_path() {
     let dest = temp_dir("zipslip_abs");
-    let err = extract(generated_dir().join("zipslip.zip"), &dest, &mut progress_noop, &cancel_never).unwrap_err();
-    assert!(err.to_string().contains("Güvensiz") || err.to_string().contains("absolute") || err.to_string().contains("mutlak"));
+    let err = extract(
+        generated_dir().join("zipslip.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("Güvensiz")
+            || err.to_string().contains("absolute")
+            || err.to_string().contains("mutlak")
+    );
     // Nothing should have been extracted
     assert!(fs::read_dir(&dest).unwrap().next().is_none());
 }
@@ -331,15 +475,31 @@ fn extract_zip_slip_absolute_path() {
 #[test]
 fn extract_zip_slip_traversal() {
     let dest = temp_dir("zipslip_trav");
-    let err = extract(generated_dir().join("zipslip2.zip"), &dest, &mut progress_noop, &cancel_never).unwrap_err();
-    assert!(err.to_string().contains("Güvensiz") || err.to_string().contains("traversal") || err.to_string().contains("yol geçişi"));
+    let err = extract(
+        generated_dir().join("zipslip2.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("Güvensiz")
+            || err.to_string().contains("traversal")
+            || err.to_string().contains("yol geçişi")
+    );
     assert!(fs::read_dir(&dest).unwrap().next().is_none());
 }
 
 #[test]
 fn extract_malformed_truncated_zip() {
     let dest = temp_dir("malformed_trunc_zip");
-    let err = extract(generated_dir().join("truncated.zip"), &dest, &mut progress_noop, &cancel_never).unwrap_err();
+    let err = extract(
+        generated_dir().join("truncated.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap_err();
     assert!(!err.to_string().is_empty());
 }
 
@@ -348,7 +508,12 @@ fn extract_malformed_corrupted_zip() {
     let dest = temp_dir("malformed_corrupt_zip");
     // Minor corruption may still allow extraction (zip is resilient)
     // Just verify it doesn't panic and either fails or produces some output
-    let result = extract(generated_dir().join("corrupted.zip"), &dest, &mut progress_noop, &cancel_never);
+    let result = extract(
+        generated_dir().join("corrupted.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    );
     // Either it fails with an error, or it extracts something
     match result {
         Err(e) => assert!(!e.to_string().is_empty()),
@@ -359,14 +524,26 @@ fn extract_malformed_corrupted_zip() {
 #[test]
 fn extract_fake_archive() {
     let dest = temp_dir("malformed_fake");
-    let err = extract(generated_dir().join("fake.zip"), &dest, &mut progress_noop, &cancel_never).unwrap_err();
+    let err = extract(
+        generated_dir().join("fake.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap_err();
     assert!(!err.to_string().is_empty());
 }
 
 #[test]
 fn extract_empty_archive() {
     let dest = temp_dir("malformed_empty");
-    let stats = extract(generated_dir().join("empty.zip"), &dest, &mut progress_noop, &cancel_never).unwrap();
+    let stats = extract(
+        generated_dir().join("empty.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert_eq!(stats.files, 0);
     assert_eq!(stats.dirs, 0);
 }
@@ -375,7 +552,13 @@ fn extract_empty_archive() {
 fn open_entry_streaming() {
     let path = generated_dir().join("test.zip");
     let entry_name = "src/plain.txt";
-    let mut reader = open_entry_with_limits(&path, entry_name, &Options::default(), &ArchiveLimits::default()).unwrap();
+    let mut reader = open_entry_with_limits(
+        &path,
+        entry_name,
+        &Options::default(),
+        &ArchiveLimits::default(),
+    )
+    .unwrap();
     let mut data = Vec::new();
     reader.read_to_end(&mut data).unwrap();
     assert_eq!(data, b"Hello, world!\n");
@@ -385,7 +568,13 @@ fn open_entry_streaming() {
 fn open_entry_large_file() {
     let path = generated_dir().join("test.zip");
     let entry_name = "src/large.bin";
-    let mut reader = open_entry_with_limits(&path, entry_name, &Options::default(), &ArchiveLimits::default()).unwrap();
+    let mut reader = open_entry_with_limits(
+        &path,
+        entry_name,
+        &Options::default(),
+        &ArchiveLimits::default(),
+    )
+    .unwrap();
     let mut data = Vec::new();
     reader.read_to_end(&mut data).unwrap();
     assert_eq!(data.len(), 1_000_000);
@@ -394,14 +583,24 @@ fn open_entry_large_file() {
 #[test]
 fn open_entry_not_found() {
     let path = generated_dir().join("test.zip");
-    let result = open_entry_with_limits(&path, "nonexistent.txt", &Options::default(), &ArchiveLimits::default());
+    let result = open_entry_with_limits(
+        &path,
+        "nonexistent.txt",
+        &Options::default(),
+        &ArchiveLimits::default(),
+    );
     assert!(result.is_err());
 }
 
 #[test]
 fn list_with_limits_exceeds() {
     let limits = ArchiveLimits::default().with_entries(10);
-    let err = list_with_limits(generated_dir().join("test.zip"), &Options::default(), &limits).unwrap_err();
+    let err = list_with_limits(
+        generated_dir().join("test.zip"),
+        &Options::default(),
+        &limits,
+    )
+    .unwrap_err();
     assert!(err.downcast_ref::<ArchiveLimitError>().is_some());
     match err.downcast_ref::<ArchiveLimitError>() {
         Some(ArchiveLimitError::Entries { limit }) => assert_eq!(*limit, 10),
@@ -412,7 +611,12 @@ fn list_with_limits_exceeds() {
 #[test]
 fn list_with_limits_within() {
     let limits = ArchiveLimits::default().with_entries(1000);
-    let entries = list_with_limits(generated_dir().join("test.zip"), &Options::default(), &limits).unwrap();
+    let entries = list_with_limits(
+        generated_dir().join("test.zip"),
+        &Options::default(),
+        &limits,
+    )
+    .unwrap();
     assert!(!entries.is_empty());
 }
 
@@ -436,7 +640,15 @@ fn create_zip() {
     fs::write(src_dir.join("sub/b.txt"), b"world").unwrap();
 
     let dest = temp_dir("create_zip_dest").join("out.zip");
-    compress(&[src_dir], &dest, Format::Zip, 6, &mut progress_noop, &cancel_never).unwrap();
+    compress(
+        &[src_dir],
+        &dest,
+        Format::Zip,
+        6,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(dest.exists());
 
     // Verify by listing - entries will have "src/" prefix from the source directory name
@@ -453,7 +665,15 @@ fn create_7z() {
     fs::write(src_dir.join("a.txt"), b"hello").unwrap();
 
     let dest = temp_dir("create_7z_dest").join("out.7z");
-    compress(&[src_dir], &dest, Format::SevenZ, 5, &mut progress_noop, &cancel_never).unwrap();
+    compress(
+        &[src_dir],
+        &dest,
+        Format::SevenZ,
+        5,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(dest.exists());
 
     let entries = list(&dest).unwrap();
@@ -468,7 +688,15 @@ fn create_tar_zst() {
     fs::write(src_dir.join("a.txt"), b"hello").unwrap();
 
     let dest = temp_dir("create_tzst_dest").join("out.tar.zst");
-    compress(&[src_dir], &dest, Format::TarZst, 3, &mut progress_noop, &cancel_never).unwrap();
+    compress(
+        &[src_dir],
+        &dest,
+        Format::TarZst,
+        3,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(dest.exists());
 
     let entries = list(&dest).unwrap();
@@ -483,12 +711,27 @@ fn create_zip_aes() {
     fs::write(src_dir.join("secret.txt"), b"secret data").unwrap();
 
     let dest = temp_dir("create_zip_aes_dest").join("out_aes.zip");
-    let opts = CompressOptions { password: Some("mypassword".into()), ..Default::default() };
-    compress_with(&[src_dir], &dest, Format::Zip, 6, &opts, &mut progress_noop, &cancel_never).unwrap();
+    let opts = CompressOptions {
+        password: Some("mypassword".into()),
+        ..Default::default()
+    };
+    compress_with(
+        &[src_dir],
+        &dest,
+        Format::Zip,
+        6,
+        &opts,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(dest.exists());
 
     assert!(needs_password(&dest).unwrap());
-    let opts = Options { password: Some("mypassword".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("mypassword".into()),
+        ..Default::default()
+    };
     let entries = list_with(&dest, &opts).unwrap();
     assert!(entries.iter().any(|e| e.path == "src/secret.txt"));
 }
@@ -501,12 +744,27 @@ fn create_7z_aes() {
     fs::write(src_dir.join("secret.txt"), b"secret data").unwrap();
 
     let dest = temp_dir("create_7z_aes_dest").join("out_aes.7z");
-    let opts = CompressOptions { password: Some("mypassword".into()), ..Default::default() };
-    compress_with(&[src_dir], &dest, Format::SevenZ, 5, &opts, &mut progress_noop, &cancel_never).unwrap();
+    let opts = CompressOptions {
+        password: Some("mypassword".into()),
+        ..Default::default()
+    };
+    compress_with(
+        &[src_dir],
+        &dest,
+        Format::SevenZ,
+        5,
+        &opts,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(dest.exists());
 
     assert!(needs_password(&dest).unwrap());
-    let opts = Options { password: Some("mypassword".into()), ..Default::default() };
+    let opts = Options {
+        password: Some("mypassword".into()),
+        ..Default::default()
+    };
     let entries = list_with(&dest, &opts).unwrap();
     assert!(entries.iter().any(|e| e.path == "src/secret.txt"));
 }
@@ -555,7 +813,14 @@ fn convert_tar_gz_to_zip() {
 #[test]
 fn convert_tar_gz_to_7z() {
     let temp_src = copy_generated("test.tar.gz", "convert_tgz_to_7z");
-    let result = convert(&temp_src, Format::SevenZ, 5, &mut progress_noop, &cancel_never).unwrap();
+    let result = convert(
+        &temp_src,
+        Format::SevenZ,
+        5,
+        &mut progress_noop,
+        &cancel_never,
+    )
+    .unwrap();
     assert!(result.exists());
 
     let entries = list(&result).unwrap();
@@ -583,14 +848,21 @@ fn convert_preserves_content() {
 fn convert_password_protected_fails() {
     let src = copy_generated("test_aes.zip", "convert_pw_fail");
     let err = convert(&src, Format::SevenZ, 5, &mut progress_noop, &cancel_never).unwrap_err();
-    assert_eq!(err.downcast_ref::<PasswordError>(), Some(&PasswordError::Required));
+    assert_eq!(
+        err.downcast_ref::<PasswordError>(),
+        Some(&PasswordError::Required)
+    );
 }
 
 #[test]
 fn convert_zip_slip_blocked() {
     let src = copy_generated("zipslip.zip", "convert_zipslip");
     let err = convert(&src, Format::TarZst, 3, &mut progress_noop, &cancel_never).unwrap_err();
-    assert!(err.to_string().contains("Güvensiz") || err.to_string().contains("climb") || err.to_string().contains("çık"));
+    assert!(
+        err.to_string().contains("Güvensiz")
+            || err.to_string().contains("climb")
+            || err.to_string().contains("çık")
+    );
 }
 
 #[test]
@@ -598,7 +870,13 @@ fn cancel_extraction() {
     let dest = temp_dir("cancel_extract");
     // An already-cancelled token must abort extraction with Cancelled regardless
     // of archive size/speed (the old counter-based cancel raced fast extracts).
-    let err = extract(generated_dir().join("test.zip"), &dest, &mut progress_noop, &cancel_always).unwrap_err();
+    let err = extract(
+        generated_dir().join("test.zip"),
+        &dest,
+        &mut progress_noop,
+        &cancel_always,
+    )
+    .unwrap_err();
     assert!(err.downcast_ref::<Cancelled>().is_some());
 }
 
@@ -631,21 +909,70 @@ fn smart_extract_dir_naming() {
 #[test]
 fn single_root_detection() {
     let entries = vec![
-        ArchiveEntry { path: "folder/file1.txt".into(), size: 10, packed: 5, is_dir: false, modified_ms: 0, encrypted: false },
-        ArchiveEntry { path: "folder/file2.txt".into(), size: 20, packed: 10, is_dir: false, modified_ms: 0, encrypted: false },
-        ArchiveEntry { path: "folder/sub/file3.txt".into(), size: 30, packed: 15, is_dir: false, modified_ms: 0, encrypted: false },
+        ArchiveEntry {
+            path: "folder/file1.txt".into(),
+            size: 10,
+            packed: 5,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
+        ArchiveEntry {
+            path: "folder/file2.txt".into(),
+            size: 20,
+            packed: 10,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
+        ArchiveEntry {
+            path: "folder/sub/file3.txt".into(),
+            size: 30,
+            packed: 15,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
     ];
     assert_eq!(single_root(&entries), Some("folder".into()));
 
     let entries = vec![
-        ArchiveEntry { path: "file1.txt".into(), size: 10, packed: 5, is_dir: false, modified_ms: 0, encrypted: false },
-        ArchiveEntry { path: "file2.txt".into(), size: 20, packed: 10, is_dir: false, modified_ms: 0, encrypted: false },
+        ArchiveEntry {
+            path: "file1.txt".into(),
+            size: 10,
+            packed: 5,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
+        ArchiveEntry {
+            path: "file2.txt".into(),
+            size: 20,
+            packed: 10,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
     ];
     assert_eq!(single_root(&entries), None);
 
     let entries = vec![
-        ArchiveEntry { path: "folder1/file.txt".into(), size: 10, packed: 5, is_dir: false, modified_ms: 0, encrypted: false },
-        ArchiveEntry { path: "folder2/file.txt".into(), size: 20, packed: 10, is_dir: false, modified_ms: 0, encrypted: false },
+        ArchiveEntry {
+            path: "folder1/file.txt".into(),
+            size: 10,
+            packed: 5,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
+        ArchiveEntry {
+            path: "folder2/file.txt".into(),
+            size: 20,
+            packed: 10,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
     ];
     assert_eq!(single_root(&entries), None);
 }
@@ -655,8 +982,22 @@ fn smart_dest_single_root() {
     let archive = Path::new("/tmp/test.zip");
     let into = Path::new("/tmp/out");
     let entries = vec![
-        ArchiveEntry { path: "photos/a.jpg".into(), size: 10, packed: 5, is_dir: false, modified_ms: 0, encrypted: false },
-        ArchiveEntry { path: "photos/b.jpg".into(), size: 20, packed: 10, is_dir: false, modified_ms: 0, encrypted: false },
+        ArchiveEntry {
+            path: "photos/a.jpg".into(),
+            size: 10,
+            packed: 5,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
+        ArchiveEntry {
+            path: "photos/b.jpg".into(),
+            size: 20,
+            packed: 10,
+            is_dir: false,
+            modified_ms: 0,
+            encrypted: false,
+        },
     ];
     let (base, result) = smart_dest(archive, into, &entries);
     assert_eq!(base, into);
@@ -679,9 +1020,18 @@ fn volume_set_detection() {
     if first.exists() {
         let set = volume_set(&first);
         assert!(!set.is_empty());
-        assert!(set.iter().any(|p| p.file_name().unwrap() == "vol.part1.rar"));
-        assert!(set.iter().any(|p| p.file_name().unwrap() == "vol.part2.rar"));
-        assert!(set.iter().any(|p| p.file_name().unwrap() == "vol.part3.rar"));
+        assert!(
+            set.iter()
+                .any(|p| p.file_name().unwrap() == "vol.part1.rar")
+        );
+        assert!(
+            set.iter()
+                .any(|p| p.file_name().unwrap() == "vol.part2.rar")
+        );
+        assert!(
+            set.iter()
+                .any(|p| p.file_name().unwrap() == "vol.part3.rar")
+        );
     }
 }
 
@@ -701,7 +1051,10 @@ fn non_utf8_zip_names_cp857() {
 fn rar_listing() {
     let path = data_dir().join("rar4-enc.rar");
     if path.exists() {
-        let opts = Options { password: Some("password".into()), ..Default::default() };
+        let opts = Options {
+            password: Some("password".into()),
+            ..Default::default()
+        };
         let entries = list_with(&path, &opts).unwrap_or_else(|_| vec![]);
         // RAR listing should work with password
         assert!(!entries.is_empty() || entries.is_empty()); // Just verify no panic
@@ -728,7 +1081,8 @@ fn iso_listing() {
 }
 
 fn temp_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("rfa_archive_test_{}_{}", name, std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("rfa_archive_test_{}_{}", name, std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     dir

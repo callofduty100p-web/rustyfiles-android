@@ -1,5 +1,4 @@
 #![allow(clippy::items_after_test_module)]
-
 // Adapted from gelenmedya/rustyfiles crates/rf-archive/src/own.rs @ 2fab328136c265ca2cedc6781af96cbe281e33af (MIT, (c) 2026 Özer Güzel; see LICENSE.upstream). Modified for RustyFiles for Android (WP-5): see docs/wp/WP-5.md.
 //! Extraction through rarchive, our own decoder (RAR 5, ZIP): members decode in parallel at
 //! low priority and are written straight to their final files; the calling thread only
@@ -14,7 +13,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
 
-use super::{Cancelled, ExtractStats, PasswordError, Progress, names, parwrite, sanitize, timeconv};
+use super::{
+    Cancelled, ExtractStats, PasswordError, Progress, names, parwrite, sanitize, timeconv,
+};
 
 /// rarchive's password answers as [`PasswordError`]; anything else as a message for the user.
 pub(crate) fn map_err(e: rarchive::Error) -> anyhow::Error {
@@ -49,9 +50,13 @@ fn unsupported(what: &str) -> String {
             return crate::tr::tr("Çok parçalı arşivin bir parçası eksik. Bütün parçaları (.part1.rar, .part2.rar… ya da .rar, .r00, .r01…) aynı klasöre koyup tekrar deneyin.").into();
         }
         "dictionary larger than 4 GB" => crate::tr::tr("4 GB'tan büyük sözlük (RAR 7)"),
-        "RAR compression method" | "unknown RAR 5 compression version" => crate::tr::tr("bilinmeyen RAR sıkıştırma yöntemi"),
+        "RAR compression method" | "unknown RAR 5 compression version" => {
+            crate::tr::tr("bilinmeyen RAR sıkıştırma yöntemi")
+        }
         "ZIP volume set" => crate::tr::tr("parçalara bölünmüş ZIP"),
-        "ZIP compression or encryption method" | "ZIP compression method" => crate::tr::tr("ZIP sıkıştırma ya da şifreleme yöntemi (PKWARE güçlü şifreleme olabilir)"),
+        "ZIP compression or encryption method" | "ZIP compression method" => crate::tr::tr(
+            "ZIP sıkıştırma ya da şifreleme yöntemi (PKWARE güçlü şifreleme olabilir)",
+        ),
         "ZIP AES strength" => crate::tr::tr("ZIP AES şifreleme gücü"),
         "encryption version" | "encryption method" => crate::tr::tr("şifreleme yöntemi"),
         "members of unknown size" => crate::tr::tr("boyutu kayıtlı olmayan dosyalar"),
@@ -59,7 +64,8 @@ fn unsupported(what: &str) -> String {
         w if w.starts_with("7z") => crate::tr::tr("7z sıkıştırma yöntemi ya da başlık biçimi"),
         other => other,
     };
-    crate::tr::tr("Bu arşiv henüz desteklenmeyen bir özellik kullanıyor: {feature}.").replace("{feature}", feature)
+    crate::tr::tr("Bu arşiv henüz desteklenmeyen bir özellik kullanıyor: {feature}.")
+        .replace("{feature}", feature)
 }
 
 /// The member's name: for ZIP names without the UTF-8 flag, decoded with the user's legacy
@@ -72,8 +78,16 @@ pub(crate) fn display_name(e: &rarchive::Entry) -> String {
 pub(crate) fn mtime(e: &rarchive::Entry) -> Option<std::time::SystemTime> {
     e.mtime.or_else(|| {
         let t = e.dos_time?;
-        let (y, mo, d) = ((t >> 25) as u16 + 1980, ((t >> 21) & 15) as u8, ((t >> 16) & 31) as u8);
-        let (h, mi, s) = (((t >> 11) & 31) as u8, ((t >> 5) & 63) as u8, ((t & 31) * 2) as u8);
+        let (y, mo, d) = (
+            (t >> 25) as u16 + 1980,
+            ((t >> 21) & 15) as u8,
+            ((t >> 16) & 31) as u8,
+        );
+        let (h, mi, s) = (
+            ((t >> 11) & 31) as u8,
+            ((t >> 5) & 63) as u8,
+            ((t & 31) * 2) as u8,
+        );
         timeconv::dos_local_to_systemtime(y, mo, d, h, mi, s)
     })
 }
@@ -127,7 +141,11 @@ impl DiskSink<'_> {
     }
 
     fn check_cancel(&self) -> io::Result<()> {
-        if self.sh.cancel.load(Ordering::Relaxed) { Err(self.fail(Cancelled.into())) } else { Ok(()) }
+        if self.sh.cancel.load(Ordering::Relaxed) {
+            Err(self.fail(Cancelled.into()))
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -165,33 +183,61 @@ impl rarchive::Sink for DiskSink<'_> {
         };
         let (wanted, over) = self.sh.only.settle(&rel, self.sh.dest.join(&at));
         if e.is_dir {
-            std::fs::create_dir_all(&wanted)
-                .map_err(|x| self.fail(anyhow::Error::new(x).context(crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &wanted.display().to_string()))))?;
+            std::fs::create_dir_all(&wanted).map_err(|x| {
+                self.fail(
+                    anyhow::Error::new(x).context(
+                        crate::tr::tr("Klasör oluşturulamadı: {path}")
+                            .replace("{path}", &wanted.display().to_string()),
+                    ),
+                )
+            })?;
             self.sh.stats.lock().unwrap().dirs += 1;
             return Ok(false);
         }
         // the pool only makes new files: one that takes another's place is written below
         if self.pool.is_some() && !over && e.size <= parwrite::SMALL {
             *self.sh.current.lock().unwrap() = name;
-            self.small = Some(SmallFile { wanted, mtime: mtime(e), data: Vec::with_capacity(e.size as usize) });
+            self.small = Some(SmallFile {
+                wanted,
+                mtime: mtime(e),
+                data: Vec::with_capacity(e.size as usize),
+            });
             return Ok(true);
         }
         if let Some(parent) = wanted.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|x| self.fail(anyhow::Error::new(x).context(crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &parent.display().to_string()))))?;
+            std::fs::create_dir_all(parent).map_err(|x| {
+                self.fail(
+                    anyhow::Error::new(x).context(
+                        crate::tr::tr("Klasör oluşturulamadı: {path}")
+                            .replace("{path}", &parent.display().to_string()),
+                    ),
+                )
+            })?;
         }
         // Never overwrite: pick a free name; create_new closes the race window (other
         // threads may be creating files in the same folder).
         let mut target = super::unique_path(&wanted, true);
         let file = loop {
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&target) {
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&target)
+            {
                 Ok(f) => break f,
                 // (every free name taken: the same one again would loop for ever, a private security report)
-                Err(x) if x.kind() == io::ErrorKind::AlreadyExists && super::unique_path(&wanted, true) != target => {
+                Err(x)
+                    if x.kind() == io::ErrorKind::AlreadyExists
+                        && super::unique_path(&wanted, true) != target =>
+                {
                     target = super::unique_path(&wanted, true)
                 }
                 Err(x) => {
-                    return Err(self.fail(anyhow::Error::new(x).context(crate::tr::tr("Dosya oluşturulamadı: {path}").replace("{path}", &target.display().to_string()))));
+                    return Err(self.fail(
+                        anyhow::Error::new(x).context(
+                            crate::tr::tr("Dosya oluşturulamadı: {path}")
+                                .replace("{path}", &target.display().to_string()),
+                        ),
+                    ));
                 }
             }
         };
@@ -200,7 +246,13 @@ impl rarchive::Sink for DiskSink<'_> {
         }
         *self.sh.current.lock().unwrap() = name;
         let over = (over && target != wanted).then_some(wanted);
-        self.open = Some(OpenFile { w: BufWriter::with_capacity(1 << 20, file), target, over, mtime: mtime(e), written: 0 });
+        self.open = Some(OpenFile {
+            w: BufWriter::with_capacity(1 << 20, file),
+            target,
+            over,
+            mtime: mtime(e),
+            written: 0,
+        });
         Ok(true)
     }
 
@@ -211,7 +263,9 @@ impl rarchive::Sink for DiskSink<'_> {
         } else if let Some(o) = self.open.as_mut() {
             if let Err(x) = o.w.write_all(b) {
                 let target = o.target.display().to_string();
-                return Err(self.fail(anyhow::Error::new(x).context(crate::tr::tr("Yazılamadı: {target}").replace("{target}", &target.to_string()))));
+                return Err(self.fail(anyhow::Error::new(x).context(
+                    crate::tr::tr("Yazılamadı: {target}").replace("{target}", &target.to_string()),
+                )));
             }
             o.written += b.len() as u64;
         }
@@ -224,16 +278,25 @@ impl rarchive::Sink for DiskSink<'_> {
 
     fn end(&mut self, _: &rarchive::Entry) -> io::Result<()> {
         if let (Some(s), Some(pool)) = (self.small.take(), self.pool) {
-            return pool.submit(s.wanted, s.data, s.mtime).map_err(|x| self.fail(x));
+            return pool
+                .submit(s.wanted, s.data, s.mtime)
+                .map_err(|x| self.fail(x));
         }
-        let Some(o) = self.open.take() else { return Ok(()) };
+        let Some(o) = self.open.take() else {
+            return Ok(());
+        };
         // flush + close (+ the antivirus scan) at normal priority; `file` drops before this
         let target = o.target.clone();
         let file = match o.w.into_inner() {
             Ok(f) => f,
             Err(x) => {
                 let _ = std::fs::remove_file(&target);
-                return Err(self.fail(anyhow::Error::new(x.into_error()).context(crate::tr::tr("Yazılamadı: {path}").replace("{path}", &target.display().to_string()))));
+                return Err(self.fail(
+                    anyhow::Error::new(x.into_error()).context(
+                        crate::tr::tr("Yazılamadı: {path}")
+                            .replace("{path}", &target.display().to_string()),
+                    ),
+                ));
             }
         };
         if let Some(t) = o.mtime {
@@ -269,9 +332,15 @@ fn free_bytes(_: &Path) -> Option<u64> {
 
 /// `Err` with what is needed and what there is when the unpacked size is known to be more than the free space.
 fn room(need: u64, free: Option<u64>) -> Result<()> {
-    let Some(free) = free.filter(|&f| need > f) else { return Ok(()) };
+    let Some(free) = free.filter(|&f| need > f) else {
+        return Ok(());
+    };
     let gb = |n: u64| format!("{:.2} GB", n as f64 / (1u64 << 30) as f64);
-    Err(anyhow::anyhow!(crate::tr::tr("Yeterli yer yok: arşiv {need} olarak açılıyor, hedefte {free} boş yer var.").replace("{need}", &gb(need)).replace("{free}", &gb(free))))
+    Err(anyhow::anyhow!(
+        crate::tr::tr("Yeterli yer yok: arşiv {need} olarak açılıyor, hedefte {free} boş yer var.")
+            .replace("{need}", &gb(need))
+            .replace("{free}", &gb(free))
+    ))
 }
 
 #[cfg(test)]
@@ -282,7 +351,10 @@ mod room_tests {
     fn refuses_only_when_it_is_known_not_to_fit() {
         assert!(room(10, Some(9)).is_err());
         assert!(room(10, Some(10)).is_ok());
-        assert!(room(10, None).is_ok(), "unknown free space: go ahead as before");
+        assert!(
+            room(10, None).is_ok(),
+            "unknown free space: go ahead as before"
+        );
         let e = room(9 << 30, Some(8 << 30)).unwrap_err().to_string();
         assert!(e.contains("9.00 GB") && e.contains("8.00 GB"), "{e}");
     }
@@ -307,7 +379,10 @@ pub(crate) fn extract(
             small += (e.size <= parwrite::SMALL) as usize;
         }
     }
-    std::fs::create_dir_all(dest).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &dest.display().to_string()))?;
+    std::fs::create_dir_all(dest).with_context(|| {
+        crate::tr::tr("Klasör oluşturulamadı: {path}")
+            .replace("{path}", &dest.display().to_string())
+    })?;
     // (issue 3236) a RAR that unpacks to more than the drive holds failed half way with "could not write"; say it before the first byte
     let free = free_bytes(dest);
     if room(total, free).is_err() {
@@ -340,15 +415,25 @@ pub(crate) fn extract(
     };
     let report = |progress: &mut dyn FnMut(Progress), sh: &Shared| {
         let current = sh.current.lock().unwrap().clone();
-        progress(Progress { done_bytes: sh.done.load(Ordering::Relaxed), total_bytes: total, current });
+        progress(Progress {
+            done_bytes: sh.done.load(Ordering::Relaxed),
+            total_bytes: total,
+            current,
+        });
     };
     // a solid archive decodes on one thread, which would also create every file, one by one
-    let pool = (a.is_solid() && small > 1).then(|| parwrite::ParWriter::new(parwrite::threads().min(small)));
+    let pool = (a.is_solid() && small > 1)
+        .then(|| parwrite::ParWriter::new(parwrite::threads().min(small)));
     let result = std::thread::scope(|s| {
         let (tx, rx) = std::sync::mpsc::channel();
         let (a, sh) = (&a, &sh);
         s.spawn(move || {
-            let mut r = a.extract_parallel(rarchive::threads(), || DiskSink { sh, open: None, pool: pool.as_ref(), small: None });
+            let mut r = a.extract_parallel(rarchive::threads(), || DiskSink {
+                sh,
+                open: None,
+                pool: pool.as_ref(),
+                small: None,
+            });
             if let Some(pool) = pool {
                 if r.is_err() {
                     pool.abandon();
@@ -362,7 +447,9 @@ pub(crate) fn extract(
                     }
                     Err(x) => {
                         sh.error.lock().unwrap().get_or_insert(x);
-                        r = r.and(Err(rarchive::Error::Io(io::Error::other("writing stopped"))));
+                        r = r.and(Err(rarchive::Error::Io(io::Error::other(
+                            "writing stopped",
+                        ))));
                     }
                 }
             }
@@ -377,7 +464,9 @@ pub(crate) fn extract(
                     }
                     report(progress, sh);
                 }
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break Err(rarchive::Error::Corrupt("extraction thread ended")),
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    break Err(rarchive::Error::Corrupt("extraction thread ended"));
+                }
             }
         }
     });
@@ -391,4 +480,3 @@ pub(crate) fn extract(
     report(progress, &sh);
     Ok(sh.stats.into_inner().unwrap())
 }
-

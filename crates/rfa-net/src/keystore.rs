@@ -38,23 +38,30 @@ impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
     fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
         // Delegate to Java Bridge.storeNetworkCredential via AndroidBridge.
         // The Java side uses AndroidKeyStore to encrypt and store.
-        self._bridge.keystore_store(
-            &handle.id,
-            &handle.label,
-            &handle.username,
-            secret.get_password().map(|s| s as &str),
-            secret.get_private_key_pem(),
-            secret.get_private_key_passphrase(),
-        ).map_err(|e| e.to_string())
+        self._bridge
+            .keystore_store(
+                &handle.id,
+                &handle.label,
+                &handle.username,
+                secret.get_password().map(|s| s as &str),
+                secret.get_private_key_pem(),
+                secret.get_private_key_passphrase(),
+            )
+            .map_err(|e| e.to_string())
     }
 
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
-        let (password, private_key_pem, private_key_passphrase) = self._bridge.keystore_retrieve(id)
+        let (password, private_key_pem, private_key_passphrase) = self
+            ._bridge
+            .keystore_retrieve(id)
             .map_err(|e| e.to_string())?;
         if let Some(pwd) = password {
             Ok(SecretCredentials::new_password(pwd))
         } else if let Some(pem) = private_key_pem {
-            Ok(SecretCredentials::new_public_key(pem, private_key_passphrase))
+            Ok(SecretCredentials::new_public_key(
+                pem,
+                private_key_passphrase,
+            ))
         } else {
             Err("keystore retrieve: empty credential".into())
         }
@@ -108,7 +115,9 @@ impl FakeKeystore {
                     handle: handle.clone(),
                     password: secret.get_password().map(ToString::to_string),
                     private_key_pem: secret.get_private_key_pem().map(ToString::to_string),
-                    private_key_passphrase: secret.get_private_key_passphrase().map(ToString::to_string),
+                    private_key_passphrase: secret
+                        .get_private_key_passphrase()
+                        .map(ToString::to_string),
                 },
             );
         }
@@ -125,7 +134,9 @@ impl Keystore for FakeKeystore {
                 handle: handle.clone(),
                 password: secret.get_password().map(ToString::to_string),
                 private_key_pem: secret.get_private_key_pem().map(ToString::to_string),
-                private_key_passphrase: secret.get_private_key_passphrase().map(ToString::to_string),
+                private_key_passphrase: secret
+                    .get_private_key_passphrase()
+                    .map(ToString::to_string),
             },
         );
         Ok(())
@@ -138,7 +149,10 @@ impl Keystore for FakeKeystore {
                 if let Some(pwd) = &sc.password {
                     SecretCredentials::new_password(pwd.clone())
                 } else if let Some(pem) = &sc.private_key_pem {
-                    SecretCredentials::new_public_key(pem.clone(), sc.private_key_passphrase.clone())
+                    SecretCredentials::new_public_key(
+                        pem.clone(),
+                        sc.private_key_passphrase.clone(),
+                    )
                 } else {
                     // Should not happen if store was called correctly
                     SecretCredentials::new_password("".into())
@@ -149,7 +163,8 @@ impl Keystore for FakeKeystore {
 
     fn delete(&self, id: &str) -> Result<(), String> {
         let mut map = self.inner.lock().unwrap();
-        map.remove(id).ok_or_else(|| format!("credential not found: {id}"))?;
+        map.remove(id)
+            .ok_or_else(|| format!("credential not found: {id}"))?;
         Ok(())
     }
 
@@ -223,8 +238,13 @@ mod tests {
             host: "s2.example.com".into(),
             port: 22,
         };
-        ks.store(&handle1, &SecretCredentials::new_password("p1".into())).unwrap();
-        ks.store(&handle2, &SecretCredentials::new_public_key("key".into(), None)).unwrap();
+        ks.store(&handle1, &SecretCredentials::new_password("p1".into()))
+            .unwrap();
+        ks.store(
+            &handle2,
+            &SecretCredentials::new_public_key("key".into(), None),
+        )
+        .unwrap();
 
         let list = ks.list().unwrap();
         assert_eq!(list.len(), 2);
@@ -264,7 +284,8 @@ mod tests {
         assert!(debug.contains("[REDACTED]"));
         assert!(!debug.contains("hunter2"));
 
-        let secret = SecretCredentials::new_public_key("-----BEGIN PRIVATE KEY-----\nkey".into(), None);
+        let secret =
+            SecretCredentials::new_public_key("-----BEGIN PRIVATE KEY-----\nkey".into(), None);
         let debug = format!("{secret:?}");
         assert!(debug.contains("[REDACTED]"));
         assert!(!debug.contains("PRIVATE KEY"));

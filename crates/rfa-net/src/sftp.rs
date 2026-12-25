@@ -1,17 +1,17 @@
 //! SFTP backend implementation using `russh` + `russh-sftp` (pure Rust).
 
 use std::collections::HashMap;
-use std::future::Future;
 use std::fmt;
+use std::future::Future;
 use std::time::Duration;
 
 use tokio::sync::Mutex as TokioMutex;
 use tokio::time::timeout;
 
-use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
+use crate::NetLocation;
 use crate::credentials::NetCredentials;
 use crate::error::{NetError, NetResult};
-use crate::NetLocation;
+use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 
 /// Maximum time to wait for connection establishment.
 #[allow(dead_code)]
@@ -128,7 +128,11 @@ impl SftpBackend {
             if secret.is_password() {
                 return Ok((username.into(), secret.get_password().map(Into::into), None));
             } else if secret.is_public_key() {
-                return Ok((username.into(), None, secret.get_private_key_pem().map(|s| s.as_bytes().to_vec())));
+                return Ok((
+                    username.into(),
+                    None,
+                    secret.get_private_key_pem().map(|s| s.as_bytes().to_vec()),
+                ));
             }
         }
 
@@ -196,21 +200,27 @@ impl SftpBackend {
         // 1. Call session.read_dir(path)
         // 2. Iterate entries and send to sink
 
-        Err(NetError::Unsupported("SFTP list not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "SFTP list not yet implemented".into(),
+        ))
     }
 
     /// Get file metadata (stub).
     pub async fn stat(&self, loc: &NetLocation) -> NetResult<Meta> {
         let _session = self.get_connection(loc).await?;
 
-        Err(NetError::Unsupported("SFTP stat not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "SFTP stat not yet implemented".into(),
+        ))
     }
 
     /// Open file for reading (stub).
     pub async fn open_read(&self, loc: &NetLocation) -> NetResult<Box<dyn ReadAt>> {
         let _session = self.get_connection(loc).await?;
 
-        Err(NetError::Unsupported("SFTP open_read not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "SFTP open_read not yet implemented".into(),
+        ))
     }
 
     /// Create file or directory (stub).
@@ -218,27 +228,40 @@ impl SftpBackend {
         let _session = self.get_connection(loc).await?;
 
         match kind {
-            Kind::Dir => Err(NetError::Unsupported("SFTP mkdir not yet implemented".into())),
-            Kind::File => Err(NetError::Unsupported("SFTP create not yet implemented".into())),
-            _ => Err(NetError::Unsupported(format!("create kind {kind:?} not supported"))),
+            Kind::Dir => Err(NetError::Unsupported(
+                "SFTP mkdir not yet implemented".into(),
+            )),
+            Kind::File => Err(NetError::Unsupported(
+                "SFTP create not yet implemented".into(),
+            )),
+            _ => Err(NetError::Unsupported(format!(
+                "create kind {kind:?} not supported"
+            ))),
         }
     }
 
     /// Rename/move file (stub).
     pub async fn rename(&self, from: &NetLocation, to: &NetLocation) -> NetResult<()> {
-        if from.host() != to.host() || from.port() != to.port() || from.username() != to.username() {
-            return Err(NetError::Unsupported("cross-server rename not supported".into()));
+        if from.host() != to.host() || from.port() != to.port() || from.username() != to.username()
+        {
+            return Err(NetError::Unsupported(
+                "cross-server rename not supported".into(),
+            ));
         }
         let _session = self.get_connection(from).await?;
 
-        Err(NetError::Unsupported("SFTP rename not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "SFTP rename not yet implemented".into(),
+        ))
     }
 
     /// Remove file or directory (stub).
     pub async fn remove(&self, loc: &NetLocation) -> NetResult<()> {
         let _session = self.get_connection(loc).await?;
 
-        Err(NetError::Unsupported("SFTP remove not yet implemented".into()))
+        Err(NetError::Unsupported(
+            "SFTP remove not yet implemented".into(),
+        ))
     }
 }
 
@@ -280,10 +303,19 @@ mod tests {
 
     #[test]
     fn net_scheme_parse_and_display() {
-        assert_eq!(crate::NetScheme::parse("sftp"), Some(crate::NetScheme::Sftp));
-        assert_eq!(crate::NetScheme::parse("SFTP"), Some(crate::NetScheme::Sftp));
+        assert_eq!(
+            crate::NetScheme::parse("sftp"),
+            Some(crate::NetScheme::Sftp)
+        );
+        assert_eq!(
+            crate::NetScheme::parse("SFTP"),
+            Some(crate::NetScheme::Sftp)
+        );
         assert_eq!(crate::NetScheme::parse("ftp"), Some(crate::NetScheme::Ftp));
-        assert_eq!(crate::NetScheme::parse("ftps"), Some(crate::NetScheme::Ftps));
+        assert_eq!(
+            crate::NetScheme::parse("ftps"),
+            Some(crate::NetScheme::Ftps)
+        );
         assert_eq!(crate::NetScheme::parse("http"), None);
 
         assert_eq!(crate::NetScheme::Sftp.to_string(), "sftp");
@@ -399,7 +431,8 @@ mod tests {
 
     #[test]
     fn sftp_resolve_credentials_inline_public_key() {
-        let creds = NetCredentials::from_public_key("bob".into(), "-----BEGIN KEY-----".into(), None);
+        let creds =
+            NetCredentials::from_public_key("bob".into(), "-----BEGIN KEY-----".into(), None);
         let result = SftpBackend::resolve_credentials(&creds);
         assert!(result.is_ok());
         let (username, password, key) = result.unwrap();
