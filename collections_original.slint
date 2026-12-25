@@ -1,0 +1,1428 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppIcon } from "icons.slint";
+import { VmStore, AppActions, Assets, NodeVm } from "types.slint";
+import { SectionLabel, FileChip, RfTextField, Segmented, EmptyState, RfButton } from "widgets.slint";
+
+/// FavoritesView — pinned items + all folders with star toggle
+export component FavoritesView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 24px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 24px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    // Title
+                    Text {
+                        text: "Pinned";
+                        font-size: 24px;
+                        font-weight: 700;
+                        color: #1C1B1F;
+                    }
+                    Text {
+                        text: "Pin folders and files for one-tap access from Files and the sidebar.";
+                        font-size: 14px;
+                        color: #55525A;
+                    }
+
+                    // Pinned items section
+                    Rectangle {
+                        width: root.width;
+                        height: pinned-list.height;
+
+                        pinned-list := VerticalLayout {
+                            spacing: 8px;
+
+                            // Section header with count
+                            Text {
+                                text: "Pinned (" + VmStore.vm.favorites.count-label + ")";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: #55525A;
+                            }
+
+                            // List card
+                            Rectangle {
+                                width: root.width;
+                                background: #F5F5F5;
+                                border-width: 1px;
+                                border-color: #E0DCE4;
+                                clip: true;
+                                border-radius: 12px;
+
+                                VerticalLayout {
+                                    spacing: 0;
+
+                                    if VmStore.vm.favorites.empty : EmptyState {
+                                        icon: "star";
+                                        title: "Nothing pinned yet";
+                                        detail: "Tap the star beside any folder below.";
+                                    } else {
+                                        for item[i] in VmStore.vm.favorites.items : TouchArea {
+                                            property <string> node-id: item.id;
+                                            property <bool> is-dir-or-archive: item.is-dir || item.is-archive;
+
+                                            Rectangle {
+                                                width: root.width;
+                                                min-height: 56px;
+                                                border-width: i < VmStore.vm.favorites.items.length - 1 ? 1px : 0;
+                                                border-color: #E0DCE4;
+                                                opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                                HorizontalLayout {
+                                                    spacing: 12px;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
+
+                                                    // Main content button
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        property <string> node-id: root.node-id;
+                                                        property <bool> is-dir-or-archive: root.is-dir-or-archive;
+                                                        clicked => {
+                                                            if (root.is-dir-or-archive) {
+                                                                AppActions.action("open", root.node-id, "", false);
+                                                            } else {
+                                                                AppActions.action("preview", root.node-id, "", false);
+                                                            }
+                                                        }
+
+                                                        HorizontalLayout {
+                                                            spacing: 12px;
+                                                            cross-axis-alignment: center;
+
+                                                            FileChip {
+                                                                node: item;
+                                                                size: "sm";
+                                                            }
+
+                                                            VerticalLayout {
+                                                                spacing: 2px;
+
+                                                                Text {
+                                                                    text: item.name;
+                                                                    font-size: 15px;
+                                                                    font-weight: 500;
+                                                                    color: #1C1B1F;
+                                                                    overflow: elide;
+                                                                    wrap: no-wrap;
+                                                                }
+                                                                Text {
+                                                                    text: item.parent-id != "" ? item.parent-path : "Internal storage";
+                                                                    font-size: 12px;
+                                                                    color: #55525A;
+                                                                    overflow: elide;
+                                                                    wrap: no-wrap;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+
+                                                    // Star toggle button
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        property <string> node-id: root.node-id;
+                                                        clicked => {
+                                                            AppActions.action("toggle-favorite", root.node-id, "", false);
+                                                        }
+
+                                                        Rectangle {
+                                                            width: 40px;
+                                                            height: 40px;
+                                                            border-radius: 20px;
+                                                            background: root.area.hovered ? #F5F5F5 : (root.area.pressed ? #ECECEC : transparent);
+
+                                                            AppIcon {
+                                                                name: "star";
+                                                                size: 20px;
+                                                                color: #B85100;
+                                                                fill: #B85100;
+                                                                x: (root.width - 20px) / 2;
+                                                                y: (root.height - 20px) / 2;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // All folders section
+                    Rectangle {
+                        width: root.width;
+                        height: folders-list.height;
+
+                        folders-list := VerticalLayout {
+                            spacing: 8px;
+
+                            Text {
+                                text: "All folders";
+                                font-size: 13px;
+                                font-weight: 700;
+                                color: #55525A;
+                            }
+
+                            Rectangle {
+                                width: root.width;
+                                background: #F5F5F5;
+                                border-width: 1px;
+                                border-color: #E0DCE4;
+                                clip: true;
+                                border-radius: 12px;
+
+                                VerticalLayout {
+                                    spacing: 0;
+
+                                    // Note: favorites view doesn't have folders in VM; using browser items as placeholder
+                                    for folder[i] in VmStore.vm.browser.primary.items :
+                                        TouchArea {
+                                            visible: folder.is-dir && folder.backend == "local" && !folder.id.starts-with("root:");
+                                            property <string> node-id: folder.id;
+                                            property <bool> pinned: folder.favorite;
+
+                                            Rectangle {
+                                                width: root.width;
+                                                min-height: 52px;
+                                                border-width: i < VmStore.vm.browser.primary.items.length - 1 ? 1px : 0;
+                                                border-color: #E0DCE4;
+                                                opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                                HorizontalLayout {
+                                                    spacing: 12px;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        property <string> node-id: root.node-id;
+                                                        clicked => {
+                                                            AppActions.action("open", root.node-id, "", false);
+                                                        }
+
+                                                        HorizontalLayout {
+                                                            spacing: 12px;
+                                                            cross-axis-alignment: center;
+
+                                                            FileChip {
+                                                                node: folder;
+                                                                size: "sm";
+                                                            }
+
+                                                            Text {
+                                                                text: folder.name; // Simplified - would need display path
+                                                                font-size: 14px;
+                                                                font-weight: 500;
+                                                                color: #1C1B1F;
+                                                                overflow: elide;
+                                                                wrap: no-wrap;
+                                                            }
+                                                        }
+                                                    }
+
+                                                    TouchArea {
+                                                        mouse-cursor: pointer;
+                                                        property <string> node-id: root.node-id;
+                                                        clicked => {
+                                                            AppActions.action("toggle-favorite", root.node-id, "", false);
+                                                        }
+
+                                                        Rectangle {
+                                                            width: 40px;
+                                                            height: 40px;
+                                                            border-radius: 20px;
+                                                            background: root.area.hovered ? #F5F5F5 : (root.area.pressed ? #ECECEC : transparent);
+
+                                                            AppIcon {
+                                                                name: "star";
+                                                                size: 16px;
+                                                                color: root.pinned ? #B85100 : #6E6A73;
+                                                                fill: root.pinned ? #B85100 : transparent;
+                                                                x: (root.width - 16px) / 2;
+                                                                y: (root.height - 16px) / 2;
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// BigFilesView — threshold chips + file list with size bars
+export component BigFilesView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 24px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 20px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    // Title and summary
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: "Large files";
+                            font-size: 24px;
+                            font-weight: 600;
+                            color: #1C1B1F;
+                        }
+                        Text {
+                            text: VmStore.vm.bigfiles.count-label + " · " + VmStore.vm.bigfiles.total-label + " · sorted largest first";
+                            font-size: 14px;
+                            color: #55525A;
+                            font-family: "JetBrains Mono, monospace";
+                        }
+                    }
+
+                    // Threshold chips (Segmented)
+                    if VmStore.vm.bigfiles.thresholds.length > 0 : Rectangle {
+                        width: root.width;
+                        height: threshold-row.height;
+
+                        threshold-row := HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            property <bool> wrap: true;
+
+                            for thresh[i] in VmStore.vm.bigfiles.thresholds : TouchArea {
+                                mouse-cursor: pointer;
+                                property <string> thresh-id: thresh.id;
+                                property <bool> active: thresh.active;
+                                clicked => {
+                                    // CONTRACT REQUEST: bigfiles-set-threshold action not in contract
+                                    AppActions.action("bigfiles-threshold", root.thresh-id, "", false);
+                                }
+
+                                Rectangle {
+                                    width: thresh-chip.width;
+                                    height: 36px;
+                                    background: root.active ? #FFE0B2 : #F5F5F5;
+                                    border-width: root.active ? 0 : 1px;
+                                    border-color: #E0DCE4;
+                                    border-radius: 8px;
+                                    clip: true;
+
+                                    thresh-chip := Text {
+                                        text: thresh.label;
+                                        font-size: 13px;
+                                        font-weight: root.active ? 600 : 500;
+                                        color: root.active ? #4A2500 : #55525A;
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                    }
+                                }
+                                property <bool> hovered: false;
+                                property <bool> pressed: pressed;
+                            }
+                        }
+                    }
+
+                    // Files list card
+                    Rectangle {
+                        width: root.width;
+                        height: files-card.height;
+
+                        files-card := Rectangle {
+                            width: root.width;
+                            background: #F5F5F5;
+                            border-width: 1px;
+                            border-color: #E0DCE4;
+                            clip: true;
+                            border-radius: 12px;
+
+                            VerticalLayout {
+                                spacing: 0;
+
+                                if VmStore.vm.bigfiles.empty : EmptyState {
+                                    icon: "database";
+                                    title: "No files over this threshold";
+                                    detail: "Try choosing a smaller size filter above to see more files.";
+                                } else {
+                                    for file[i] in VmStore.vm.bigfiles.files : TouchArea {
+                                        property <string> node-id: file.id;
+                                        property <float> size-pct: file.size > 0 ? (file.size * 100.0 / VmStore.vm.bigfiles.files[0].size) : 4;
+                                        property <float> clamped-pct: max(4, root.size-pct);
+
+                                        Rectangle {
+                                            width: root.width;
+                                            min-height: 60px;
+                                            border-width: i < VmStore.vm.bigfiles.files.length - 1 ? 1px : 0;
+                                            border-color: #EBE7EF;
+                                            opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
+
+                                                // Main file button
+                                                TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    property <string> node-id: root.node-id;
+                                                    clicked => {
+                                                        AppActions.action("preview", root.node-id, "", false);
+                                                    }
+
+                                                    HorizontalLayout {
+                                                        spacing: 12px;
+                                                        cross-axis-alignment: center;
+
+                                                        FileChip {
+                                                            node: file;
+                                                            size: "sm";
+                                                        }
+
+                                                        VerticalLayout {
+                                                            spacing: 4px;
+
+                                                            HorizontalLayout {
+                                                                spacing: 8px;
+                                                                cross-axis-alignment: center;
+
+                                                                Text {
+                                                                    text: file.name;
+                                                                    font-size: 14px;
+                                                                    font-weight: 500;
+                                                                    color: #1C1B1F;
+                                                                    overflow: elide;
+                                                                    wrap: no-wrap;
+                                                                }
+                                                                Text {
+                                                                    text: file.size-label;
+                                                                    font-size: 13px;
+                                                                    font-weight: 600;
+                                                                    font-family: "JetBrains Mono, monospace";
+                                                                    color: #1C1B1F;
+                                                                }
+                                                            }
+
+                                                            Text {
+                                                                text: file.parent-id != "" ? file.parent-path : "Internal storage";
+                                                                font-size: 12px;
+                                                                color: #55525A;
+                                                                overflow: elide;
+                                                                wrap: no-wrap;
+                                                            }
+
+                                                            // Size bar
+                                                            Rectangle {
+                                                                width: root.width;
+                                                                height: 6px;
+                                                                background: #ECECEC;
+                                                                border-radius: 3px;
+                                                                clip: true;
+
+                                                                Rectangle {
+                                                                    width: root.width * root.clamped-pct / 100.0;
+                                                                    height: root.height;
+                                                                    background: #FF9800;
+                                                                    border-radius: 3px;
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                // Trash button
+                                                TouchArea {
+                                                    mouse-cursor: pointer;
+                                                    property <string> node-id: root.node-id;
+                                                    clicked => {
+                                                        AppActions.action("node-trash", root.node-id, "", false);
+                                                    }
+
+                                                    Rectangle {
+                                                        width: 40px;
+                                                        height: 40px;
+                                                        border-radius: 20px;
+                                                        background: root.area.hovered ? #FFDAD6 : (root.area.pressed ? #ECECEC : transparent);
+
+                                                        AppIcon {
+                                                            name: "trash-2";
+                                                            size: 16px;
+                                                            color: root.area.hovered ? #9E1414 : #55525A;
+                                                            x: (root.width - 16px) / 2;
+                                                            y: (root.height - 16px) / 2;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// SearchView — search field, filter chips, results list
+export component SearchView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 32px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 20px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    // Title
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: "Search name index";
+                            font-size: 20px;
+                            font-weight: 600;
+                            color: #1C1B1F;
+                        }
+                        Text {
+                            text: VmStore.vm.search.indexed-label;
+                            font-size: 13px;
+                            color: #55525A;
+                            font-family: "JetBrains Mono, monospace";
+                        }
+                    }
+
+                    // Search field
+                    RfTextField {
+                        text: VmStore.vm.search.query;
+                        placeholder: "Search files and folders...";
+                        icon: "search";
+                        clearable: true;
+                        edited(q) => {
+                            AppActions.action("search-set-query", q, "", false);
+                        }
+                        accepted => {
+                            AppActions.action("search-set-query", VmStore.vm.search.query, "", false);
+                        }
+                    }
+
+                    // Filter chips (Segmented)
+                    if VmStore.vm.search.filters.length > 0 : Rectangle {
+                        width: root.width;
+                        height: filter-row.height;
+
+                        filter-row := HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            property <bool> wrap: true;
+
+                            for filter[i] in VmStore.vm.search.filters : TouchArea {
+                                mouse-cursor: pointer;
+                                property <string> filter-id: filter.id;
+                                property <bool> active: filter.active;
+                                clicked => {
+                                    AppActions.action("search-set-filter", root.filter-id, "", false);
+                                }
+
+                                Rectangle {
+                                    width: filter-chip.width;
+                                    height: 32px;
+                                    background: root.active ? #FFFFFF : transparent;
+                                    border-width: root.active ? 0 : 0;
+                                    border-radius: 8px;
+                                    clip: true;
+
+                                    filter-chip := Text {
+                                        text: filter.label;
+                                        font-size: 13px;
+                                        font-weight: root.active ? 500 : 500;
+                                        color: root.active ? #1C1B1F : #55525A;
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                    }
+                                }
+                                property <bool> hovered: false;
+                                property <bool> pressed: pressed;
+                            }
+                        }
+                    }
+
+                    // Results count / hint / empty
+                    Rectangle {
+                        width: root.width;
+                        height: results-card.height;
+
+                        results-card-inner := VerticalLayout {
+                            spacing: 0;
+
+                            // Results count header
+                            if VmStore.vm.search.has-query && !VmStore.vm.search.empty : HorizontalLayout {
+                                spacing: 12px;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 12px;
+                                padding-bottom: 8px;
+                                cross-axis-alignment: center;
+
+                                Text {
+                                    text: VmStore.vm.search.result-count-label;
+                                    font-size: 13px;
+                                    color: #55525A;
+                                }
+                            }
+
+                            // Hint when no query
+                            if !VmStore.vm.search.has-query : Rectangle {
+                                width: root.width;
+                                height: 60px;
+                                background: #F5F5F5;
+                                border-width: 1px;
+                                border-color: #E0DCE4;
+                                border-radius: 12px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text {
+                                        text: VmStore.vm.search.hint-label;
+                                        font-size: 14px;
+                                        color: #55525A;
+                                    }
+                                }
+                            }
+
+                            // Results list or empty state
+                            Rectangle {
+                                width: root.width;
+                                background: #F5F5F5;
+                                border-width: 1px;
+                                border-color: #E0DCE4;
+                                clip: true;
+                                border-radius: 12px;
+
+                                VerticalLayout {
+                                    spacing: 0;
+
+                                    if VmStore.vm.search.has-query && VmStore.vm.search.empty : EmptyState {
+                                        icon: "search";
+                                        title: "No matching items";
+                                        detail: "Try a shorter query or switch the category filter above.";
+                                    } else {
+                                        for result[i] in VmStore.vm.search.results : TouchArea {
+                                            property <string> node-id: result.id;
+                                            property <bool> is-dir-or-archive: result.is-dir || result.is-archive;
+                                            clicked => {
+                                                if (root.is-dir-or-archive) {
+                                                    AppActions.action("open", root.node-id, "", false);
+                                                } else {
+                                                    AppActions.action("preview", root.node-id, "", false);
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                width: root.width;
+                                                min-height: 56px;
+                                                border-width: i < VmStore.vm.search.results.length - 1 ? 1px : 0;
+                                                border-color: #EBE7EF;
+                                                opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                                HorizontalLayout {
+                                                    spacing: 12px;
+                                                    padding-left: 16px;
+                                                    padding-right: 16px;
+                                                    cross-axis-alignment: center;
+
+                                                    FileChip {
+                                                        node: result;
+                                                        size: "sm";
+                                                    }
+
+                                                    VerticalLayout {
+                                                        spacing: 2px;
+
+                                                        Text {
+                                                            text: result.name;
+                                                            font-size: 14px;
+                                                            font-weight: 500;
+                                                            color: #1C1B1F;
+                                                            overflow: elide;
+                                                            wrap: no-wrap;
+                                                        }
+                                                        Text {
+                                                            text: result.parent-path;
+                                                            font-size: 12px;
+                                                            color: #55525A;
+                                                            overflow: elide;
+                                                            wrap: no-wrap;
+                                                        }
+                                                    }
+
+                                                    Text {
+                                                        text: result.is-dir ? "Folder" : result.size-label;
+                                                        font-size: 12px;
+                                                        font-family: "JetBrains Mono, monospace";
+                                                        color: #6E6A73;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// TrashView — items with restore/delete actions, selection bar
+export component TrashView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 32px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 20px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    // Header with actions
+                    HorizontalLayout {
+                        spacing: 12px;
+                        cross-axis-alignment: center;
+
+                        VerticalLayout {
+                            spacing: 4px;
+
+                            Text {
+                                text: "Trash";
+                                font-size: 20px;
+                                font-weight: 600;
+                                color: #1C1B1F;
+                            }
+                            Text {
+                                text: VmStore.vm.trash.count-label + " · Permanently removed after " + VmStore.vm.trash.retention-label;
+                                font-size: 13px;
+                                color: #55525A;
+                                font-family: "JetBrains Mono, monospace";
+                            }
+                        }
+
+                        // Action buttons (only when items exist)
+                        if !VmStore.vm.trash.empty : HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+
+                            RfButton {
+                                text: "Restore all";
+                                kind: "outline";
+                                compact: true;
+                                clicked => {
+                                    AppActions.action("trash-restore-selected", "", "", false); // select-all then restore
+                                }
+                            }
+                            RfButton {
+                                text: "Empty trash";
+                                kind: "danger";
+                                compact: true;
+                                clicked => {
+                                    AppActions.action("trash-empty", "", "", false);
+                                }
+                            }
+                        }
+                    }
+
+                    // Items list card
+                    Rectangle {
+                        width: root.width;
+                        height: trash-card.height;
+
+                        trash-card := Rectangle {
+                            width: root.width;
+                            background: #F5F5F5;
+                            border-width: 1px;
+                            border-color: #E0DCE4;
+                            clip: true;
+                            border-radius: 12px;
+
+                            VerticalLayout {
+                                spacing: 0;
+
+                                if VmStore.vm.trash.empty : EmptyState {
+                                    icon: "trash-2";
+                                    title: "Trash is empty";
+                                    detail: "Deleted files stay here so you can restore them anytime.";
+                                } else {
+                                    for item[i] in VmStore.vm.trash.items : Rectangle {
+                                        width: root.width;
+                                        min-height: 56px;
+                                        border-width: i < VmStore.vm.trash.items.length - 1 ? 1px : 0;
+                                        border-color: #EBE7EF;
+
+                                        // Selection checkbox area (left)
+                                        TouchArea {
+                                            x: 0;
+                                            y: 0;
+                                            width: 48px;
+                                            height: root.height;
+                                            mouse-cursor: pointer;
+                                            property <string> node-id: item.id;
+                                            property <bool> selected: item.selected;
+                                            clicked => {
+                                                AppActions.action("select", root.node-id, "", true); // additive
+                                            }
+
+                                            Rectangle {
+                                                width: 24px;
+                                                height: 24px;
+                                                border-radius: 4px;
+                                                border-width: root.selected ? 0 : 2px;
+                                                border-color: root.selected ? transparent : #C2BCC7;
+                                                background: root.selected ? #FF9800 : transparent;
+                                                x: (root.width - 24px) / 2;
+                                                y: (root.height - 24px) / 2;
+
+                                                if root.selected : AppIcon {
+                                                    name: "check";
+                                                    size: 16px;
+                                                    color: #1F1200;
+                                                    x: (root.width - 16px) / 2;
+                                                    y: (root.height - 16px) / 2;
+                                                }
+                                            }
+                                        }
+
+                                        // Main content
+                                        TouchArea {
+                                            x: 48px;
+                                            width: root.width - 108px;
+                                            height: root.height;
+                                            mouse-cursor: pointer;
+                                            property <string> node-id: item.id;
+                                            clicked => {
+                                                AppActions.action("preview", root.node-id, "", false);
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding-left: 16px;
+                                                padding-right: 0;
+                                                cross-axis-alignment: center;
+
+                                                FileChip {
+                                                    node: item;
+                                                    size: "sm";
+                                                }
+
+                                                VerticalLayout {
+                                                    spacing: 2px;
+
+                                                    Text {
+                                                        text: item.name;
+                                                        font-size: 14px;
+                                                        font-weight: 500;
+                                                        color: #1C1B1F;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                    Text {
+                                                        text: "From " + item.trashed-from + " · " + item.size-label;
+                                                        font-size: 12px;
+                                                        color: #55525A;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        // Restore button (right)
+                                        TouchArea {
+                                            x: root.width - 60px;
+                                            width: 60px;
+                                            height: root.height;
+                                            mouse-cursor: pointer;
+                                            property <string> node-id: item.id;
+                                            clicked => {
+                                                AppActions.action("node-restore", root.node-id, "", false);
+                                            }
+
+                                            Rectangle {
+                                                width: 44px;
+                                                height: 32px;
+                                                border-radius: 6px;
+                                                border-width: 1px;
+                                                border-color: #E0DCE4;
+                                                background: root.area.hovered ? #F5F5F5 : (root.area.pressed ? #ECECEC : transparent);
+                                                x: (root.width - 44px) / 2;
+                                                y: (root.height - 32px) / 2;
+
+                                                HorizontalLayout {
+                                                    spacing: 4px;
+                                                    alignment: center;
+                                                    padding-left: 6px;
+                                                    padding-right: 6px;
+
+                                                    AppIcon {
+                                                        name: "rotate-ccw";
+                                                        size: 14px;
+                                                        color: #55525A;
+                                                    }
+                                                    Text {
+                                                        text: "Restore";
+                                                        font-size: 12px;
+                                                        font-weight: 500;
+                                                        color: #55525A;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Selection bar (when items selected)
+                    if VmStore.vm.trash.selected-count > 0 : Rectangle {
+                        width: root.width;
+                        height: 56px;
+                        background: #FF9800;
+
+                        HorizontalLayout {
+                            spacing: 12px;
+                            cross-axis-alignment: center;
+
+                            Text {
+                                text: VmStore.vm.trash.selected-label;
+                                font-size: 13px;
+                                font-weight: 500;
+                                color: #1F1200;
+                            }
+
+                            RfButton {
+                                text: "Restore";
+                                kind: "primary";
+                                compact: true;
+                                clicked => {
+                                    AppActions.action("trash-restore-selected", "", "", false);
+                                }
+                            }
+                            RfButton {
+                                text: "Delete forever";
+                                kind: "danger-tonal";
+                                compact: true;
+                                clicked => {
+                                    AppActions.action("trash-delete-selected", "", "", false);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// ArchivesView — grid/list of archive files
+export component ArchivesView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 24px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 20px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    // Title
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: "Archives";
+                            font-size: 24px;
+                            font-weight: 700;
+                            color: #1C1B1F;
+                        }
+                        Text {
+                            text: VmStore.vm.archives.count-label;
+                            font-size: 14px;
+                            color: #55525A;
+                        }
+                    }
+
+                    // Archives list card
+                    Rectangle {
+                        width: root.width;
+                        height: archives-card.height;
+
+                        archives-card := Rectangle {
+                            width: root.width;
+                            background: #F5F5F5;
+                            border-width: 1px;
+                            border-color: #E0DCE4;
+                            clip: true;
+                            border-radius: 12px;
+
+                            VerticalLayout {
+                                spacing: 0;
+
+                                if VmStore.vm.archives.empty : EmptyState {
+                                    icon: "archive";
+                                    title: "No archives found";
+                                    detail: "ZIP, TAR.GZ, and 7z files will appear here.";
+                                } else {
+                                    for archive[i] in VmStore.vm.archives.items : TouchArea {
+                                        property <string> node-id: archive.id;
+                                        clicked => {
+                                            AppActions.action("open", root.node-id, "", false);
+                                        }
+
+                                        Rectangle {
+                                            width: root.width;
+                                            min-height: 56px;
+                                            border-width: i < VmStore.vm.archives.items.length - 1 ? 1px : 0;
+                                            border-color: #EBE7EF;
+                                            opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
+
+                                                FileChip {
+                                                    node: archive;
+                                                    size: "md";
+                                                }
+
+                                                VerticalLayout {
+                                                    spacing: 2px;
+
+                                                    Text {
+                                                        text: archive.name;
+                                                        font-size: 15px;
+                                                        font-weight: 500;
+                                                        color: #1C1B1F;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                    Text {
+                                                        text: archive.size-label + " · " + archive.type-label;
+                                                        font-size: 12px;
+                                                        color: #55525A;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// RecentView — recent files list
+export component RecentView inherits Rectangle {
+    in property <bool> is-desktop: root.width >= 768px;
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 24px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 20px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    // Title
+                    VerticalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: "Recent";
+                            font-size: 24px;
+                            font-weight: 700;
+                            color: #1C1B1F;
+                        }
+                        Text {
+                            text: VmStore.vm.recent.count-label;
+                            font-size: 14px;
+                            color: #55525A;
+                        }
+                    }
+
+                    // Recent list card
+                    Rectangle {
+                        width: root.width;
+                        height: recent-card.height;
+
+                        recent-card := Rectangle {
+                            width: root.width;
+                            background: #F5F5F5;
+                            border-width: 1px;
+                            border-color: #E0DCE4;
+                            clip: true;
+                            border-radius: 12px;
+
+                            VerticalLayout {
+                                spacing: 0;
+
+                                if VmStore.vm.recent.empty : EmptyState {
+                                    icon: "clock";
+                                    title: "No recent files";
+                                    detail: "Files you open will appear here.";
+                                } else {
+                                    for recent[i] in VmStore.vm.recent.items : TouchArea {
+                                        property <string> node-id: recent.id;
+                                        clicked => {
+                                            AppActions.action("preview", root.node-id, "", false);
+                                        }
+
+                                        Rectangle {
+                                            width: root.width;
+                                            min-height: 60px;
+                                            border-width: i < VmStore.vm.recent.items.length - 1 ? 1px : 0;
+                                            border-color: #EBE7EF;
+                                            opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
+
+                                                FileChip {
+                                                    node: recent;
+                                                    size: "md";
+                                                }
+
+                                                VerticalLayout {
+                                                    spacing: 2px;
+
+                                                    Text {
+                                                        text: recent.name;
+                                                        font-size: 14px;
+                                                        font-weight: 500;
+                                                        color: #1C1B1F;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                    Text {
+                                                        text: recent.detail-label;
+                                                        font-size: 12px;
+                                                        color: #55525A;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// SimpleCollectionView — generic collection view for simple lists
+/// CONTRACT REQUEST: SimpleCollectionView needs VM fields. Adding minimal props as fallback.
+export component SimpleCollectionView inherits Rectangle {
+    in property <string> title: "";
+    in property <string> subtitle: "";
+    in property <[NodeVm]> items: [];
+    in property <string> empty-text: "No items";
+    in property <bool> empty: false;
+    in property <bool> is-desktop: root.width >= 768px;
+
+    background: #FFFFFF;
+    width: root.width;
+    height: root.height;
+
+    ScrollView {
+        width: root.width;
+        height: root.height;
+        clip: true;
+
+        Rectangle {
+            width: root.width;
+            height: content-column.height;
+            background: #FFFFFF;
+
+            Rectangle {
+                property <length> max-content-width: root.is-desktop ? 1024px : root.width;
+                property <length> content-padding: root.is-desktop ? 24px : 16px;
+                property <length> bottom-padding: root.is-desktop ? 32px : 80px;
+
+                x: (root.width - root.max-content-width) / 2;
+                width: root.max-content-width;
+                height: content-column.height;
+                background: #FFFFFF;
+
+                content-column := VerticalLayout {
+                    spacing: 20px;
+                    padding-left: root.content-padding;
+                    padding-right: root.content-padding;
+                    padding-top: 20px;
+                    padding-bottom: root.bottom-padding;
+
+                    if root.title != "" : VerticalLayout {
+                        spacing: 4px;
+
+                        Text {
+                            text: root.title;
+                            font-size: 24px;
+                            font-weight: 700;
+                            color: #1C1B1F;
+                        }
+                        if root.subtitle != "" : Text {
+                            text: root.subtitle;
+                            font-size: 14px;
+                            color: #55525A;
+                        }
+                    }
+
+                    Rectangle {
+                        width: root.width;
+                        height: list-card.height;
+
+                        list-card := Rectangle {
+                            width: root.width;
+                            background: #F5F5F5;
+                            border-width: 1px;
+                            border-color: #E0DCE4;
+                            clip: true;
+                            border-radius: 12px;
+
+                            VerticalLayout {
+                                spacing: 0;
+
+                                if root.empty : EmptyState {
+                                    icon: "folder";
+                                    title: root.empty-text;
+                                    detail: "";
+                                } else {
+                                    for item[i] in root.items : TouchArea {
+                                        property <string> node-id: item.id;
+                                        property <bool> is-dir-or-archive: item.is-dir || item.is-archive;
+                                        clicked => {
+                                            if (root.is-dir-or-archive) {
+                                                AppActions.action("open", root.node-id, "", false);
+                                            } else {
+                                                AppActions.action("preview", root.node-id, "", false);
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            width: root.width;
+                                            min-height: 56px;
+                                            border-width: i < root.items.length - 1 ? 1px : 0;
+                                            border-color: #EBE7EF;
+                                            opacity: root.area.pressed ? 0.7 : 1.0;
+
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding-left: 16px;
+                                                padding-right: 16px;
+                                                cross-axis-alignment: center;
+
+                                                FileChip {
+                                                    node: item;
+                                                    size: "md";
+                                                }
+
+                                                VerticalLayout {
+                                                    spacing: 2px;
+
+                                                    Text {
+                                                        text: item.name;
+                                                        font-size: 14px;
+                                                        font-weight: 500;
+                                                        color: #1C1B1F;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                    Text {
+                                                        text: item.detail-label;
+                                                        font-size: 12px;
+                                                        color: #55525A;
+                                                        overflow: elide;
+                                                        wrap: no-wrap;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
