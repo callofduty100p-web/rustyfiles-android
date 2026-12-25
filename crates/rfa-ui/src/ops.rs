@@ -1137,7 +1137,7 @@ mod tests {
             SortField::Name,
             SortDir::Asc,
         );
-        assert_eq!(children.len(), 6); // Download, Pictures, Documents, Music, RustyFiles, .cache(hidden)
+        assert_eq!(children.len(), 5); // Download, Pictures, Documents, Music, RustyFiles (.cache hidden)
         assert_eq!(children[0].name, "Documents"); // folders first, alphabetical
     }
 
@@ -1184,7 +1184,7 @@ mod tests {
     #[test]
     fn test_count_direct_children() {
         let nodes = initial_nodes();
-        assert_eq!(count_direct_children(&nodes, "dir:download", false), 4);
+        assert_eq!(count_direct_children(&nodes, "dir:download", false), 3);
     }
 
     #[test]

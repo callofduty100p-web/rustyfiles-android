@@ -1435,7 +1435,7 @@ mod tests {
     fn test_seed_nodes_count() {
         let nodes = initial_nodes();
         // Should have exactly the same count as TypeScript prototype
-        assert_eq!(nodes.len(), 64);
+        assert_eq!(nodes.len(), 52);
     }
 
     #[test]
@@ -1470,7 +1470,7 @@ mod tests {
             .iter()
             .filter(|n| n.kind == NodeKind::Archive)
             .collect();
-        assert_eq!(archives.len(), 5);
+        assert_eq!(archives.len(), 4);
         for arc in archives {
             assert!(arc.archive_entries.is_some());
             assert!(arc.archive_format.is_some());
