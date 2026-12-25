@@ -85,7 +85,6 @@ export component FavoritesView inherits Rectangle {
                                         detail: "Tap the star beside any folder below.";
                                     }
                                     for item[i] in VmStore.vm.favorites.items : TouchArea {
-                                        visible: !(VmStore.vm.favorites.empty);
                                             property <string> node-id: item.id;
                                             property <bool> is-dir-or-archive: item.is-dir || item.is-archive;
 
@@ -404,7 +403,6 @@ export component BigFilesView inherits Rectangle {
                                     detail: "Try choosing a smaller size filter above to see more files.";
                                 }
                                 for file[i] in VmStore.vm.bigfiles.files : TouchArea {
-                                        visible: !(VmStore.vm.bigfiles.empty);
                                         property <string> node-id: file.id;
                                         property <float> size-pct: file.size > 0 ? (file.size * 100.0 / VmStore.vm.bigfiles.files[0].size) : 4;
                                         property <float> clamped-pct: max(4, root.size-pct);
@@ -693,7 +691,6 @@ export component SearchView inherits Rectangle {
                                         detail: "Try a shorter query or switch the category filter above.";
                                     }
                                     for result[i] in VmStore.vm.search.results : TouchArea {
-                                        visible: !(VmStore.vm.search.has-query && VmStore.vm.search.empty);
                                             property <string> node-id: result.id;
                                             property <bool> is-dir-or-archive: result.is-dir || result.is-archive;
                                             clicked => {
@@ -863,7 +860,6 @@ export component TrashView inherits Rectangle {
                                     detail: "Deleted files stay here so you can restore them anytime.";
                                 }
                                 for item[i] in VmStore.vm.trash.items : Rectangle {
-                                        visible: !(VmStore.vm.trash.empty);
                                         width: root.width;
                                         min-height: 56px;
                                         border-width: i < VmStore.vm.trash.items.length - 1 ? 1px : 0;
@@ -1106,7 +1102,6 @@ export component ArchivesView inherits Rectangle {
                                     detail: "ZIP, TAR.GZ, and 7z files will appear here.";
                                 }
                                 for archive[i] in VmStore.vm.archives.items : TouchArea {
-                                        visible: !(VmStore.vm.archives.empty);
                                         property <string> node-id: archive.id;
                                         clicked => {
                                             AppActions.action("open", root.node-id, "", false);
@@ -1234,7 +1229,6 @@ export component RecentView inherits Rectangle {
                                     detail: "Files you open will appear here.";
                                 }
                                 for recent[i] in VmStore.vm.recent.items : TouchArea {
-                                        visible: !(VmStore.vm.recent.empty);
                                         property <string> node-id: recent.id;
                                         clicked => {
                                             AppActions.action("preview", root.node-id, "", false);
@@ -1367,7 +1361,6 @@ export component SimpleCollectionView inherits Rectangle {
                                     detail: "";
                                 }
                                 for item[i] in root.items : TouchArea {
-                                        visible: !root.empty;
                                         property <string> node-id: item.id;
                                         property <bool> is-dir-or-archive: item.is-dir || item.is-archive;
                                         clicked => {
