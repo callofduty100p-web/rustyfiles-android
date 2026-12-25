@@ -51,22 +51,25 @@ fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
         // Directories always sort before files
         let a_is_dir = if a.kind == NodeKind::Dir { 0 } else { 1 };
         let b_is_dir = if b.kind == NodeKind::Dir { 0 } else { 1 };
-        if a_is_dir != b_is_dir { return (a_is_dir - b_is_dir) * mult; }
+        if a_is_dir != b_is_dir {
+            let dir_cmp = a_is_dir.cmp(&b_is_dir);
+            return if mult == 1 { dir_cmp } else { dir_cmp.reverse() };
+        }
 
         let cmp = match field {
-            SortField::Name => natural_compare(&a.name, &b.name) as i32,
-            SortField::Size => a.size.cmp(&b.size) as i32,
-            SortField::ModifiedAt => a.modified_at.cmp(&b.modified_at) as i32,
+            SortField::Name => natural_compare(&a.name, &b.name),
+            SortField::Size => a.size.cmp(&b.size),
+            SortField::ModifiedAt => a.modified_at.cmp(&b.modified_at),
             SortField::Type => {
                 let ext_a = get_extension(&a.name);
                 let ext_b = get_extension(&b.name);
                 let kind_a = if ext_a.is_empty() { format!("{:?}", a.kind) } else { ext_a };
                 let kind_b = if ext_b.is_empty() { format!("{:?}", b.kind) } else { ext_b };
-                (natural_compare(&kind_a, &kind_b)
-                    .then_with(|| natural_compare(&a.name, &b.name))) as i32
+                natural_compare(&kind_a, &kind_b)
+                    .then_with(|| natural_compare(&a.name, &b.name))
             }
         };
-        cmp * mult
+        if mult == 1 { cmp } else { cmp.reverse() }
     });
 }
 
@@ -209,9 +212,9 @@ pub fn bulk_rename_nodes(nodes: &[FsNode], renames: &[(String, String)], now_ms:
     let mut new_nodes = nodes.to_vec();
 
     for (id, new_name) in renames {
-        if let Some(idx) = new_nodes.iter().position(|n| n.id == id) {
+        if let Some(idx) = new_nodes.iter().position(|n| n.id.as_str() == id.as_str()) {
             let target = &new_nodes[idx];
-            if new_name == target.name { continue; }
+            if new_name.as_str() == target.name.as_str() { continue; }
             let before = target.clone();
             let mut after = target.clone();
             after.name = new_name.clone();
@@ -258,7 +261,7 @@ pub fn trash_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> Result<(Vec
         let mut trashed = n.clone();
         trashed.backend = BackendKind::Trash;
         trashed.trashed_from_parent_id = n.parent_id.clone();
-        trashed.trashed_from_path = n.parent_id.as_ref().map(|pid| get_display_path(nodes, pid)).unwrap_or_else(|| "Internal storage".to_string());
+        trashed.trashed_from_path = Some(n.parent_id.as_ref().map(|pid| get_display_path(nodes, pid)).unwrap_or_else(|| "Internal storage".to_string()));
         trashed.trashed_at = Some(now_ms);
         after.push(trashed.clone());
         new_nodes.push(trashed);
@@ -333,6 +336,7 @@ pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (
         return (new_nodes, None, 0);
     }
 
+    let restored_count = after.len();
     let journal = JournalEntry {
         id: next_id(now_ms, "j"),
         label: if after.len() == 1 { format!("Restored \"{}\"", after[0].name) } else { format!("Restored {} items", after.len()) },
@@ -342,7 +346,7 @@ pub fn restore_trashed_nodes(nodes: &[FsNode], ids: &[String], now_ms: i64) -> (
         redo_patch: JournalPatch::new_redo(vec![], vec![], after),
     };
 
-    (new_nodes, Some(journal), after.len())
+    (new_nodes, Some(journal), restored_count)
 }
 
 /// Delete permanently (ports deletePermanently).
@@ -387,7 +391,7 @@ fn detect_conflicts(nodes: &[FsNode], source_ids: &[String], target_parent_id: &
                         existing_modified_at: existing.modified_at,
                         target_parent_id: target_parent_id.to_string(),
                         mode,
-                        remainingCount: 0,
+                        remaining_count: 0,
                     });
                 }
             }
@@ -395,7 +399,7 @@ fn detect_conflicts(nodes: &[FsNode], source_ids: &[String], target_parent_id: &
     }
     // Add remaining counts
     for (idx, c) in conflicts.iter_mut().enumerate() {
-        c.remainingCount = conflicts.len().saturating_sub(idx + 1);
+        c.remaining_count = conflicts.len().saturating_sub(idx + 1);
     }
     conflicts
 }
@@ -517,6 +521,7 @@ pub fn apply_transfer_with_policy(
     }
 
     let verb = if mode == TransferMode::Copy { "Copied" } else { "Moved" };
+    let removed_ids: Vec<String> = removed_nodes.iter().map(|n| n.id.clone()).collect();
     let journal = JournalEntry {
         id: next_id(now_ms, "j"),
         label: format!("{} {} item{} to {}", verb, applied_count, if applied_count == 1 { "" } else { "s" }, target_parent.name),
@@ -527,7 +532,7 @@ pub fn apply_transfer_with_policy(
             removed_nodes,
             updated_before,
         ),
-        redo_patch: JournalPatch::new_redo(added_nodes, removed_nodes.iter().map(|n| n.id.clone()).collect(), updated_after),
+        redo_patch: JournalPatch::new_redo(added_nodes, removed_ids, updated_after),
     };
 
     Ok((working, journal))
@@ -838,7 +843,7 @@ pub fn apply_undo(nodes: &[FsNode], entry: &JournalEntry) -> Vec<FsNode> {
         .filter(|n| !added_set.contains(&n.id))
         .map(|n| before_map.get(&n.id).cloned().unwrap_or(n).clone())
         .collect();
-    let existing_ids: HashSet<&String> = next.iter().map(|n| &n.id).collect();
+    let existing_ids: HashSet<String> = next.iter().map(|n| n.id.clone()).collect();
     for restored in &entry.undo_patch.removed_nodes {
         if !existing_ids.contains(&restored.id) {
             next.push(restored.clone());
@@ -856,7 +861,7 @@ pub fn apply_redo(nodes: &[FsNode], entry: &JournalEntry) -> Vec<FsNode> {
         .filter(|n| !removed_set.contains(&n.id))
         .map(|n| after_map.get(&n.id).cloned().unwrap_or(n).clone())
         .collect();
-    let existing_ids: HashSet<&String> = next.iter().map(|n| &n.id).collect();
+    let existing_ids: HashSet<String> = next.iter().map(|n| n.id.clone()).collect();
     for added in &entry.redo_patch.added_nodes {
         if !existing_ids.contains(&added.id) {
             next.push(added.clone());

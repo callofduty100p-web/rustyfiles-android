@@ -1,4 +1,6 @@
-#![forbid(unsafe_code)]
+// `deny` rather than `forbid`: Slint's generated code emits `#[allow(unsafe_code)]`
+// on its internal vtable statics, which `forbid` would reject.
+#![deny(unsafe_code)]
 //! `rfa-ui`: Slint UI and state for RustyFiles Pro.
 //!
 //! The prototype in `prototype/` is the visual source of truth. The Rust side

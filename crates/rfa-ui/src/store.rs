@@ -722,11 +722,18 @@ impl AppState {
                 }
             }
             "ferry-confirm-pair" => {
-                if let Some(pid) = self.pairing_peer_id.take()
-                    && let Some(peer) = self.peers.iter_mut().find(|p| p.id == pid)
-                {
-                    peer.trusted = true;
-                    self.show_snack(format!("Paired with {}", peer.name), false);
+                if let Some(pid) = self.pairing_peer_id.take() {
+                    let paired_name = self
+                        .peers
+                        .iter_mut()
+                        .find(|p| p.id == pid)
+                        .map(|peer| {
+                            peer.trusted = true;
+                            peer.name.clone()
+                        });
+                    if let Some(name) = paired_name {
+                        self.show_snack(format!("Paired with {}", name), false);
+                    }
                 }
             }
             "ferry-cancel-pair" => self.pairing_peer_id = None,
@@ -1156,18 +1163,15 @@ impl AppState {
         policy: ConflictPolicy,
     ) {
         let ms = self.next_ms();
-        let (next, journal, count) =
-            ops::apply_transfer_with_policy(&self.nodes, source_ids, target_id, mode, policy, ms);
-        self.nodes = next;
-        self.active_pane_mut().selected_ids.clear();
-        if let Some(j) = journal {
-            let verb = if mode == TransferMode::Copy {
-                "Copied"
-            } else {
-                "Moved"
-            };
-            self.push_journal(j);
-            self.show_snack(format!("{verb} {count} item(s)"), true);
+        match ops::apply_transfer_with_policy(&self.nodes, source_ids, target_id, mode, policy, ms) {
+            Ok((next, journal)) => {
+                let label = journal.label.clone();
+                self.nodes = next;
+                self.active_pane_mut().selected_ids.clear();
+                self.push_journal(journal);
+                self.show_snack(label, true);
+            }
+            Err(e) => self.show_snack(e, false),
         }
     }
 
@@ -1192,7 +1196,7 @@ impl AppState {
         let format = self.compress.format;
         let ids = self.compress.source_ids.clone();
         let parent = self.compress.target_parent_id.clone();
-        match ops::compress_nodes(&self.nodes, &ids, &parent, &name, format, ms) {
+        match ops::compress_nodes(&self.nodes, &ids, &name, format, &parent, ms) {
             Ok((next, journal)) => {
                 let label = journal.label.clone();
                 self.nodes = next;
@@ -1214,10 +1218,11 @@ impl AppState {
             .and_then(|n| n.parent_id.clone())
             .unwrap_or_else(|| ROOT_INTERNAL_ID.to_string());
         match ops::extract_archive(&self.nodes, archive_id, &target_parent, ms) {
-            Ok((next, journal, count)) => {
+            Ok((next, journal)) => {
+                let label = journal.label.clone();
                 self.nodes = next;
                 self.push_journal(journal);
-                self.show_snack(format!("Extracted {count} entries"), true);
+                self.show_snack(label, true);
             }
             Err(e) => self.show_snack(e, false),
         }
@@ -1274,7 +1279,7 @@ impl AppState {
     }
 
     fn queue_ferry(&mut self, ids: &[String]) {
-        let set: HashSet<&str> = self.ferry_queued_ids.iter().map(String::as_str).collect();
+        let set: HashSet<String> = self.ferry_queued_ids.iter().cloned().collect();
         let mut added = 0;
         for id in ids {
             if !set.contains(id.as_str()) {

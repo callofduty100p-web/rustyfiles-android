@@ -179,7 +179,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
     match ext.as_str() {
         "pdf" => ChipMeta { label: "PDF".to_string(), type_label: "PDF document".to_string(), bg_token: "--chip-pdf-bg", fg_token: "--chip-pdf-fg" },
         "zip" | "tar" | "gz" | "7z" => ChipMeta {
-            label: if ext == "gz" { "TGZ" } else { &ext.to_uppercase()[..3.min(ext.len())] }.to_string(),
+            label: if ext == "gz" { "TGZ".to_string() } else { ext.to_uppercase()[..3.min(ext.len())].to_string() },
             type_label: "Archive".to_string(),
             bg_token: "--chip-zip-bg",
             fg_token: "--chip-zip-fg",
@@ -212,10 +212,10 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
         "apk" => ChipMeta { label: "APK".to_string(), type_label: "Android package".to_string(), bg_token: "--chip-zip-bg", fg_token: "--chip-zip-fg" },
         "rs" | "ts" | "tsx" | "json" | "toml" => ChipMeta {
             label: match ext.as_str() {
-                "json" => "JSN",
-                "toml" => "TML",
-                _ => &ext.to_uppercase()[..3.min(ext.len())],
-            }.to_string(),
+                "json" => "JSN".to_string(),
+                "toml" => "TML".to_string(),
+                _ => ext.to_uppercase()[..3.min(ext.len())].to_string(),
+            },
             type_label: "Source file".to_string(),
             bg_token: "--chip-xls-bg",
             fg_token: "--chip-xls-fg",
@@ -272,7 +272,7 @@ pub fn window_text_lines(text: &str, max_lines: usize) -> WindowedText {
     if all.len() <= max_lines {
         return WindowedText { lines: all.clone(), total_lines: all.len(), truncated: false };
     }
-    WindowedText { lines: all.into_iter().take(max_lines).collect(), total_lines: all.len(), truncated: true }
+    WindowedText { lines: all[..max_lines].to_vec(), total_lines: all.len(), truncated: true }
 }
 
 /// Format hex dump (ports formatHexDump).
@@ -435,7 +435,11 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
         let cat_match = match filter {
             SearchFilter::All => true,
             SearchFilter::Media => entry.category == FileCategory::Audio || entry.category == FileCategory::Video,
-            _ => entry.category == filter,
+            SearchFilter::Folder => entry.category == FileCategory::Folder,
+            SearchFilter::Image => entry.category == FileCategory::Image,
+            SearchFilter::Document => entry.category == FileCategory::Document,
+            SearchFilter::Code => entry.category == FileCategory::Code,
+            SearchFilter::Archive => entry.category == FileCategory::Archive,
         };
         if !cat_match { continue; }
 
@@ -823,7 +827,7 @@ pub fn get_display_path(nodes: &[FsNode], node_id: &str) -> String {
 /// Get slash path (ports getSlashPath).
 pub fn get_slash_path(nodes: &[FsNode], node_id: Option<&str>) -> String {
     let Some(node_id) = node_id else { return "/".to_string(); };
-    let by_id: HashMap<&String, &FsNode> = nodes.iter().map(|n| (&n.id, n)).collect();
+    let by_id: HashMap<String, &FsNode> = nodes.iter().map(|n| (n.id.clone(), n)).collect();
     let mut parts = Vec::new();
     let mut cursor = by_id.get(node_id);
     let mut guard = 0;
@@ -841,7 +845,7 @@ pub fn get_slash_path(nodes: &[FsNode], node_id: Option<&str>) -> String {
 
 /// Get breadcrumbs (ports getBreadcrumbs).
 pub fn get_breadcrumbs(nodes: &[FsNode], node_id: &str) -> Vec<FsNode> {
-    let by_id: HashMap<&String, &FsNode> = nodes.iter().map(|n| (&n.id, n)).collect();
+    let by_id: HashMap<String, &FsNode> = nodes.iter().map(|n| (n.id.clone(), n)).collect();
     let mut chain = Vec::new();
     let mut cursor = by_id.get(node_id);
     let mut visited = HashSet::new();
