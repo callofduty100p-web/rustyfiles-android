@@ -276,4 +276,91 @@ mod tests {
         let debug = format!("{backend:?}");
         assert!(debug.contains("FtpBackend"));
     }
+
+    #[test]
+    fn ftp_connect_returns_not_implemented() {
+        let creds = NetCredentials::from_password("user".into(), "pass".into());
+        let loc = crate::NetLocation::new(
+            crate::NetScheme::Ftp,
+            "example.com".into(),
+            21,
+            "user".into(),
+            "/home/user".into(),
+            creds,
+        );
+        let backend = FtpBackend::new();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let result = rt.block_on(backend.connect(&loc));
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            crate::error::NetError::Unsupported(msg) => {
+                assert!(msg.contains("not yet implemented"));
+            }
+            e => panic!("Expected Unsupported error, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn ftp_resolve_credentials_inline_password() {
+        let creds = NetCredentials::from_password("alice".into(), "s3cret".into());
+        let result = FtpBackend::resolve_credentials(&creds);
+        assert!(result.is_ok());
+        let (username, password) = result.unwrap();
+        assert_eq!(username, "alice");
+        assert_eq!(password, "s3cret");
+    }
+
+    #[test]
+    fn ftp_resolve_credentials_no_inline_secret() {
+        let creds = NetCredentials::from_handle(crate::credentials::CredentialHandle {
+            id: "keystore-handle".into(),
+            label: "Keystore Entry".into(),
+            username: "charlie".into(),
+            auth_method: crate::credentials::AuthMethod::Password,
+            host: "example.com".into(),
+            port: 21,
+        });
+        let result = FtpBackend::resolve_credentials(&creds);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            crate::error::NetError::Keystore(msg) => {
+                assert!(msg.contains("no inline password credentials"));
+            }
+            e => panic!("Expected Keystore error, got {:?}", e),
+        }
+    }
+
+    #[test]
+    fn ftp_list_returns_not_implemented() {
+        let creds = NetCredentials::from_password("user".into(), "pass".into());
+        let loc = crate::NetLocation::new(
+            crate::NetScheme::Ftp,
+            "example.com".into(),
+            21,
+            "user".into(),
+            "/home/user".into(),
+            creds,
+        );
+        let backend = FtpBackend::new();
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        struct NullSink;
+        impl rfa_api::ListingSink for NullSink {
+            fn batch(&mut self, _raw: &[rfa_api::RawEntry<'_>]) {}
+            fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
+        }
+        let result = rt.block_on(backend.list(&loc, &mut NullSink, &rfa_api::CancelToken::new()));
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            crate::error::NetError::Unsupported(msg) => {
+                assert!(msg.contains("not yet implemented"));
+            }
+            e => panic!("Expected Unsupported error, got {:?}", e),
+        }
+    }
 }
