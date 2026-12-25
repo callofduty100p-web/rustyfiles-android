@@ -448,7 +448,7 @@ pub fn current_time_ms() -> i64 {
 mod tests {
     use super::*;
     use crate::index::NameIndex;
-    use crate::types::IndexFlags;
+    use crate::types::{IndexFlags, ROOT_NODE_ID};
     use tempfile::tempdir;
 
     #[test]
