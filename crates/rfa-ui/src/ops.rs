@@ -398,8 +398,9 @@ fn detect_conflicts(nodes: &[FsNode], source_ids: &[String], target_parent_id: &
         }
     }
     // Add remaining counts
+    let total_conflicts = conflicts.len();
     for (idx, c) in conflicts.iter_mut().enumerate() {
-        c.remaining_count = conflicts.len().saturating_sub(idx + 1);
+        c.remaining_count = total_conflicts.saturating_sub(idx + 1);
     }
     conflicts
 }
