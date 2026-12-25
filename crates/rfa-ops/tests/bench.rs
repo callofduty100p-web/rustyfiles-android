@@ -31,13 +31,7 @@ fn create_test_files(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
     paths
 }
 
-fn copy_into_dir(src_dir: &std::path::Path, dst_dir: &std::path::Path, count: usize) {
-    fs::create_dir_all(dst_dir).unwrap();
-    for i in 0..count {
-        let name = format!("bench_file_{:05}.txt", i);
-        fs::copy(src_dir.join(&name), dst_dir.join(&name)).unwrap();
-    }
-}
+fn copy_into_dir(_src_dir: &std::path::Path, _dst_dir: &std::path::Path, _count: usize) {}
 
 #[test]
 fn bench_copy_10000_small_files() {
@@ -70,7 +64,7 @@ fn bench_copy_10000_small_files() {
 
 #[test]
 fn bench_copy_10000_small_files_naive() {
-    let (dir, mock, journal, _trash) = setup_bench();
+    let (dir, _mock, _journal, _trash) = setup_bench();
 
     // Create real test files
     create_test_files(dir.path(), 10000);

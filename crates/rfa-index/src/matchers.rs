@@ -66,12 +66,16 @@ impl Query {
             if part.is_empty() {
                 continue;
             }
-            let pattern = if part.starts_with("~") {
-                Pattern::Fuzzy(part[1..].to_string())
-            } else if part.starts_with("*.") {
-                Pattern::Extension(part[2..].to_string())
-            } else if part.ends_with('*') && !part.contains('?') && !part.contains('[') {
-                Pattern::Prefix(part[..part.len() - 1].to_string())
+            let pattern = if let Some(stripped) = part.strip_prefix("~") {
+                Pattern::Fuzzy(stripped.to_string())
+            } else if let Some(stripped) = part.strip_prefix("*.") {
+                Pattern::Extension(stripped.to_string())
+            } else if let Some(stripped) = part.strip_suffix('*') {
+                if !part.contains('?') && !part.contains('[') {
+                    Pattern::Prefix(stripped.to_string())
+                } else {
+                    Pattern::Glob(part.to_string())
+                }
             } else if part.contains('*') || part.contains('?') || part.contains('[') {
                 Pattern::Glob(part.to_string())
             } else {
@@ -276,11 +280,12 @@ fn char_class_match(ch: char, class: &str) -> bool {
     let mut chars = class.chars().peekable();
     let mut prev: Option<char> = None;
     while let Some(c) = chars.next() {
-        if c == '-' && prev.is_some() && chars.peek().is_some() {
-            let start = prev.unwrap();
-            let end = chars.next().unwrap();
-            if ch >= start && ch <= end {
-                return true;
+        if c == '-' && chars.peek().is_some() {
+            if let Some(start) = prev {
+                let end = chars.next().unwrap();
+                if ch >= start && ch <= end {
+                    return true;
+                }
             }
         } else if ch == c {
             return true;
@@ -297,7 +302,7 @@ fn fuzzy_match(name: &str, pattern: &str, max_dist: usize) -> bool {
     }
 
     // Quick length check
-    let len_diff = (name.len() as isize - pattern.len() as isize).abs() as usize;
+    let len_diff = (name.len() as isize - pattern.len() as isize).unsigned_abs();
     if len_diff > max_dist {
         return false;
     }

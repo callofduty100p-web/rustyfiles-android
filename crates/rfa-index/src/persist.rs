@@ -66,7 +66,7 @@ pub struct IndexHeader {
 impl IndexHeader {
     /// Creates a new header for the given index.
     pub fn new(index: &NameIndex, roots: &[RootConfig], created_ms: i64, modified_ms: i64) -> Self {
-        let header = Self {
+        Self {
             magic: MAGIC,
             version: VERSION,
             flags: 0,
@@ -79,8 +79,7 @@ impl IndexHeader {
             modified_ms,
             checksum: 0,
             reserved: [0; 8],
-        };
-        header
+        }
     }
 
     /// Writes the header to a writer (checksum will be 0).
@@ -477,8 +476,7 @@ mod tests {
 
     #[test]
     fn header_magic_validation() {
-        let mut header = IndexHeader::default();
-        header.magic = *b"WRONG!!!";
+        let mut header = IndexHeader { magic: *b"WRONG!!!", ..Default::default() };
         assert!(header.validate_magic().is_err());
         header.magic = MAGIC;
         header.version = VERSION;
