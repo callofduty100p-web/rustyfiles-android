@@ -727,7 +727,9 @@ pub fn move_op(
                     backend.remove(&final_dest)?;
                 }
                 if replace_dir_with_backup {
-                    let backup_path = crate::conflict::generate_unique_name(&final_dest.path);
+                    let backup_path = crate::conflict::generate_unique_name(
+                        Path::new(&final_dest.path),
+                    );
                     let backup_loc =
                         Location::new(destination.backend, backup_path.into_os_string());
                     backend.rename(&final_dest, &backup_loc)?;
