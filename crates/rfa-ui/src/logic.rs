@@ -424,10 +424,10 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
     let query = query.trim().to_lowercase();
     let has_wildcard = query.contains('*') || query.contains('?');
     let wildcard_regex = if has_wildcard {
-        let pattern = query
-            .replace(['.', '+', '^', '$', '{', '}', '(', ')', '|', '[', ']', '\\'], "\\$&")
-            .replace('*', ".*")
-            .replace('?', ".");
+        // Escape regex metacharacters, then re-enable the glob wildcards.
+        let pattern = regex::escape(&query)
+            .replace(r"\*", ".*")
+            .replace(r"\?", ".");
         Regex::new(&format!("^{}$", pattern)).ok()
     } else {
         None
