@@ -1,9 +1,226 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
-import { VmStore, AppActions } from "types.slint";
+import { VmStore, AppActions, JobVm, JournalVm } from "types.slint";
 import { IconButton, Badge, EmptyState, FileChip } from "widgets.slint";
 
+// ============================================================
+// Job row component (defined before OperationsView)
+// ============================================================
+component JobRow {
+    in property <JobVm> job-data;
+    in property <int> row-index;
+    callback on-pause;
+    callback on-resume;
+    callback on-cancel;
+
+    width: 100%;
+    height: 84px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+
+    // Alternating row background
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #F5F5F5;
+    }
+
+    // Tone indicator box with icon
+    Rectangle {
+        x: 0;
+        y: 12px;
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+        background: #ECECEC;
+    }
+
+    AppIcon {
+        x: 8px;
+        y: 20px;
+        name: job-data.icon;
+        size: 24px;
+        color: #55525A;
+    }
+
+    // Label and detail
+    VerticalLayout {
+        x: 52px;
+        y: 12px;
+        width: parent.width - 52px - 120px;
+        spacing: 4px;
+
+        Text {
+            text: job-data.label;
+            font-size: 14px;
+            font-weight: 500;
+            color: #1C1B1F;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+
+        Text {
+            text: job-data.detail + " · " + job-data.status-label;
+            font-size: 12px;
+            color: #55525A;
+            overflow: elide;
+            wrap: no-wrap;
+        }
+    }
+
+    // Progress bar and labels
+    VerticalLayout {
+        x: width - 110px;
+        y: 12px;
+        width: 100px;
+        alignment: end;
+        spacing: 2px;
+
+        // Progress bar (only when active)
+        if job-data.active && job-data.progress > 0 : Rectangle {
+            width: 100%;
+            height: 6px;
+            background: #EBE7EF;
+            border-radius: 3px;
+            clip: true;
+
+            Rectangle {
+                width: job-data.progress * parent.width / 100.0;
+                height: 100%;
+                background: #FF9800;
+                border-radius: 3px;
+            }
+        }
+
+        Text {
+            text: job-data.progress-label;
+            font-size: 11px;
+            font-family: "JetBrains Mono";
+            color: #55525A;
+        }
+
+        Text {
+            text: job-data.bytes-label;
+            font-size: 11px;
+            font-family: "JetBrains Mono";
+            color: #55525A;
+        }
+
+        Text {
+            text: job-data.time-label;
+            font-size: 11px;
+            font-family: "JetBrains Mono";
+            color: #55525A;
+        }
+    }
+
+    // Action buttons
+    HorizontalLayout {
+        x: width - 100px;
+        y: 56px;
+        spacing: 4px;
+
+        if job-data.can-pause : IconButton {
+            icon: "pause";
+            size: 28px;
+            icon-size: 14px;
+            enabled: true;
+            label: "Pause";
+            clicked => { root.on-pause(); }
+        }
+
+        if job-data.can-resume : IconButton {
+            icon: "play";
+            size: 28px;
+            icon-size: 14px;
+            enabled: true;
+            label: "Resume";
+            clicked => { root.on-resume(); }
+        }
+
+        if job-data.can-cancel : IconButton {
+            icon: "x";
+            size: 28px;
+            icon-size: 14px;
+            enabled: true;
+            label: "Cancel";
+            danger: true;
+            clicked => { root.on-cancel(); }
+        }
+    }
+}
+
+// ============================================================
+// Journal row component (defined before OperationsView)
+// ============================================================
+component JournalRow {
+    in property <JournalVm> entry-data;
+    in property <int> row-index;
+
+    width: 100%;
+    height: 48px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 16px;
+    padding-right: 16px;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #F5F5F5;
+    }
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 12px;
+
+        // Tone indicator icon
+        Rectangle {
+            width: 32px;
+            height: 32px;
+            border-radius: 6px;
+            background: #ECECEC;
+
+            AppIcon {
+                x: (parent.width - 18px) / 2;
+                y: (parent.height - 18px) / 2;
+                name: entry-data.icon;
+                size: 18px;
+                color: #55525A;
+            }
+        }
+
+        // Label and kind
+        VerticalLayout {
+            spacing: 2px;
+
+            Text {
+                text: entry-data.label;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            Text {
+                text: entry-data.kind-label + " · " + entry-data.time-label;
+                font-size: 12px;
+                color: #55525A;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+        }
+    }
+}
+
+// ============================================================
+// Operations view
+// ============================================================
 export component OperationsView inherits Rectangle {
     width: 100%;
     height: 100%;
@@ -216,221 +433,6 @@ export component OperationsView inherits Rectangle {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-// Job row component
-component JobRow {
-    in property <JobVm> job-data;
-    in property <int> row-index;
-    callback on-pause;
-    callback on-resume;
-    callback on-cancel;
-
-    width: 100%;
-    height: 84px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-    padding-left: 16px;
-    padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
-
-    // Tone indicator box with icon
-    Rectangle {
-        x: 0;
-        y: 12px;
-        width: 40px;
-        height: 40px;
-        border-radius: 8px;
-        background: job-data.tone == "accent" ? #FFE0B2 :
-                    job-data.tone == "success" ? #D3F7E1 :
-                    job-data.tone == "danger" ? #FFDAD6 :
-                    job-data.tone == "warning" ? #FFF0CC :
-                    #ECECEC;
-    }
-
-    AppIcon {
-        x: 8px;
-        y: 20px;
-        name: job-data.icon;
-        size: 24px;
-        color: job-data.tone == "accent" ? #4A2500 :
-               job-data.tone == "success" ? #003915 :
-               job-data.tone == "danger" ? #410002 :
-               job-data.tone == "warning" ? #4A2B00 :
-               #55525A;
-    }
-
-    // Label and detail
-    VerticalLayout {
-        x: 52px;
-        y: 12px;
-        width: parent.width - 52px - 120px;
-        spacing: 4px;
-
-        Text {
-            text: job-data.label;
-            font-size: 14px;
-            font-weight: 500;
-            color: #1C1B1F;
-            overflow: elide;
-            wrap: no-wrap;
-        }
-
-        Text {
-            text: job-data.detail + " · " + job-data.status-label;
-            font-size: 12px;
-            color: #55525A;
-            overflow: elide;
-            wrap: no-wrap;
-        }
-    }
-
-    // Progress bar and labels
-    VerticalLayout {
-        x: width - 110px;
-        y: 12px;
-        width: 100px;
-        alignment: end;
-        spacing: 2px;
-
-        // Progress bar (only when active)
-        if job-data.active && job-data.progress > 0 : Rectangle {
-            width: 100%;
-            height: 6px;
-            background: #EBE7EF;
-            border-radius: 3px;
-            clip: true;
-
-            Rectangle {
-                width: job-data.progress * parent.width / 100.0;
-                height: 100%;
-                background: #FF9800;
-                border-radius: 3px;
-            }
-        }
-
-        Text {
-            text: job-data.progress-label;
-            font-size: 11px;
-            font-family: "JetBrains Mono";
-            color: #55525A;
-        }
-
-        Text {
-            text: job-data.bytes-label;
-            font-size: 11px;
-            font-family: "JetBrains Mono";
-            color: #55525A;
-        }
-
-        Text {
-            text: job-data.time-label;
-            font-size: 11px;
-            font-family: "JetBrains Mono";
-            color: #55525A;
-        }
-    }
-
-    // Action buttons
-    HorizontalLayout {
-        x: width - 100px;
-        y: 56px;
-        spacing: 4px;
-
-        if job-data.can-pause : IconButton {
-            icon: "pause";
-            size: 28px;
-            icon-size: 14px;
-            enabled: true;
-            label: "Pause";
-            clicked => { root.on-pause(); }
-        }
-
-        if job-data.can-resume : IconButton {
-            icon: "play";
-            size: 28px;
-            icon-size: 14px;
-            enabled: true;
-            label: "Resume";
-            clicked => { root.on-resume(); }
-        }
-
-        if job-data.can-cancel : IconButton {
-            icon: "x";
-            size: 28px;
-            icon-size: 14px;
-            enabled: true;
-            label: "Cancel";
-            danger: true;
-            clicked => { root.on-cancel(); }
-        }
-    }
-}
-
-// Journal row component
-component JournalRow {
-    in property <JournalVm> entry-data;
-    in property <int> row-index;
-
-    width: 100%;
-    height: 48px;
-    padding-top: 0;
-    padding-bottom: 0;
-    padding-left: 16px;
-    padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
-
-    HorizontalLayout {
-        width: 100%;
-        alignment: center;
-        spacing: 12px;
-
-        // Tone indicator icon
-        Rectangle {
-            width: 32px;
-            height: 32px;
-            border-radius: 6px;
-            background: entry-data.tone == "accent" ? #FFE0B2 :
-                        entry-data.tone == "success" ? #D3F7E1 :
-                        entry-data.tone == "danger" ? #FFDAD6 :
-                        entry-data.tone == "warning" ? #FFF0CC :
-                        #ECECEC;
-
-            AppIcon {
-                x: (parent.width - 18px) / 2;
-                y: (parent.height - 18px) / 2;
-                name: entry-data.icon;
-                size: 18px;
-                color: entry-data.tone == "accent" ? #4A2500 :
-                       entry-data.tone == "success" ? #003915 :
-                       entry-data.tone == "danger" ? #410002 :
-                       entry-data.tone == "warning" ? #4A2B00 :
-                       #55525A;
-            }
-        }
-
-        // Label and kind
-        VerticalLayout {
-            spacing: 2px;
-
-            Text {
-                text: entry-data.label;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            Text {
-                text: entry-data.kind-label + " · " + entry-data.time-label;
-                font-size: 12px;
-                color: #55525A;
-                overflow: elide;
-                wrap: no-wrap;
             }
         }
     }
