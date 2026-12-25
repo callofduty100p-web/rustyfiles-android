@@ -1,0 +1,74 @@
+# RustyFiles for Android — manual emulator smoke test for a built debug APK
+name: Android UI Smoke (emulator)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Workflow run ID containing the rustyfiles-android-debug-apk artifact
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  emulator-smoke:
+    name: Launch APK on Android 11 (x86_64) emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download APK artifact from run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p apk
+          gh run download "${{ inputs.run_id }}" -n rustyfiles-android-debug-apk -D apk
+          find apk -type f -ls
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run emulator and launch app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -x
+            adb wait-for-device
+            adb install -r apk/android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -W -n dev.rustyfiles.android/android.app.NativeActivity
+            sleep 12
+            adb shell pidof dev.rustyfiles.android > pid.txt || true
+            adb exec-out screencap -p > screenshot.png
+            adb shell dumpsys window windows > windows.txt || true
+            adb logcat -d > logcat.txt
+            echo "=== PID ==="
+            cat pid.txt || true
+            echo "=== LOGCAT (relevant) ==="
+            grep -iE 'rustyfiles|FATAL|AndroidRuntime|UnsatisfiedLink|slint|Skia|libc' logcat.txt | tail -100 || true
+
+      - name: Upload smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-ui-smoke
+          path: |
+            screenshot.png
+            logcat.txt
+            pid.txt
+            windows.txt
+          if-no-files-found: warn
+          retention-days: 30
