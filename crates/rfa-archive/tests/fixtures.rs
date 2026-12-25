@@ -62,45 +62,45 @@ pub fn generate_fixtures() -> anyhow::Result<()> {
 
     // Generate ZIP (uncompressed)
     let zip_path = generated_dir.join("test.zip");
-    compress(&[src_dir.clone()], zip_path, Format::Zip, 0, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), zip_path, Format::Zip, 0, &mut |_| {}, &|| false)?;
 
     // Generate ZIP (deflate)
     let zip_deflate_path = generated_dir.join("test_deflate.zip");
-    compress(&[src_dir.clone()], zip_deflate_path, Format::Zip, 6, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), zip_deflate_path, Format::Zip, 6, &mut |_| {}, &|| false)?;
 
     // Generate ZIP with AES-256 encryption
     let zip_aes_path = generated_dir.join("test_aes.zip");
     let opts = CompressOptions { password: Some("testpassword".into()), ..Default::default() };
-    compress_with(&[src_dir.clone()], zip_aes_path, Format::Zip, 6, &opts, &mut |_| {}, &|| false)?;
+    compress_with(std::slice::from_ref(&src_dir), zip_aes_path, Format::Zip, 6, &opts, &mut |_| {}, &|| false)?;
 
     // Generate 7z
     let sz_path = generated_dir.join("test.7z");
-    compress(&[src_dir.clone()], sz_path, Format::SevenZ, 5, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), sz_path, Format::SevenZ, 5, &mut |_| {}, &|| false)?;
 
     // Generate 7z with AES-256 encryption
     let sz_aes_path = generated_dir.join("test_aes.7z");
     let opts = CompressOptions { password: Some("testpassword".into()), ..Default::default() };
-    compress_with(&[src_dir.clone()], sz_aes_path, Format::SevenZ, 5, &opts, &mut |_| {}, &|| false)?;
+    compress_with(std::slice::from_ref(&src_dir), sz_aes_path, Format::SevenZ, 5, &opts, &mut |_| {}, &|| false)?;
 
     // Generate tar.zst
     let tzst_path = generated_dir.join("test.tar.zst");
-    compress(&[src_dir.clone()], tzst_path, Format::TarZst, 3, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), tzst_path, Format::TarZst, 3, &mut |_| {}, &|| false)?;
 
     // Generate tar.gz
     let tgz_path = generated_dir.join("test.tar.gz");
-    compress(&[src_dir.clone()], tgz_path, Format::TarGz, 6, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), tgz_path, Format::TarGz, 6, &mut |_| {}, &|| false)?;
 
     // Generate tar.xz
     let txz_path = generated_dir.join("test.tar.xz");
-    compress(&[src_dir.clone()], txz_path, Format::TarXz, 6, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), txz_path, Format::TarXz, 6, &mut |_| {}, &|| false)?;
 
     // Generate tar.bz2
     let tbz2_path = generated_dir.join("test.tar.bz2");
-    compress(&[src_dir.clone()], tbz2_path, Format::TarBz2, 6, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), tbz2_path, Format::TarBz2, 6, &mut |_| {}, &|| false)?;
 
     // Generate plain tar
     let tar_path = generated_dir.join("test.tar");
-    compress(&[src_dir.clone()], tar_path, Format::Tar, 0, &mut |_| {}, &|| false)?;
+    compress(std::slice::from_ref(&src_dir), tar_path, Format::Tar, 0, &mut |_| {}, &|| false)?;
 
     // Generate single-file gz
     let gz_path = generated_dir.join("single.txt.gz");

@@ -147,7 +147,7 @@ fn bench_create(c: &mut Criterion) {
                 b.iter(|| {
                     let dest = std::env::temp_dir().join(format!("bench_create_dest_{}_{}.{}", name, format.extension(), std::process::id()));
                     let _ = fs::remove_file(&dest);
-                    compress(black_box(&[src.clone()]), black_box(&dest), black_box(format), 6, &mut progress_noop, &cancel_never).unwrap();
+                    compress(black_box(std::slice::from_ref(&src)), black_box(&dest), black_box(format), 6, &mut progress_noop, &cancel_never).unwrap();
                     let _ = fs::remove_file(&dest);
                 });
             });
@@ -173,7 +173,7 @@ fn bench_create_password(c: &mut Criterion) {
             b.iter(|| {
                 let dest = std::env::temp_dir().join(format!("bench_create_pw_dest_{}.{}", format.extension(), std::process::id()));
                 let _ = fs::remove_file(&dest);
-                compress_with(black_box(&[src.clone()]), black_box(&dest), black_box(format), 6, black_box(&opts), &mut progress_noop, &cancel_never).unwrap();
+                compress_with(black_box(std::slice::from_ref(&src)), black_box(&dest), black_box(format), 6, black_box(&opts), &mut progress_noop, &cancel_never).unwrap();
                 let _ = fs::remove_file(&dest);
             });
         });
