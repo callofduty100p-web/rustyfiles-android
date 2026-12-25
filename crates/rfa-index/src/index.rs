@@ -177,14 +177,15 @@ impl NameIndex {
 
     /// Marks a node as removed.
     pub(super) fn remove_node(&mut self, node: NodeId) -> bool {
-        if let Some(flags) = self.flags.get_mut(node.0 as usize) {
-            if !flags.is_removed() {
-                flags.set_removed(true);
-                self.valid_count = self.valid_count.saturating_sub(1);
-                return true;
-            }
+        if let Some(flags) = self.flags.get_mut(node.0 as usize)
+            && !flags.is_removed()
+        {
+            flags.set_removed(true);
+            self.valid_count = self.valid_count.saturating_sub(1);
+            true
+        } else {
+            false
         }
-        false
     }
 
     /// Updates flags for a node.
