@@ -5,7 +5,7 @@ A file manager for Android written in Rust, in the spirit of
 Priorities, in order: **(1) low memory use, (2) fast response**.
 
 > **Status: WP-0 through WP-13 implemented on `rust-rewrite`; host checks pass
-> (547 workspace tests passed, 0 failed, 13 ignored; clippy, fmt, `rfa-net --features net`,
+> (550 workspace tests passed, 0 failed, 13 ignored; clippy, fmt, `rfa-net --features net`,
 > release bench and cargo-deny checks pass; GitHub Actions Host Tests and Android Build
 > Check are green on `rust-rewrite`).**
 > Android APK build, on-device validation, and the completion-stage Firebase Test Lab

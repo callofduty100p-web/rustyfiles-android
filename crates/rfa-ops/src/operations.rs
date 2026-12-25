@@ -243,6 +243,13 @@ fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
     Ok(())
 }
 
+/// Result of a copy step. `dest` is `None` when conflict policy `Skip`
+/// skipped the entry and no bytes were copied.
+struct CopyOutcome {
+    dest: Option<Location>,
+    bytes: u64,
+}
+
 /// Copies a single file with progress and cancellation.
 ///
 /// The destination is only overwritten (after policy resolution) once the copy
@@ -255,7 +262,7 @@ fn copy_file(
     dest: &Location,
     job: &JobHandle,
     conflict_policy: ConflictPolicy,
-) -> OpResult<u64> {
+) -> OpResult<CopyOutcome> {
     // Open the source after policy resolution but before touching the
     // destination; Replace stages the new data so the destination is never
     // removed up front.
@@ -270,7 +277,10 @@ fn copy_file(
         && source.path == dest.path
         && conflict_policy == ConflictPolicy::Replace
     {
-        return Ok(0);
+        return Ok(CopyOutcome {
+            dest: Some(dest.clone()),
+            bytes: 0,
+        });
     }
 
     let resolved = if dest_exists {
@@ -297,7 +307,10 @@ fn copy_file(
     };
 
     let Some(final_dest) = resolved else {
-        return Ok(0); // Skipped
+        return Ok(CopyOutcome {
+            dest: None,
+            bytes: 0,
+        }); // Skipped
     };
     let replacing = dest_exists && conflict_policy == ConflictPolicy::Replace;
 
@@ -449,7 +462,10 @@ fn copy_file(
         }
     }
 
-    Ok(total_copied)
+    Ok(CopyOutcome {
+        dest: Some(final_dest),
+        bytes: total_copied,
+    })
 }
 
 /// Copies a source directory's children into `final_dest` (which must be created).
@@ -495,11 +511,11 @@ fn copy_dir_contents(
 
         match kind {
             Kind::File => {
-                total_copied +=
-                    copy_file(backend, &child_source, &child_dest, job, conflict_policy)?;
+                let outcome = copy_file(backend, &child_source, &child_dest, job, conflict_policy)?;
+                total_copied += outcome.bytes;
             }
             Kind::Dir => {
-                total_copied += copy_dir(
+                let outcome = copy_dir(
                     backend,
                     &child_source,
                     &child_dest,
@@ -507,6 +523,7 @@ fn copy_dir_contents(
                     conflict_policy,
                     conflict_resolver,
                 )?;
+                total_copied += outcome.bytes;
             }
             _ => {} // Skip symlinks, etc.
         }
@@ -523,7 +540,7 @@ fn copy_dir(
     job: &JobHandle,
     conflict_policy: ConflictPolicy,
     conflict_resolver: &mut ConflictResolver,
-) -> OpResult<u64> {
+) -> OpResult<CopyOutcome> {
     let source_path = PathBuf::from(&source.path);
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
@@ -536,7 +553,10 @@ fn copy_dir(
         && source.path == dest.path
         && conflict_policy == ConflictPolicy::Replace
     {
-        return Ok(0);
+        return Ok(CopyOutcome {
+            dest: Some(dest.clone()),
+            bytes: 0,
+        });
     }
 
     // Copying a directory into its own descendant would recurse forever.
@@ -547,14 +567,18 @@ fn copy_dir(
     }
 
     if !dest_exists {
-        return copy_dir_contents(
+        let bytes = copy_dir_contents(
             backend,
             source,
             dest,
             job,
             conflict_policy,
             conflict_resolver,
-        );
+        )?;
+        return Ok(CopyOutcome {
+            dest: Some(dest.clone()),
+            bytes,
+        });
     }
 
     if conflict_policy == ConflictPolicy::Replace {
@@ -604,23 +628,33 @@ fn copy_dir(
         } else {
             let _ = backend.remove(&backup_loc);
         }
-        return Ok(copied);
+        return Ok(CopyOutcome {
+            dest: Some(dest.clone()),
+            bytes: copied,
+        });
     }
 
     let resolved = conflict_resolver.resolve(&dest_path, true)?;
     match resolved {
         Some(path) => {
             let final_dest = Location::new(dest.backend, path.into_os_string());
-            copy_dir_contents(
+            let bytes = copy_dir_contents(
                 backend,
                 source,
                 &final_dest,
                 job,
                 conflict_policy,
                 conflict_resolver,
-            )
+            )?;
+            Ok(CopyOutcome {
+                dest: Some(final_dest),
+                bytes,
+            })
         }
-        None => Ok(0), // Skipped
+        None => Ok(CopyOutcome {
+            dest: None,
+            bytes: 0,
+        }), // Skipped
     }
 }
 
@@ -668,11 +702,11 @@ pub fn copy(
             let meta = backend.stat(&source)?;
             match meta.kind {
                 Kind::File => {
-                    total_copied +=
-                        copy_file(backend, &source, &destination, job, conflict_policy)?;
+                    let outcome = copy_file(backend, &source, &destination, job, conflict_policy)?;
+                    total_copied += outcome.bytes;
                 }
                 Kind::Dir => {
-                    total_copied += copy_dir(
+                    let outcome = copy_dir(
                         backend,
                         &source,
                         &destination,
@@ -680,6 +714,7 @@ pub fn copy(
                         conflict_policy,
                         &mut conflict_resolver,
                     )?;
+                    total_copied += outcome.bytes;
                 }
                 _ => {}
             }
@@ -813,8 +848,9 @@ pub fn move_op(
             };
 
             let result = (|| -> OpResult<u64> {
-                // Copy
-                let copied = if meta.kind == Kind::Dir {
+                // Copy. `outcome.dest` is None when conflict policy `Skip`
+                // skipped the destination; the source must then be left intact.
+                let outcome = if meta.kind == Kind::Dir {
                     copy_dir(
                         backend,
                         &source,
@@ -826,28 +862,34 @@ pub fn move_op(
                 } else {
                     copy_file(backend, &source, &destination, job, conflict_policy)?
                 };
+                let Some(copy_dest) = outcome.dest else {
+                    return Ok(0);
+                };
 
-                // Verify copy by comparing sizes (for files) or kind (for dirs)
-                let dest_meta = backend.stat(&destination)?;
+                // Verify the actual copied destination (not the pre-existing
+                // target, which may differ for KeepBoth or be untouched on Skip).
+                let dest_meta = backend.stat(&copy_dest)?;
                 if meta.kind == Kind::Dir && dest_meta.kind != Kind::Dir {
                     return Err(OpError::CrossVolumeVerificationFailed(
                         "Destination is not a directory".into(),
                     ));
                 }
-                if meta.kind != Kind::Dir && dest_meta.size != meta.size {
+                if meta.kind != Kind::Dir
+                    && (dest_meta.size != meta.size || outcome.bytes != meta.size)
+                {
                     return Err(OpError::CrossVolumeVerificationFailed(
                         "Destination size does not match source".into(),
                     ));
                 }
 
-                // Delete source only after the destination copy is verified
+                // Delete source only after the destination copy is verified.
                 if meta.kind == Kind::Dir {
                     remove_tree(backend, &source)?;
                 } else {
                     backend.remove(&source)?;
                 }
 
-                Ok(copied)
+                Ok(outcome.bytes)
             })();
 
             let moved = finish_journal(journal, entry_id, result)?;
@@ -1431,6 +1473,88 @@ mod tests {
             None,
         );
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_move_cross_volume_skip_file_keeps_source() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        let src_path = dir.path().join("source.txt");
+        let dst_path = dir.path().join("existing.txt");
+        std::fs::write(&src_path, b"new content 123").unwrap();
+        std::fs::write(&dst_path, b"old content 123").unwrap(); // same size as source
+
+        let source = Location::new(BackendId(1), src_path.clone());
+        let dest = Location::new(BackendId(2), dst_path.clone()); // different backend -> cross-volume
+
+        let moved = move_op(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::Skip,
+            &job,
+            Some(&journal),
+            None,
+        )
+        .unwrap();
+        assert_eq!(moved, 0);
+        assert_eq!(std::fs::read(&src_path).unwrap(), b"new content 123");
+        assert_eq!(std::fs::read(&dst_path).unwrap(), b"old content 123");
+    }
+
+    #[test]
+    fn test_move_cross_volume_skip_dir_keeps_source() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        let src_dir = dir.path().join("src_dir");
+        let dst_dir = dir.path().join("dst_dir");
+        std::fs::create_dir(&src_dir).unwrap();
+        std::fs::create_dir(&dst_dir).unwrap();
+        std::fs::write(src_dir.join("a.txt"), b"new").unwrap();
+        std::fs::write(dst_dir.join("a.txt"), b"old").unwrap();
+
+        let source = Location::new(BackendId(1), src_dir.clone());
+        let dest = Location::new(BackendId(2), dst_dir.clone());
+
+        let moved = move_op(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::Skip,
+            &job,
+            Some(&journal),
+            None,
+        )
+        .unwrap();
+        assert_eq!(moved, 0);
+        assert_eq!(std::fs::read(src_dir.join("a.txt")).unwrap(), b"new");
+        assert_eq!(std::fs::read(dst_dir.join("a.txt")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn test_move_cross_volume_keep_both_verifies_actual_copy() {
+        let (fs, job, journal, _trash, dir) = setup_test();
+        let src_path = dir.path().join("source.txt");
+        let dst_path = dir.path().join("existing.txt");
+        std::fs::write(&src_path, b"new content").unwrap();
+        std::fs::write(&dst_path, b"old").unwrap();
+
+        let source = Location::new(BackendId(1), src_path.clone());
+        let dest = Location::new(BackendId(2), dst_path.clone());
+
+        let moved = move_op(
+            &fs,
+            vec![source],
+            dest,
+            ConflictPolicy::KeepBoth,
+            &job,
+            Some(&journal),
+            None,
+        )
+        .unwrap();
+        assert_eq!(moved, 11);
+        assert!(!src_path.exists());
+        assert_eq!(std::fs::read(&dst_path).unwrap(), b"old");
+        let kept_both = dir.path().join("existing (2).txt");
+        assert_eq!(std::fs::read(kept_both).unwrap(), b"new content");
     }
 
     #[test]

@@ -255,3 +255,9 @@ no `cargo clean` or full-workspace builds were run; no background jobs started.
 - `tests/bench.rs`: fixed source/destination setup (`src/` subdirectory) and naive loop timing; all heavy benchmarks marked `#[ignore = "... --ignored --nocapture"]`.
 - `tests/odd_names.rs`: Windows-invalid names skipped on Windows only; added Linux-valid Windows-invalid character/reserved-name coverage; Linux assertions require success; deep-path test creates destination parents and asserts success on non-Windows.
 - Prior host numbers in §4 are retained solely as pre-audit measurements; post-audit Linux Codespace measurements are in §3, §4.5 and §9.1.
+
+## 12. Post-merge data-loss fix (26 Dec 2026)
+
+- Fixed cross-volume move data loss when `ConflictPolicy::Skip` skips the destination: `copy_file`/`copy_dir` now return a `CopyOutcome` carrying the actual copied destination (or `None` when skipped); `move_op` verifies/deletes only when a real destination was produced, and verifies the actual output path (including `KeepBoth` unique names) rather than the pre-existing destination.
+- Added regression tests for cross-volume file/directory `Skip` (source and existing destination unchanged, 0 bytes reported) and `KeepBoth` (unique copy verified, source removed, original preserved).
+- Verified: `cargo test -p rfa-ops` 70 non-ignored passed, 0 failed, 6 ignored; `cargo clippy -p rfa-ops --all-targets -- -D warnings` pass; workspace tests 550 passed / 0 failed / 13 ignored; workspace clippy and fmt pass.
