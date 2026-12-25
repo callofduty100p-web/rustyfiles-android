@@ -4,10 +4,10 @@ A file manager for Android written in Rust, in the spirit of
 [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles): it never waits on the disk.
 Priorities, in order: **(1) low memory use, (2) fast response**.
 
-> **Status: WP-0 through WP-13 implemented on `rust-rewrite`; host CI checks pass
-> (545 workspace tests passed, 0 failed; clippy/fmt/net-feature/release-bench checks pass;
-> GitHub Actions Host Tests run `51846762836` and Android Build Check run `51846762849`,
-> both success, on commit `f7e25a8`).**
+> **Status: WP-0 through WP-13 implemented on `rust-rewrite`; host checks pass
+> (547 workspace tests passed, 0 failed, 13 ignored; clippy, fmt, `rfa-net --features net`,
+> release bench and cargo-deny checks pass; GitHub Actions Host Tests and Android Build
+> Check are green on `rust-rewrite`).**
 > Android APK build, on-device validation, and the completion-stage Firebase Test Lab
 > Robo check remain pending (see `docs/FIREBASE_TESTLAB.md`).
 
@@ -25,6 +25,7 @@ Priorities, in order: **(1) low memory use, (2) fast response**.
 | [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md) | Design direction and anti-"AI slop" quality bar. |
 | [docs/gates/G1.md](docs/gates/G1.md) | Gate G1 owner decisions (decided). |
 | [docs/FIREBASE_TESTLAB.md](docs/FIREBASE_TESTLAB.md) | Completion-stage Firebase Test Lab Robo smoke-check setup (Termux) and rules. |
+| [docs/refactoring/README.md](docs/refactoring/README.md) | Dormant pre-production refactoring process and staged gates (per owner master prompt). |
 | [docs/cr/TEMPLATE.md](docs/cr/TEMPLATE.md) | Change request template for contract changes. |
 
 ## Source of truth
