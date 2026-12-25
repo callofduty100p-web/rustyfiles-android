@@ -867,10 +867,10 @@ fn convert_zip_slip_blocked() {
 #[test]
 fn cancel_extraction() {
     let dest = temp_dir("cancel_extract");
-    let cancel_count = std::cell::Cell::new(0);
+    let cancel_count = std::sync::atomic::AtomicUsize::new(0);
     let cancel = || {
-        cancel_count.set(cancel_count.get() + 1);
-        cancel_count.get() > 5
+        let n = cancel_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        n > 5
     };
     let err = extract(
         generated_dir().join("test.zip"),

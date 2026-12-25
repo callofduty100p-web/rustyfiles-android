@@ -9,7 +9,7 @@ use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
 
@@ -99,7 +99,7 @@ struct Shared<'a> {
     /// `Options::max_bytes`: the most all the writers may write.
     max: u64,
     done: AtomicU64,
-    cancel: AtomicBool,
+    cancelled: &'a (dyn Fn() -> bool + Sync),
     stats: Mutex<ExtractStats>,
     current: Mutex<String>,
     /// The first error a writer hit (its own: disk full, cancelled, …).
@@ -140,8 +140,11 @@ impl DiskSink<'_> {
         io::Error::other("extraction stopped")
     }
 
+    /// Poll the caller's callback directly on this (worker) thread so cancellation is
+    /// honoured per entry and per chunk, even for small archives that finish faster than
+    /// any external poll interval can observe.
     fn check_cancel(&self) -> io::Result<()> {
-        if self.sh.cancel.load(Ordering::Relaxed) {
+        if (self.sh.cancelled)() {
             Err(self.fail(Cancelled.into()))
         } else {
             Ok(())
@@ -368,7 +371,7 @@ pub(crate) fn extract(
     dest: &Path,
     only: &crate::Only,
     progress: &mut dyn FnMut(Progress),
-    cancelled: &dyn Fn() -> bool,
+    cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Result<ExtractStats> {
     // Validate every name before writing anything.
     let (mut total, mut small) = (0u64, 0usize);
@@ -407,7 +410,7 @@ pub(crate) fn extract(
         max: crate::MAX_BYTES.with(|m| m.get()),
         done: AtomicU64::new(0),
         // a cancel that is already pending stops the first member
-        cancel: AtomicBool::new(cancelled()),
+        cancelled,
         stats: Mutex::new(ExtractStats::default()),
         current: Mutex::new(String::new()),
         error: Mutex::new(None),
@@ -459,9 +462,6 @@ pub(crate) fn extract(
             match rx.recv_timeout(std::time::Duration::from_millis(25)) {
                 Ok(r) => break r,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if cancelled() {
-                        sh.cancel.store(true, Ordering::Relaxed);
-                    }
                     report(progress, sh);
                 }
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
