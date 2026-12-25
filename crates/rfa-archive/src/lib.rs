@@ -3338,7 +3338,13 @@ mod tests {
             &arch,
             &into,
             &Options::default(),
-            &mut |p| stop.store(stop.load(std::sync::atomic::Ordering::Relaxed) || p.current.ends_with("two.bin"), std::sync::atomic::Ordering::Relaxed),
+            &mut |p| {
+                stop.store(
+                    stop.load(std::sync::atomic::Ordering::Relaxed)
+                        || p.current.ends_with("two.bin"),
+                    std::sync::atomic::Ordering::Relaxed,
+                )
+            },
             &|| stop.load(std::sync::atomic::Ordering::Relaxed),
         )
         .unwrap_err();
