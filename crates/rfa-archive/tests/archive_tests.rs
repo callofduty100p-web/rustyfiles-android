@@ -1,6 +1,10 @@
 // Main tests for rfa-archive crate.
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+#[path = "fixtures.rs"]
+mod fixtures;
 
 use rfa_archive::{
     extract, extract_with, list, list_with, list_with_limits, open_entry_with_limits,
@@ -15,7 +19,32 @@ fn data_dir() -> PathBuf {
 }
 
 fn generated_dir() -> PathBuf {
-    data_dir().join("generated")
+    static GENERATED: OnceLock<PathBuf> = OnceLock::new();
+    GENERATED
+        .get_or_init(|| {
+            let dir = data_dir().join("generated");
+            if !dir.join("test.zip").exists() || !dir.join("test.iso").exists() {
+                // The generator recreates src/; preserve the committed files used by the
+                // crate's RAR unit tests so they stay available afterwards.
+                let src_dir = dir.join("src");
+                let saved: Vec<(PathBuf, Vec<u8>)> = ["a.txt", "klasör/b.bin", "klasör/boş.txt"]
+                    .iter()
+                    .filter_map(|rel| {
+                        let path = src_dir.join(rel);
+                        fs::read(&path).ok().map(|bytes| (path, bytes))
+                    })
+                    .collect();
+                fixtures::generate_fixtures().expect("generate archive fixtures");
+                for (path, bytes) in saved {
+                    if let Some(parent) = path.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    fs::write(&path, bytes).expect("restore committed fixture source");
+                }
+            }
+            dir
+        })
+        .clone()
 }
 
 fn progress_noop(_: Progress) {}

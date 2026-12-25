@@ -1,7 +1,6 @@
 //! Network-specific errors and mapping to [`rfa_api::FsError`].
 
 use rfa_api::FsError;
-use std::fmt;
 use thiserror::Error;
 
 /// Internal network error with context for diagnostics (never exposed directly to UI).

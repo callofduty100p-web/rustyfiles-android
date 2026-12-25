@@ -1,7 +1,14 @@
 //! Benchmarks for file operations.
+//!
+//! These are true benchmarks (10k-file throughput against a naive `std::fs`
+//! loop, journal add/commit with fsync, and progress throttling). They are
+//! ignored by default so `cargo test --workspace` stays fast on CI; run them
+//! explicitly with:
+//!
+//! `cargo test -p rfa-ops --test bench -- --ignored --nocapture`
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use rfa_api::{BackendId, CancelToken, Location};
@@ -9,7 +16,7 @@ use rfa_fs::DirectFs;
 use rfa_ops::{ConflictPolicy, JobHandle, Journal, Trash};
 use tempfile::tempdir;
 
-fn loc(backend: BackendId, path: &std::path::Path) -> Location {
+fn loc(backend: BackendId, path: &Path) -> Location {
     Location::new(backend, path)
 }
 
@@ -21,7 +28,7 @@ fn setup_bench() -> (tempfile::TempDir, Arc<DirectFs>, Journal, Trash) {
     (dir, mock, journal, trash)
 }
 
-fn create_test_files(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
+fn create_test_files(dir: &Path, count: usize) -> Vec<PathBuf> {
     let mut paths = Vec::with_capacity(count);
     for i in 0..count {
         let path = dir.join(format!("bench_file_{:05}.txt", i));
@@ -31,17 +38,23 @@ fn create_test_files(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
     paths
 }
 
-#[allow(dead_code)]
-fn copy_into_dir(_src_dir: &std::path::Path, _dst_dir: &std::path::Path, _count: usize) {}
+/// Creates a `src/` directory containing `count` files. Keeping it separate
+/// from the benchmark root avoids copying/moving a directory into its own
+/// descendant and keeps the journal/trash out of the source tree.
+fn make_src_dir(root: &Path, count: usize) -> PathBuf {
+    let src = root.join("src");
+    fs::create_dir_all(&src).unwrap();
+    create_test_files(&src, count);
+    src
+}
 
 #[test]
+#[ignore = "10k-file benchmark; run with --ignored --nocapture"]
 fn bench_copy_10000_small_files() {
     let (dir, mock, _journal, _trash) = setup_bench();
+    let src = make_src_dir(dir.path(), 10000);
 
-    // Create real test files
-    create_test_files(dir.path(), 10000);
-
-    let source = loc(BackendId(1), dir.path());
+    let source = loc(BackendId(1), &src);
     let dest = loc(BackendId(1), &dir.path().join("copy"));
 
     let cancel = CancelToken::new();
@@ -56,6 +69,7 @@ fn bench_copy_10000_small_files() {
 
     assert!(result.is_ok());
     let bytes = result.unwrap();
+    assert!(bytes > 0);
 
     println!("COPY 10k files: {:?} ({} bytes, {:.2} MB/s)", elapsed, bytes, bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
 
@@ -64,29 +78,22 @@ fn bench_copy_10000_small_files() {
 }
 
 #[test]
+#[ignore = "10k-file benchmark; run with --ignored --nocapture"]
 fn bench_copy_10000_small_files_naive() {
     let (dir, _mock, _journal, _trash) = setup_bench();
+    let naive_src = dir.path().join("naive_src");
+    fs::create_dir_all(&naive_src).unwrap();
+    let sources = create_test_files(&naive_src, 10_000);
+    let naive_dst = dir.path().join("naive");
+    fs::create_dir_all(&naive_dst).unwrap();
 
-    // Create real test files
-    create_test_files(dir.path(), 10000);
-
-    // Naive loop: create 10k files and copy them one at a time with std::fs.
+    // Naive loop: copy 10k small files one at a time with std::fs.
     let start = Instant::now();
     let mut total_bytes = 0u64;
-    let naive_src = dir.path().join("naive_src");
-    let naive_dst = dir.path().join("naive");
-    fs::create_dir_all(&naive_src).unwrap();
-    for i in 0..10_000 {
-        let path = naive_src.join(format!("bench_file_{:05}.txt", i));
-        fs::write(&path, [0u8; 1024]).unwrap();
-        total_bytes += fs::metadata(&path).unwrap().len();
+    for source in &sources {
+        let name = source.file_name().unwrap();
+        total_bytes += fs::copy(source, naive_dst.join(name)).unwrap();
     }
-    fs::create_dir_all(&naive_dst).unwrap();
-    for i in 0..10_000 {
-        let name = format!("bench_file_{:05}.txt", i);
-        total_bytes += fs::copy(naive_src.join(&name), naive_dst.join(&name)).unwrap();
-    }
-
     let elapsed = start.elapsed();
 
     println!("NAIVE COPY 10k files: {:?} ({} bytes, {:.2} MB/s)", elapsed, total_bytes, total_bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
@@ -95,12 +102,12 @@ fn bench_copy_10000_small_files_naive() {
 }
 
 #[test]
+#[ignore = "10k-file benchmark; run with --ignored --nocapture"]
 fn bench_move_same_volume_10000() {
     let (dir, mock, _journal, _trash) = setup_bench();
+    let src = make_src_dir(dir.path(), 10000);
 
-    create_test_files(dir.path(), 10000);
-
-    let source = loc(BackendId(1), dir.path());
+    let source = loc(BackendId(1), &src);
     let dest = loc(BackendId(1), &dir.path().join("move"));
 
     let cancel = CancelToken::new();
@@ -121,18 +128,19 @@ fn bench_move_same_volume_10000() {
 }
 
 #[test]
+#[ignore = "10k-file benchmark; run with --ignored --nocapture"]
 fn bench_trash_10000() {
     let (dir, mock, _journal, trash) = setup_bench();
-
-    // Create real files to trash
-    create_test_files(dir.path(), 10000);
+    let trash_src = dir.path().join("trash_src");
+    fs::create_dir_all(&trash_src).unwrap();
+    create_test_files(&trash_src, 10000);
 
     let cancel = CancelToken::new();
     let (progress_tx, _rx) = crossbeam_channel::bounded(1000);
     let job = JobHandle::new(cancel, progress_tx);
 
     let sources: Vec<Location> = (0..10000)
-        .map(|i| loc(BackendId(1), &dir.path().join(format!("bench_file_{:05}.txt", i))))
+        .map(|i| loc(BackendId(1), &trash_src.join(format!("bench_file_{:05}.txt", i))))
         .collect();
 
     let start = Instant::now();
@@ -142,6 +150,8 @@ fn bench_trash_10000() {
 
     assert!(result.is_ok());
     let bytes = result.unwrap();
+    assert_eq!(bytes, 10000 * 1024);
+    assert_eq!(trash.list_entries().unwrap().len(), 10000);
 
     println!("TRASH 10k files: {:?} ({} bytes, {:.2} MB/s)", elapsed, bytes, bytes as f64 / 1024.0 / 1024.0 / elapsed.as_secs_f64());
 
@@ -149,6 +159,7 @@ fn bench_trash_10000() {
 }
 
 #[test]
+#[ignore = "journal fsync benchmark; run with --ignored --nocapture"]
 fn bench_journal_operations() {
     let dir = tempdir().unwrap();
     let journal = Journal::new(dir.path()).unwrap();
@@ -182,13 +193,11 @@ fn bench_journal_operations() {
 }
 
 #[test]
+#[ignore = "10k-file benchmark; run with --ignored --nocapture"]
 fn bench_progress_reporting() {
     let (dir, mock, _journal, _trash) = setup_bench();
-
-    create_test_files(dir.path(), 10000);
-    let _ = mock;
-
-    let source = loc(BackendId(1), dir.path());
+    let src = make_src_dir(dir.path(), 10000);
+    let source = loc(BackendId(1), &src);
     let dest = loc(BackendId(1), &dir.path().join("progress"));
 
     let cancel = CancelToken::new();
@@ -196,8 +205,9 @@ fn bench_progress_reporting() {
     let job = JobHandle::new(cancel, progress_tx);
 
     let start = Instant::now();
-    let _result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, None);
+    let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, None);
     let elapsed = start.elapsed();
+    assert!(result.is_ok());
 
     // Count progress updates received
     let mut update_count = 0;

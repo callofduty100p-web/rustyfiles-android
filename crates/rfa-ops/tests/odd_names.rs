@@ -30,6 +30,24 @@ fn create_test_file(dir: &std::path::Path, name: &str, content: &[u8]) {
     fs::write(&path, content).unwrap();
 }
 
+/// Names that are valid on Linux but rejected by Windows/NTFS (invalid
+/// characters, control characters, trailing dots/spaces, reserved devices).
+fn windows_invalid_name(name: &str) -> bool {
+    let invalid_char = name
+        .chars()
+        .any(|c| matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || (c as u32) < 0x20);
+    if invalid_char || name.ends_with(' ') || name.ends_with('.') {
+        return true;
+    }
+    let base = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    matches!(
+        base.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6"
+            | "COM7" | "COM8" | "COM9" | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6"
+            | "LPT7" | "LPT8" | "LPT9"
+    )
+}
+
 #[test]
 fn test_copy_unicode_names() {
     let (dir, mock, journal, _trash) = setup_odd_names_test();
@@ -89,14 +107,19 @@ fn test_copy_names_with_spaces() {
     ];
 
     for name in names {
+        if cfg!(windows) && windows_invalid_name(name) {
+            continue;
+        }
         create_test_file(dir.path(), name, b"content");
         let source = loc(BackendId(1), &dir.path().join(name));
         let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", name)));
 
         let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
-        // Some might fail due to invalid names, that's OK
-        if result.is_err() {
-            println!("Expected failure for name: {:?}", name);
+        #[cfg(not(windows))]
+        assert!(result.is_ok(), "Failed to copy {:?}: {:?}", name, result);
+        #[cfg(windows)]
+        if let Err(err) = result {
+            println!("Expected failure for name: {:?} ({:?})", name, err);
         }
     }
 }
@@ -112,6 +135,15 @@ fn test_copy_special_characters() {
         "file{braces}.txt",
         "file'quotes'.txt",
         "file\"quotes\".txt",
+        "file<angle>.txt",
+        "file>angle>.txt",
+        "file:colon.txt",
+        "file|pipe.txt",
+        "file?question.txt",
+        "file*star.txt",
+        "file\\backslash.txt",
+        "trailing.dot.",
+        "CON.txt",
         "file;semicolon.txt",
         "file&amp;.txt",
         "file=equals.txt",
@@ -129,14 +161,19 @@ fn test_copy_special_characters() {
     ];
 
     for name in names {
+        if cfg!(windows) && windows_invalid_name(name) {
+            continue;
+        }
         create_test_file(dir.path(), name, b"content");
         let source = loc(BackendId(1), &dir.path().join(name));
         let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", name)));
 
         let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
-        // Some might fail due to invalid names, that's OK
-        if result.is_err() {
-            println!("Expected failure for name: {:?}", name);
+        #[cfg(not(windows))]
+        assert!(result.is_ok(), "Failed to copy {:?}: {:?}", name, result);
+        #[cfg(windows)]
+        if let Err(err) = result {
+            println!("Expected failure for name: {:?} ({:?})", name, err);
         }
     }
 }
@@ -280,11 +317,17 @@ fn test_very_deep_paths() {
     fs::write(&full_path, b"content").unwrap();
 
     let source = loc(BackendId(1), &full_path);
-    let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", deep_path)));
+    let dest_path = dir.path().join(format!("copy_{}", deep_path));
+    if let Some(parent) = dest_path.parent() {
+        fs::create_dir_all(parent).unwrap();
+    }
+    let dest = loc(BackendId(1), &dest_path);
 
     let result = copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
-    // Might fail due to path length limits, that's OK
-    if result.is_err() {
-        println!("Deep path failed as expected: {}", deep_path);
+    #[cfg(not(windows))]
+    assert!(result.is_ok(), "Deep path copy failed: {:?}", result);
+    #[cfg(windows)]
+    if let Err(err) = result {
+        println!("Deep path failed as expected: {} ({:?})", deep_path, err);
     }
 }

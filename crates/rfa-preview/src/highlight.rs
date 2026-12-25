@@ -151,16 +151,15 @@ impl Language {
 
 /// Tokenize a single line of text into contiguous, non-overlapping spans.
 pub fn tokenize_line(line: &str, lang: Language) -> Vec<Token> {
-    if lang == Language::Plain || line.is_empty() {
-        return if line.is_empty() {
-            Vec::new()
-        } else {
-            vec![Token {
-                kind: TokenKind::Plain,
-                start: 0,
-                end: line.len(),
-            }]
-        };
+    if line.is_empty() {
+        return Vec::new();
+    }
+    if lang == Language::Plain {
+        return vec![Token {
+            kind: TokenKind::Plain,
+            start: 0,
+            end: line.len(),
+        }];
     }
 
     let bytes = line.as_bytes();

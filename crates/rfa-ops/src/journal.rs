@@ -176,7 +176,11 @@ impl Journal {
     /// Writes all entries to disk atomically (write to temp, then rename).
     fn persist(&self) -> OpResult<()> {
         let _persist_guard = self.persist_lock.lock().unwrap();
-        let temp_path = self.path.with_extension("journal.tmp");
+        // Unique temp path: separate Journal instances sharing a directory
+        // cannot clobber each other's in-flight snapshot.
+        let temp_path = self
+            .path
+            .with_file_name(format!("{}.{}.tmp", JOURNAL_FILE, Uuid::new_v4()));
         {
             let file = OpenOptions::new()
                 .create(true)
@@ -204,7 +208,10 @@ impl Journal {
         }
 
         // Atomic rename
-        fs::rename(&temp_path, &self.path).map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
+        if let Err(error) = fs::rename(&temp_path, &self.path) {
+            let _ = fs::remove_file(&temp_path);
+            return Err(OpError::Journal(JournalError::Io(error.to_string())));
+        }
         *self.dirty.lock().unwrap() = false;
         Ok(())
     }
@@ -332,7 +339,8 @@ impl Journal {
 
     /// Forces a persist if dirty.
     pub fn flush(&self) -> OpResult<()> {
-        if *self.dirty.lock().unwrap() {
+        let dirty = *self.dirty.lock().unwrap();
+        if dirty {
             self.persist()?;
         }
         Ok(())

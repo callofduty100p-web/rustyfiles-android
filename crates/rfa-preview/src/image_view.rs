@@ -29,6 +29,9 @@ impl Default for ImageViewport {
     }
 }
 
+// Comparisons against zoom == 1.0 are intentional: zoom is clamped to
+// [MIN_ZOOM, MAX_ZOOM] and panning is only enabled above the default zoom.
+#[allow(clippy::float_cmp)]
 impl ImageViewport {
     pub const MIN_ZOOM: f32 = 1.0;
     pub const MAX_ZOOM: f32 = 6.0;
@@ -181,8 +184,10 @@ mod tests {
     #[test]
     fn downsamples_and_releases_buffer_on_close() {
         let img = image::RgbImage::new(64, 32);
+        let dynamic = image::DynamicImage::ImageRgb8(img);
         let mut png = Vec::new();
-        img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+        dynamic
+            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
 
         let mut reader = BytesReader(png);

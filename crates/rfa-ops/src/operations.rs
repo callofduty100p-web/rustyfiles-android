@@ -4,10 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use crossbeam_channel::Sender;
 use rfa_api::{CancelToken, FsBackend, FsError, Kind, Location};
-use crate::conflict::{ConflictPolicy, ConflictResolver, resolve_conflict};
+use crate::conflict::{ConflictPolicy, ConflictResolver};
 use crate::error::{OpError, OpResult};
 use crate::journal::{Journal, JournalEntry, OpType, RedoAction, UndoAction};
 use crate::progress::ProgressUpdate;
@@ -26,6 +26,9 @@ pub enum JobState {
     Failed,
 }
 
+/// Progress event throttle (100ms = 10 events/sec).
+const PROGRESS_THROTTLE_MS: u64 = 100;
+
 /// Job handle for external control.
 #[derive(Clone)]
 pub struct JobHandle {
@@ -34,6 +37,7 @@ pub struct JobHandle {
     progress_tx: Sender<ProgressUpdate>,
     bytes_processed: Arc<AtomicU64>,
     total_bytes: Arc<AtomicU64>,
+    last_progress: Arc<Mutex<Instant>>,
 }
 
 impl JobHandle {
@@ -44,6 +48,7 @@ impl JobHandle {
             progress_tx,
             bytes_processed: Arc::new(AtomicU64::new(0)),
             total_bytes: Arc::new(AtomicU64::new(0)),
+            last_progress: Arc::new(Mutex::new(Instant::now())),
         }
     }
 
@@ -90,6 +95,11 @@ impl JobHandle {
 
     pub fn add_bytes_processed(&self, bytes: u64) {
         let new_val = self.bytes_processed.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        let mut last_progress = self.last_progress.lock().unwrap();
+        if last_progress.elapsed() < Duration::from_millis(PROGRESS_THROTTLE_MS) {
+            return;
+        }
+        *last_progress = Instant::now();
         let total = self.total_bytes.load(Ordering::Relaxed);
         let _ = self.progress_tx.try_send(ProgressUpdate {
             bytes_done: new_val,
@@ -168,7 +178,65 @@ fn calculate_total_size(backend: &dyn FsBackend, sources: &[Location]) -> OpResu
     Ok(total)
 }
 
+/// Finalizes a journal entry based on the operation result (commit or mark failed).
+fn finish_journal<T>(
+    journal: Option<&Journal>,
+    entry_id: Option<String>,
+    result: OpResult<T>,
+) -> OpResult<T> {
+    if let (Some(j), Some(id)) = (journal, entry_id) {
+        match &result {
+            Ok(_) => j.commit(&id)?,
+            Err(err) => {
+                let _ = j.fail(&id, err.to_string());
+            }
+        }
+    }
+    result
+}
+
+/// Removes a file entry that may hold a partial copy, ignoring "not found".
+fn remove_partial(backend: &dyn FsBackend, location: &Location) {
+    if matches!(backend.stat(location), Ok(meta) if meta.kind != Kind::Dir) {
+        let _ = backend.remove(location);
+    }
+}
+
+/// Recursively removes a directory tree through the backend.
+fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
+    struct CollectSink {
+        entries: Vec<(String, Kind)>,
+    }
+    impl rfa_api::ListingSink for CollectSink {
+        fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
+            for entry in raw {
+                self.entries.push((entry.name.to_string_lossy().into_owned(), entry.kind));
+            }
+        }
+        fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
+    }
+
+    let cancel = CancelToken::new();
+    let mut sink = CollectSink { entries: Vec::new() };
+    backend.list(location, &mut sink, &cancel)?;
+    for (name, kind) in sink.entries {
+        let child = child_location(location, std::ffi::OsStr::new(&name))?;
+        if kind == Kind::Dir {
+            remove_tree(backend, &child)?;
+        } else {
+            backend.remove(&child)?;
+        }
+    }
+    backend.remove(location)?;
+    Ok(())
+}
+
 /// Copies a single file with progress and cancellation.
+///
+/// The destination is only overwritten (after policy resolution) once the copy
+/// has completed and the written size matches the source; on cancellation or
+/// failure the partial destination is removed. With `ConflictPolicy::Replace`
+/// an existing destination is preserved until the new data is complete.
 fn copy_file(
     backend: &dyn FsBackend,
     source: &Location,
@@ -176,7 +244,8 @@ fn copy_file(
     job: &JobHandle,
     conflict_policy: ConflictPolicy,
 ) -> OpResult<u64> {
-    // Check for existing destination
+    // Open the source before any policy error or staging write so a missing or
+    // unreadable source never destroys an existing destination.
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
     let dest_exists = dest_meta.is_ok();
@@ -190,19 +259,70 @@ fn copy_file(
         return Ok(0);
     }
 
-    let final_dest = if dest_exists {
-        let resolved = resolve_conflict(&dest_path, conflict_policy, false)?;
-        match resolved {
-            Some(p) => Location::new(dest.backend, p.into_os_string()),
-            None => return Ok(0), // Skipped
+    let source_meta = backend.stat(source)?;
+    let source_size = source_meta.size;
+
+    // Open source first: if it cannot be opened, an existing destination stays intact.
+    let mut reader = backend.open_read(source)?;
+
+    let resolved = if dest_exists {
+        match conflict_policy {
+            ConflictPolicy::Replace => Some(dest.clone()),
+            ConflictPolicy::Skip => None,
+            ConflictPolicy::KeepBoth => {
+                let unique = crate::conflict::generate_unique_name(&dest_path);
+                Some(Location::new(dest.backend, unique.into_os_string()))
+            }
+            ConflictPolicy::Ask => {
+                let dest_is_dir = matches!(dest_meta, Ok(meta) if meta.kind == Kind::Dir);
+                drop(reader);
+                if dest_is_dir {
+                    return Err(OpError::Conflict(crate::error::ConflictError::CannotReplaceDirWithFile {
+                        path: dest_path,
+                    }));
+                }
+                return Err(OpError::Conflict(crate::error::ConflictError::FileExists {
+                    path: dest_path,
+                }));
+            }
         }
     } else {
-        dest.clone()
+        Some(dest.clone())
     };
 
-    // Open source
-    let mut reader = backend.open_read(source)?;
-    let mut writer = backend.create(&final_dest, Kind::File)?;
+    let Some(final_dest) = resolved else {
+        drop(reader);
+        return Ok(0); // Skipped
+    };
+    let replacing = dest_exists && conflict_policy == ConflictPolicy::Replace;
+
+    // For Replace, stage the new data in a sibling temp file and rename it over
+    // the destination only after the copy is complete and verified.
+    let staging_path = if replacing {
+        let base = dest_path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+        let parent = dest_path.parent().unwrap_or(Path::new(""));
+        let candidate = parent.join(format!(".{}.rfa-tmp", base));
+        if candidate.exists() {
+            // Avoid clobbering a leftover staging file from a crashed run.
+            Some(crate::conflict::generate_unique_name(&candidate))
+        } else {
+            Some(candidate)
+        }
+    } else {
+        None
+    };
+    let write_dest = match &staging_path {
+        Some(path) => Location::new(dest.backend, path.clone().into_os_string()),
+        None => final_dest.clone(),
+    };
+
+    let mut writer = match backend.create(&write_dest, Kind::File) {
+        Ok(writer) => writer,
+        Err(err) => {
+            remove_partial(backend, &write_dest);
+            return Err(err.into());
+        }
+    };
 
     let mut buffer = [0u8; COPY_BUFFER_SIZE];
     let mut offset = 0u64;
@@ -211,12 +331,23 @@ fn copy_file(
     loop {
         job.wait_while_paused();
         if job.is_cancelled() {
-            // Clean up partial write
-            let _ = backend.remove(&final_dest);
+            drop(writer);
+            if staging_path.is_some() {
+                remove_partial(backend, &write_dest);
+            } else {
+                let _ = backend.remove(&write_dest);
+            }
             return Err(OpError::Cancelled);
         }
 
-        let read = reader.read_at(offset, &mut buffer)?;
+        let read = match reader.read_at(offset, &mut buffer) {
+            Ok(read) => read,
+            Err(err) => {
+                drop(writer);
+                let _ = backend.remove(&write_dest);
+                return Err(err.into());
+            }
+        };
         if read == 0 {
             break;
         }
@@ -225,11 +356,26 @@ fn copy_file(
         while written < read {
             job.wait_while_paused();
             if job.is_cancelled() {
-                let _ = backend.remove(&final_dest);
+                drop(writer);
+                if staging_path.is_some() {
+                    remove_partial(backend, &write_dest);
+                } else {
+                    let _ = backend.remove(&write_dest);
+                }
                 return Err(OpError::Cancelled);
             }
-            let n = writer.write_at(offset + written as u64, &buffer[written..read])?;
+            let write_result = writer.write_at(offset + written as u64, &buffer[written..read]);
+            let n = match write_result {
+                Ok(n) => n,
+                Err(err) => {
+                    drop(writer);
+                    let _ = backend.remove(&write_dest);
+                    return Err(err.into());
+                }
+            };
             if n == 0 {
+                drop(writer);
+                let _ = backend.remove(&write_dest);
                 return Err(OpError::Io {
                     code: -1,
                     context: "write_at made no progress".into(),
@@ -243,48 +389,48 @@ fn copy_file(
         job.add_bytes_processed(read as u64);
     }
 
-    writer.flush()?;
-    writer.finish()?;
+    let flush_result = writer.flush();
+    if let Err(err) = flush_result {
+        drop(writer);
+        let _ = backend.remove(&write_dest);
+        return Err(err.into());
+    }
+    if let Err(err) = writer.finish() {
+        let _ = backend.remove(&write_dest);
+        return Err(err.into());
+    }
+
+    // Verify the written size matches the source before committing the result.
+    if total_copied != source_size {
+        let _ = backend.remove(&write_dest);
+        return Err(OpError::CrossVolumeVerificationFailed(format!(
+            "copied {} bytes but source is {} bytes",
+            total_copied, source_size
+        )));
+    }
+
+    if staging_path.is_some() {
+        // Replace the existing destination atomically with the completed copy.
+        if let Err(err) = backend.rename(&write_dest, &final_dest) {
+            let _ = backend.remove(&write_dest);
+            return Err(err.into());
+        }
+    }
 
     Ok(total_copied)
 }
 
-/// Recursively copies a directory.
-fn copy_dir(
+/// Copies a source directory's children into `final_dest` (which must be created).
+fn copy_dir_contents(
     backend: &dyn FsBackend,
     source: &Location,
-    dest: &Location,
+    final_dest: &Location,
     job: &JobHandle,
     conflict_policy: ConflictPolicy,
     conflict_resolver: &mut ConflictResolver,
 ) -> OpResult<u64> {
     let mut total_copied = 0u64;
-
-    // Create destination directory
-    let dest_path = PathBuf::from(&dest.path);
-    let dest_meta = backend.stat(dest);
-    let dest_exists = dest_meta.is_ok();
-
-    // Copying a directory onto itself with Replace must not delete the source.
-    if dest_exists
-        && source.backend == dest.backend
-        && source.path == dest.path
-        && conflict_policy == ConflictPolicy::Replace
-    {
-        return Ok(0);
-    }
-
-    let final_dest = if dest_exists {
-        let resolved = conflict_resolver.resolve(&dest_path, true)?;
-        match resolved {
-            Some(p) => Location::new(dest.backend, p.into_os_string()),
-            None => return Ok(0), // Skipped
-        }
-    } else {
-        dest.clone()
-    };
-
-    backend.create(&final_dest, Kind::Dir)?;
+    backend.create(final_dest, Kind::Dir)?;
 
     // List source directory
     struct CollectSink {
@@ -310,7 +456,7 @@ fn copy_dir(
         }
 
         let child_source = child_location(source, std::ffi::OsStr::new(&name))?;
-        let child_dest = child_location(&final_dest, std::ffi::OsStr::new(&name))?;
+        let child_dest = child_location(final_dest, std::ffi::OsStr::new(&name))?;
 
         match kind {
             Kind::File => {
@@ -326,6 +472,108 @@ fn copy_dir(
     Ok(total_copied)
 }
 
+/// Recursively copies a directory.
+fn copy_dir(
+    backend: &dyn FsBackend,
+    source: &Location,
+    dest: &Location,
+    job: &JobHandle,
+    conflict_policy: ConflictPolicy,
+    conflict_resolver: &mut ConflictResolver,
+) -> OpResult<u64> {
+    let source_path = PathBuf::from(&source.path);
+    let dest_path = PathBuf::from(&dest.path);
+    let dest_meta = backend.stat(dest);
+    let dest_exists = dest_meta.is_ok();
+
+    // Copying a directory onto itself with Replace must not delete the source.
+    if dest_exists
+        && source.backend == dest.backend
+        && source.path == dest.path
+        && conflict_policy == ConflictPolicy::Replace
+    {
+        return Ok(0);
+    }
+
+    // Copying a directory into its own descendant would recurse forever.
+    if dest_path != source_path && dest_path.starts_with(&source_path) {
+        return Err(OpError::InvalidState(
+            "cannot copy a directory into itself".into(),
+        ));
+    }
+
+    if !dest_exists {
+        return copy_dir_contents(backend, source, dest, job, conflict_policy, conflict_resolver);
+    }
+
+    if conflict_policy == ConflictPolicy::Replace {
+        // Stage the new tree next to the destination, then swap it in only after
+        // the complete copy succeeds; the old destination stays intact on failure.
+        let parent = dest_path.parent().unwrap_or(Path::new(""));
+        let base = dest_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("dir");
+        let staging_candidate = parent.join(format!(".{}.rfa-tmp", base));
+        let staging_path = if staging_candidate.exists() {
+            crate::conflict::generate_unique_name(&staging_candidate)
+        } else {
+            staging_candidate
+        };
+        let staging_loc = Location::new(dest.backend, staging_path.clone().into_os_string());
+
+        let copied = match copy_dir_contents(
+            backend,
+            source,
+            &staging_loc,
+            job,
+            conflict_policy,
+            conflict_resolver,
+        ) {
+            Ok(copied) => copied,
+            Err(err) => {
+                let _ = remove_tree(backend, &staging_loc);
+                return Err(err);
+            }
+        };
+
+        let dest_is_dir = matches!(dest_meta, Ok(meta) if meta.kind == Kind::Dir);
+        let backup_path = crate::conflict::generate_unique_name(&dest_path);
+        let backup_loc = Location::new(dest.backend, backup_path.clone().into_os_string());
+        if let Err(err) = backend.rename(dest, &backup_loc) {
+            let _ = remove_tree(backend, &staging_loc);
+            return Err(err.into());
+        }
+        if let Err(err) = backend.rename(&staging_loc, dest) {
+            let _ = backend.rename(&backup_loc, dest);
+            let _ = remove_tree(backend, &staging_loc);
+            return Err(err.into());
+        }
+        if dest_is_dir {
+            let _ = remove_tree(backend, &backup_loc);
+        } else {
+            let _ = backend.remove(&backup_loc);
+        }
+        return Ok(copied);
+    }
+
+    let resolved = conflict_resolver.resolve(&dest_path, true)?;
+    match resolved {
+        Some(path) => {
+            let final_dest = Location::new(dest.backend, path.into_os_string());
+            copy_dir_contents(
+                backend,
+                source,
+                &final_dest,
+                job,
+                conflict_policy,
+                conflict_resolver,
+            )
+        }
+        None => Ok(0), // Skipped
+    }
+}
+
 /// Main copy operation.
 pub fn copy(
     backend: &dyn FsBackend,
@@ -336,7 +584,6 @@ pub fn copy(
     journal: Option<&Journal>,
 ) -> OpResult<u64> {
     let mut conflict_resolver = ConflictResolver::new(conflict_policy);
-    let mut total_copied = 0u64;
 
     // Calculate total size for progress
     let total_size = calculate_total_size(backend, &sources)?;
@@ -360,32 +607,29 @@ pub fn copy(
         None
     };
 
-    for source in sources {
-        job.wait_while_paused();
-        if job.is_cancelled() {
-            if let (Some(j), Some(id)) = (journal, entry_id.clone()) {
-                j.fail(&id, "Cancelled".into())?;
+    let result = (|| -> OpResult<u64> {
+        let mut total_copied = 0u64;
+        for source in sources {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                return Err(OpError::Cancelled);
             }
-            return Err(OpError::Cancelled);
+
+            let meta = backend.stat(&source)?;
+            match meta.kind {
+                Kind::File => {
+                    total_copied += copy_file(backend, &source, &destination, job, conflict_policy)?;
+                }
+                Kind::Dir => {
+                    total_copied += copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?;
+                }
+                _ => {}
+            }
         }
+        Ok(total_copied)
+    })();
 
-        let meta = backend.stat(&source)?;
-        match meta.kind {
-            Kind::File => {
-                total_copied += copy_file(backend, &source, &destination, job, conflict_policy)?;
-            }
-            Kind::Dir => {
-                total_copied += copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?;
-            }
-            _ => {}
-        }
-    }
-
-    if let (Some(j), Some(id)) = (journal, entry_id) {
-        j.commit(&id)?;
-    }
-
-    Ok(total_copied)
+    finish_journal(journal, entry_id, result)
 }
 
 /// Move operation (same volume = rename, cross volume = copy + delete).
@@ -418,8 +662,15 @@ pub fn move_op(
             let meta = backend.stat(&source)?;
             let dest_meta = backend.stat(&destination);
             let dest_exists = dest_meta.is_ok();
+            // On Unix an atomic rename replaces an existing file, so avoid the
+            // destructive pre-remove; on Windows remove the target first.
+            let replace_file_in_place = dest_exists
+                && conflict_policy == ConflictPolicy::Replace
+                && matches!(dest_meta, Ok(meta) if meta.kind == Kind::File);
 
-            let final_dest = if dest_exists {
+            let final_dest = if replace_file_in_place {
+                destination.clone()
+            } else if dest_exists {
                 let resolved = conflict_resolver.resolve(&dest_path, meta.kind == Kind::Dir)?;
                 match resolved {
                     Some(p) => Location::new(destination.backend, p.into_os_string()),
@@ -446,13 +697,16 @@ pub fn move_op(
                 None
             };
 
-            backend.rename(&source, &final_dest)?;
-
-            if let (Some(j), Some(id)) = (journal, entry_id) {
-                j.commit(&id)?;
-            }
-
-            total_moved += meta.size;
+            let result = (|| -> OpResult<u64> {
+                #[cfg(windows)]
+                if replace_file_in_place {
+                    backend.remove(&final_dest)?;
+                }
+                backend.rename(&source, &final_dest)?;
+                Ok(meta.size)
+            })();
+            let moved = finish_journal(journal, entry_id, result)?;
+            total_moved += moved;
         } else {
             // Cross volume: copy then delete source
             let meta = backend.stat(&source)?;
@@ -475,32 +729,40 @@ pub fn move_op(
                 None
             };
 
-            // Copy
-            let copied = if meta.kind == Kind::Dir {
-                copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?
-            } else {
-                copy_file(backend, &source, &destination, job, conflict_policy)?
-            };
+            let result = (|| -> OpResult<u64> {
+                // Copy
+                let copied = if meta.kind == Kind::Dir {
+                    copy_dir(backend, &source, &destination, job, conflict_policy, &mut conflict_resolver)?
+                } else {
+                    copy_file(backend, &source, &destination, job, conflict_policy)?
+                };
 
-            // Verify copy by comparing sizes
-            let dest_meta = backend.stat(&destination)?;
-            if dest_meta.size != meta.size {
-                if let (Some(j), Some(id)) = (journal, entry_id) {
-                    j.fail(&id, "Cross-volume move verification failed: size mismatch".into())?;
+                // Verify copy by comparing sizes (for files) or kind (for dirs)
+                let dest_meta = backend.stat(&destination)?;
+                if meta.kind == Kind::Dir {
+                    if dest_meta.kind != Kind::Dir {
+                        return Err(OpError::CrossVolumeVerificationFailed(
+                            "Destination is not a directory".into(),
+                        ));
+                    }
+                } else if dest_meta.size != meta.size {
+                    return Err(OpError::CrossVolumeVerificationFailed(
+                        "Destination size does not match source".into(),
+                    ));
                 }
-                return Err(OpError::CrossVolumeVerificationFailed(
-                    "Destination size does not match source".into(),
-                ));
-            }
 
-            // Delete source
-            backend.remove(&source)?;
+                // Delete source only after the destination copy is verified
+                if meta.kind == Kind::Dir {
+                    remove_tree(backend, &source)?;
+                } else {
+                    backend.remove(&source)?;
+                }
 
-            if let (Some(j), Some(id)) = (journal, entry_id) {
-                j.commit(&id)?;
-            }
+                Ok(copied)
+            })();
 
-            total_moved += copied;
+            let moved = finish_journal(journal, entry_id, result)?;
+            total_moved += moved;
         }
     }
 
@@ -537,13 +799,11 @@ pub fn delete(
             None
         };
 
-        backend.remove(&source)?;
-
-        if let (Some(j), Some(id)) = (journal, entry_id) {
-            j.commit(&id)?;
-        }
-
-        total_deleted += meta.size;
+        let result = backend
+            .remove(&source)
+            .map_err(OpError::from)
+            .map(|()| meta.size);
+        total_deleted += finish_journal(journal, entry_id, result)?;
     }
 
     Ok(total_deleted)
@@ -609,15 +869,31 @@ pub fn rename(
         return Err(OpError::Cancelled);
     }
 
+    crate::conflict::validate_name(std::ffi::OsStr::new(new_name))?;
+
+    let source_path = PathBuf::from(&source.path);
     let _meta = backend.stat(&source)?;
-    let old_name = source.path.to_string_lossy().to_string();
-    let parent = PathBuf::from(&source.path).parent().unwrap_or(Path::new("")).to_path_buf();
+    let old_name = source_path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let parent = source_path.parent().unwrap_or(Path::new("")).to_path_buf();
     let new_path = parent.join(new_name);
-    let dest = Location::new(source.backend, new_path.into_os_string());
+    let dest = Location::new(source.backend, new_path.clone().into_os_string());
+
+    // Rename has no conflict policy: refuse to overwrite a different destination.
+    if new_path != source_path
+        && let Ok(meta) = backend.stat(&dest)
+    {
+        return Err(OpError::Conflict(match meta.kind {
+            Kind::Dir => crate::error::ConflictError::DirectoryExists { path: new_path },
+            _ => crate::error::ConflictError::FileExists { path: new_path },
+        }));
+    }
 
     let journal_entry = journal.map(|_j| {
         JournalEntry::rename_op(
-            PathBuf::from(&source.path),
+            source_path.clone(),
             PathBuf::from(&dest.path),
             old_name,
         )
@@ -629,11 +905,8 @@ pub fn rename(
         None
     };
 
-    backend.rename(&source, &dest)?;
-
-    if let (Some(j), Some(id)) = (journal, entry_id) {
-        j.commit(&id)?;
-    }
+    let result = backend.rename(&source, &dest).map_err(OpError::from);
+    finish_journal(journal, entry_id, result)?;
 
     Ok(())
 }
@@ -651,6 +924,8 @@ pub fn mkdir(
         return Err(OpError::Cancelled);
     }
 
+    crate::conflict::validate_name(std::ffi::OsStr::new(name))?;
+
     let new_path = PathBuf::from(&parent.path).join(name);
     let dest = Location::new(parent.backend, new_path.clone().into_os_string());
 
@@ -664,11 +939,11 @@ pub fn mkdir(
         None
     };
 
-    backend.create(&dest, Kind::Dir)?;
-
-    if let (Some(j), Some(id)) = (journal, entry_id) {
-        j.commit(&id)?;
-    }
+    let result = backend
+        .create(&dest, Kind::Dir)
+        .map(|_| ())
+        .map_err(OpError::from);
+    finish_journal(journal, entry_id, result)?;
 
     Ok(dest)
 }

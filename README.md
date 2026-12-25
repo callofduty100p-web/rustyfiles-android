@@ -20,6 +20,7 @@ Priorities, in order: **(1) low memory use, (2) fast response**.
 | [plan/tasks/](plan/tasks/) | One complete prompt per subagent work package (WP-0 … WP-13 + WP-D). |
 | [docs/design/DESIGN_BRIEF.md](docs/design/DESIGN_BRIEF.md) | Design direction and anti-"AI slop" quality bar. |
 | [docs/gates/G1.md](docs/gates/G1.md) | Gate G1 owner decisions (pending). |
+| [docs/FIREBASE_TESTLAB.md](docs/FIREBASE_TESTLAB.md) | Completion-stage Firebase Test Lab Robo smoke-check setup (Termux) and rules. |
 | [docs/cr/TEMPLATE.md](docs/cr/TEMPLATE.md) | Change request template for contract changes. |
 
 ## Source of truth
