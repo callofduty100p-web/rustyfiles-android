@@ -1,9 +1,145 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
-import { VmStore, AppActions } from "types.slint";
+import { VmStore, AppActions, RemoteVm } from "types.slint";
 import { RfButton, Badge, EmptyState, ToggleSwitch } from "widgets.slint";
 
+// ============================================================
+// Connection row component (defined before RemoteView)
+// ============================================================
+component ConnectionRow inherits Rectangle {
+    in property <RemoteVm> connection-data;
+    in property <int> row-index;
+    in property <int> connections-count;
+    callback on-browse;
+    callback on-connect;
+    callback on-disconnect;
+    callback on-remove;
+
+    width: 100%;
+    height: 88px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
+    background: #F5F5F5;
+
+    HorizontalLayout {
+        width: 100%;
+        alignment: center;
+        spacing: 12px;
+
+        // Icon (server/cloud)
+        Rectangle {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            background: #ECECEC;
+
+            AppIcon {
+                x: (parent.width - 22px) / 2;
+                y: (parent.height - 22px) / 2;
+                name: connection-data.icon;
+                size: 22px;
+                color: #55525A;
+            }
+        }
+
+        // Connection info
+        VerticalLayout {
+            width: 100%;
+            spacing: 4px;
+
+            Text {
+                text: connection-data.label;
+                font-size: 14px;
+                font-weight: 500;
+                color: #1C1B1F;
+                overflow: elide;
+                wrap: no-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Badge {
+                    text: connection-data.protocol-label;
+                    bg: #FFE0B2;
+                    fg: #4A2500;
+                }
+
+                Text {
+                    text: connection-data.host + ":" + connection-data.port-label;
+                    font-size: 12px;
+                    font-family: "JetBrains Mono";
+                    color: #55525A;
+                }
+
+                Text {
+                    text: connection-data.username + " · " + connection-data.auth-label;
+                    font-size: 12px;
+                    color: #55525A;
+                }
+
+                // Connected status pill
+                if connection-data.connected : Badge {
+                    text: "Connected";
+                    bg: #D3F7E1;
+                    fg: #003915;
+                }
+                if !connection-data.connected : Badge {
+                    text: "Disconnected";
+                    bg: #ECECEC;
+                    fg: #55525A;
+                }
+
+                Text {
+                    text: connection-data.last-connected-label;
+                    font-size: 12px;
+                    color: #55525A;
+                }
+            }
+        }
+
+        // Action buttons
+        HorizontalLayout {
+            spacing: 4px;
+
+            if connection-data.connected : RfButton {
+                text: "Browse";
+                kind: "tonal";
+                compact: true;
+                icon: "folder-open";
+                clicked => { root.on-browse(); }
+            }
+
+            if connection-data.connected : RfButton {
+                text: "Disconnect";
+                kind: "outline";
+                compact: true;
+                clicked => { root.on-disconnect(); }
+            }
+            if !connection-data.connected : RfButton {
+                text: "Connect";
+                kind: "primary";
+                compact: true;
+                clicked => { root.on-connect(); }
+            }
+
+            RfButton {
+                text: "Remove";
+                kind: "ghost";
+                compact: true;
+                icon: "trash-2";
+                clicked => { root.on-remove(); }
+            }
+        }
+    }
+}
+
+// ============================================================
+// Remote view
+// ============================================================
 export component RemoteView inherits Rectangle {
     width: 100%;
     height: 100%;
@@ -215,138 +351,6 @@ export component RemoteView inherits Rectangle {
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-// Connection row component
-component ConnectionRow {
-    in property <RemoteVm> connection-data;
-    in property <int> row-index;
-    in property <int> connections-count;
-    callback on-browse;
-    callback on-connect;
-    callback on-disconnect;
-    callback on-remove;
-
-    width: 100%;
-    height: 88px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-    padding-left: 16px;
-    padding-right: 16px;
-    background: Math.mod(row-index, 2) == 0 ? #F5F5F5 : #FFFFFF;
-
-    HorizontalLayout {
-        width: 100%;
-        alignment: center;
-        spacing: 12px;
-
-        // Icon (server/cloud)
-        Rectangle {
-            width: 44px;
-            height: 44px;
-            border-radius: 10px;
-            background: connection-data.connected ? #D3F7E1 : #ECECEC;
-
-            AppIcon {
-                x: (parent.width - 22px) / 2;
-                y: (parent.height - 22px) / 2;
-                name: connection-data.icon;
-                size: 22px;
-                color: connection-data.connected ? #003915 : #55525A;
-            }
-        }
-
-        // Connection info
-        VerticalLayout {
-            width: 100%;
-            spacing: 4px;
-
-            Text {
-                text: connection-data.label;
-                font-size: 14px;
-                font-weight: 500;
-                color: #1C1B1F;
-                overflow: elide;
-                wrap: no-wrap;
-            }
-
-            HorizontalLayout {
-                spacing: 8px;
-
-                Badge {
-                    text: connection-data.protocol-label;
-                    bg: #FFE0B2;
-                    fg: #4A2500;
-                }
-
-                Text {
-                    text: connection-data.host + ":" + connection-data.port-label;
-                    font-size: 12px;
-                    font-family: "JetBrains Mono";
-                    color: #55525A;
-                }
-
-                Text {
-                    text: connection-data.username + " · " + connection-data.auth-label;
-                    font-size: 12px;
-                    color: #55525A;
-                }
-
-                // Connected status pill
-                if connection-data.connected : Badge {
-                    text: "Connected";
-                    bg: #D3F7E1;
-                    fg: #003915;
-                }
-                if !connection-data.connected : Badge {
-                    text: "Disconnected";
-                    bg: #ECECEC;
-                    fg: #55525A;
-                }
-
-                Text {
-                    text: connection-data.last-connected-label;
-                    font-size: 12px;
-                    color: #55525A;
-                }
-            }
-        }
-
-        // Action buttons
-        HorizontalLayout {
-            spacing: 4px;
-
-            if connection-data.connected : RfButton {
-                text: "Browse";
-                kind: "tonal";
-                compact: true;
-                icon: "folder-open";
-                clicked => { root.on-browse(); }
-            }
-
-            if connection-data.connected : RfButton {
-                text: "Disconnect";
-                kind: "outline";
-                compact: true;
-                clicked => { root.on-disconnect(); }
-            }
-            if !connection-data.connected : RfButton {
-                text: "Connect";
-                kind: "primary";
-                compact: true;
-                clicked => { root.on-connect(); }
-            }
-
-            RfButton {
-                text: "Remove";
-                kind: "ghost";
-                compact: true;
-                danger: true;
-                icon: "trash-2";
-                clicked => { root.on-remove(); }
             }
         }
     }
