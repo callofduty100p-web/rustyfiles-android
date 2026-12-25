@@ -119,7 +119,7 @@ export component SettingsView inherits Rectangle {
             alignment: center;
 
             Rectangle {
-                width: root.width < 768px ? 100% : max-content-width;
+                width: root.width < 768px ? root.width : max-content-width;
                 background: #F5F5F5;
                 border-width: 1px;
                 border-color: #EBE7EF;
