@@ -1,0 +1,91 @@
+# RustyFiles for Android — Build Debug APK (cargo-ndk + Gradle)
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'crates/**'
+      - 'android/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+env:
+  RUSTUP_TOOLCHAIN: 1.100.1
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-apk:
+    name: Build debug APK (arm64-v8a + x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Rust toolchain + Android targets
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: rustyfiles-android-apk-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Install cargo-ndk
+        uses: baptiste0928/cargo-install@v3
+        with:
+          crate: cargo-ndk
+          version: '^4'
+
+      - name: Build native libraries for Android
+        run: |
+          echo "Using NDK: ${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+          cargo ndk --platform 29 -t arm64-v8a -t x86_64 \
+            -o android/app/src/main/jniLibs \
+            build --release -p rfa-android
+
+      - name: Check native libraries
+        run: |
+          find android/app/src/main/jniLibs -type f -name 'librfa_android.so' \
+            -printf '%p  %s bytes\n' | sort
+          test -f android/app/src/main/jniLibs/arm64-v8a/librfa_android.so
+          test -f android/app/src/main/jniLibs/x86_64/librfa_android.so
+
+      - name: Build debug APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK"
+          ls -lh "$APK"
+          unzip -l "$APK" | grep -E 'lib/(arm64-v8a|x86_64)/librfa_android\.so'
+          sha256sum "$APK" | tee APK.sha256
+
+      - name: Upload debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustyfiles-android-debug-apk
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            APK.sha256
+          if-no-files-found: error
+          retention-days: 90
