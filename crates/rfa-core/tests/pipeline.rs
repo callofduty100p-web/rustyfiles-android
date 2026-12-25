@@ -200,20 +200,12 @@ fn newer_navigation_cancels_previous_generation() {
         }
     }
     let gen_new = GenerationId(2);
+    let deadline = Duration::from_secs(5);
+    let started = Instant::now();
     pipeline.navigate(TabId(4), location_root, gen_new);
-    let (events_new, cancelled_new) = recv_until_done(&rx, gen_new, Duration::from_secs(5));
+    let (mut events_new, cancelled_new) = recv_until_done(&rx, gen_new, deadline);
     assert!(!cancelled_new);
-    let old_cancelled = events_new.iter().any(|event| {
-        matches!(
-            event,
-            Event::ListingDone {
-                generation: g,
-                cancelled: true,
-                ..
-            } if *g == gen_old
-        ) || matches!(event, Event::ListingBatch { generation: g, .. } if *g == gen_old)
-    });
-    let saw_old_cancelled_done = events_new.iter().any(|event| {
+    let is_old_cancelled_done = |event: &Event| {
         matches!(
             event,
             Event::ListingDone {
@@ -222,8 +214,25 @@ fn newer_navigation_cancels_previous_generation() {
                 ..
             } if *g == gen_old
         )
-    });
-    let _ = old_cancelled;
+    };
+    let mut saw_old_cancelled_done = events_new.iter().any(is_old_cancelled_done);
+    // The old worker may emit its terminal cancelled event just after the new
+    // generation's done event; there is no cross-thread ordering guarantee.
+    while !saw_old_cancelled_done {
+        let remaining = deadline
+            .checked_sub(started.elapsed())
+            .unwrap_or(Duration::ZERO);
+        match rx.recv_timeout(remaining) {
+            Ok(event) => {
+                if is_old_cancelled_done(&event) {
+                    saw_old_cancelled_done = true;
+                }
+                events_new.push(event);
+            }
+            Err(RecvTimeoutError::Timeout) => break,
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
     assert!(saw_old_cancelled_done, "old generation must end cancelled");
     pipeline.join_current();
     let guard = arena.read().unwrap();
