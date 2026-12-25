@@ -1,8 +1,11 @@
 # Pre-production refactoring program
 
-**Status: DORMANT.** The owner explicitly deferred refactoring on 2026-12-26. Do not
-start Stage 1, change production code, or open refactor branches until the owner says
-to begin.
+**Status: Stage 1 draft ready for owner review; Stages 2–3 dormant.** The Stage 1
+audit/design deliverables in this directory were drafted by the delegated DeepSeek
+subagent and are now on `main` for owner review. No production code was changed by the
+Stage 1 audit; DL-1 (found during Stage 1) was fixed separately on `rust-rewrite` commit
+`4590a4c` and is present on `main`. Do not start Stage 2, Stage 3, or any schema/API
+change until the owner explicitly approves.
 
 Source process: [`MASTER_PROMPT.md`](MASTER_PROMPT.md), copied from the owner's
 `Master Prompt Rust Android Refactor (Pre-Production).md`.
@@ -47,23 +50,24 @@ Before any storage-schema or internal-API break, ask the owner whether testers h
 |------|---------|-------|
 | `MASTER_PROMPT.md` | Owner's binding refactor prompt | Source |
 | `README.md` | This gate/process overview | Active |
-| `PROGRESS.md` | Stage/phase status and owner decision log | Dormant |
-| `AUDIT.md` | Stage 1 repository/Rust/boundary/Android/structure audit | Not started |
-| `ARCHITECTURE.md` | Stage 1 target design, dependency rules, Mermaid diagrams | Not started |
-| `MIGRATION.md` | Stage 1 old-to-new KEEP/MOVE/EXTRACT/MERGE/ADAPT/REFACTOR/REMOVE map + phases | Not started |
-| `BASELINE.md` | Stage 1 behavior to preserve, measurements, test plan | Not started |
-| `RISKS.md` | Stage 1 likelihood/impact/detection/mitigation/rollback | Not started |
-| `REVIEW.md` | Stage 2 adversarial review and readiness verdict | Not started |
+| `PROGRESS.md` | Stage/phase status and owner decision log | Stage 1 drafted, awaiting approval |
+| `AUDIT.md` | Stage 1 repository/Rust/boundary/Android/structure audit | Stage 1 draft |
+| `ARCHITECTURE.md` | Stage 1 target design, dependency rules, Mermaid diagrams | Stage 1 draft |
+| `MIGRATION.md` | Stage 1 old-to-new KEEP/MOVE/EXTRACT/MERGE/ADAPT/REFACTOR/REMOVE map + phases | Stage 1 draft |
+| `BASELINE.md` | Stage 1 behavior to preserve, measurements, test plan | Stage 1 draft |
+| `RISKS.md` | Stage 1 likelihood/impact/detection/mitigation/rollback | Stage 1 draft |
+| `REVIEW.md` | Stage 2 adversarial review and readiness verdict | Not started (template only) |
 | `PHASE_TEMPLATE.md` | Required fields for each Stage 3 phase/PR | Template |
 
-The placeholder deliverable files are templates only. They contain no verified audit
-findings and must be replaced during Stage 1/2; do not quote them as facts.
+Stage 1 deliverables contain a snapshot audit/design draft with verified/assumed labels;
+`REVIEW.md` and `PHASE_TEMPLATE.md` remain templates. Stage 1 is not approved and no
+Stage 3 phase is authorized.
 
 ## Current baseline snapshot before Stage 1 (informational, not an audit substitute)
 
-- Branch: `rust-rewrite`; host CI green on `f7e25a8`: Host Tests run `51846762836`,
-  Android Build Check run `51846762849`.
-- Host test baseline: 545 passed, 0 failed, 13 ignored; rustfmt, workspace clippy
+- `main` matches the latest Rust implementation; host CI green on `4590a4c`: Host Tests
+  run `51854331896`, Android Build Check run `51854331900`.
+- Host test baseline: 550 passed, 0 failed, 13 ignored; rustfmt, workspace clippy
   (`-D warnings`), `rfa-net --features net`, release bench, and `cargo deny check` passed.
 - Android is cross-compile checked only in CI; no APK is built/verified in this repo
   snapshot, and Firebase Test Lab is deferred until an APK exists and the owner approves a
