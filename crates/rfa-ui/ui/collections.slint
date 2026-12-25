@@ -124,7 +124,7 @@ export component RecentView inherits Rectangle {
 export component SimpleCollectionView inherits Rectangle {
     in property <string> title: "";
     in property <string> subtitle: "";
-    in property <[NodeVm]> items: [];
+    in property <int> item-count: 0;
     in property <string> empty-text: "No items";
     in property <bool> empty: false;
     in property <bool> is-desktop: root.width >= 768px;
