@@ -3574,7 +3574,7 @@ mod tests {
         assert_eq!(volume_set(&first).len(), 3);
         assert_eq!(volume_set(&parts.join(format!("{split_stem}.002"))).len(), 3);
         assert!(is_supported(&first), "{first:?}");
-        assert!(!is_supported(&parts.join(format!("{split_stem}.002"))));
+        assert!(!is_supported(parts.join(format!("{split_stem}.002"))));
         let opts = Options { password: password.map(str::to_string), ..Default::default() };
         let l = list_with(&first, &opts).unwrap();
         assert!(l.iter().any(|e| e.path.trim_end_matches('/') == "proje/sub/b.txt"), "{l:?}");
@@ -3715,9 +3715,9 @@ mod tests {
             "testfile.rar3.av.rar",
         ] {
             let out = tmp("rarw");
-            let es = extract(&corpus.join(name), &out, &mut |_| {}, &|| false).unwrap();
+            let es = extract(corpus.join(name), &out, &mut |_| {}, &|| false).unwrap();
             assert!(es.files >= 1, "{name}");
-            for e in list(&corpus.join(name)).unwrap() {
+            for e in list(corpus.join(name)).unwrap() {
                 let got = fs::read(out.join(&e.path)).unwrap();
                 assert_eq!(got, fs::read(corpus.join(&e.path)).unwrap(), "{name}: {}", e.path);
                 assert!(e.modified_ms > 946_684_800_000, "{name}: {} has no time", e.path);
@@ -3793,7 +3793,7 @@ mod tests {
         for (open, pw) in [("vol.part2.rar", None), ("vol-solid.r00", None), ("vol-enc.part3.rar", Some("parça şifresi"))] {
             let out = tmp("rarvol");
             let opts = Options { password: pw.map(Into::into), ..Default::default() };
-            let es = extract_with(&vols.join(open), &out, &opts, &mut |_| {}, &|| false).unwrap();
+            let es = extract_with(vols.join(open), &out, &opts, &mut |_| {}, &|| false).unwrap();
             assert_eq!(es.files, 3, "{open}");
             for f in ["gürültü.bin", "metin.txt", "küçük.txt"] {
                 assert_eq!(fs::read(out.join(f)).unwrap(), fs::read(vols.join("src").join(f)).unwrap(), "{open}: {f}");
@@ -3907,7 +3907,7 @@ mod tests {
 
         let out = first.parent().unwrap().join("cikti");
         let es = extract(first, &out, &mut |_| {}, &|| false).unwrap();
-        assert_eq!(es.files, if long_names { 4 } else { 3 + 1 });
+        assert_eq!(es.files, 4);
         let docs = fs::read_dir(&out).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_lowercase()).collect::<Vec<_>>();
         assert!(docs.contains(&"docs".to_string()), "{docs:?}");
         let docs_dir = fs::read_dir(&out).unwrap().map(|e| e.unwrap().path()).find(|p| p.file_name().unwrap().to_string_lossy().eq_ignore_ascii_case("docs")).unwrap();
@@ -4179,13 +4179,13 @@ mod tests {
             let orig = fs::read(&arch).unwrap();
             let bad = Options { password: Some("yanlis".into()), ..Default::default() };
             if format == Format::SevenZ {
-                let e = add(&arch, &[src.clone()], "", &bad, &mut |_| {}, &|| false).unwrap_err();
+                let e = add(&arch, std::slice::from_ref(&src), "", &bad, &mut |_| {}, &|| false).unwrap_err();
                 assert!(is_pw(&e, PasswordError::Wrong), "{e:?}");
-                let e = add(&arch, &[src.clone()], "", &Options::default(), &mut |_| {}, &|| false).unwrap_err();
+                let e = add(&arch, std::slice::from_ref(&src), "", &Options::default(), &mut |_| {}, &|| false).unwrap_err();
                 assert!(is_pw(&e, PasswordError::Required), "{e:?}");
                 assert_eq!(fs::read(&arch).unwrap(), orig);
             }
-            add(&arch, &[src.clone()], "proje", &pw, &mut |_| {}, &|| false).unwrap();
+            add(&arch, std::slice::from_ref(&src), "proje", &pw, &mut |_| {}, &|| false).unwrap();
             assert!(needs_password(&arch).unwrap(), "{name}");
             let dest = out.join("d");
             let e = extract(&arch, &dest, &mut |_| {}, &|| false).unwrap_err();
@@ -4230,7 +4230,7 @@ mod tests {
         for f in ["not.txt.gz", "r.rar", "d.iso", "s.zip.001", "yok.docx"] {
             let p = out.join(f);
             assert!(!is_editable(&p), "{f}");
-            let e = add(&p, &[src.clone()], "", &Options::default(), &mut |_| {}, &|| false).unwrap_err();
+            let e = add(&p, std::slice::from_ref(&src), "", &Options::default(), &mut |_| {}, &|| false).unwrap_err();
             assert!(e.to_string().contains("düzenlenemez"), "{f}: {e}");
             let e = delete(&p, &["a".into()], &Options::default(), &mut |_| {}, &|| false).unwrap_err();
             assert!(e.to_string().contains("düzenlenemez"), "{f}: {e}");
