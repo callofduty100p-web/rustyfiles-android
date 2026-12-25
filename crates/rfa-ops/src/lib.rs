@@ -35,9 +35,12 @@ pub use operations::{
 pub use progress::{ProgressProcessor, ProgressReporter, ProgressUpdate};
 pub use trash::{Trash, TrashEntry, TrashInfo};
 
-use rfa_api::{CancelToken, FsBackend, JobHost, Location};
+use crossbeam_channel::{Receiver, RecvTimeoutError};
+use rfa_api::{CancelToken, FsBackend, JobHost, JobId, Location};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// High-level operations engine that coordinates backends, trash, journal and progress.
 pub struct OperationsEngine {
@@ -45,6 +48,7 @@ pub struct OperationsEngine {
     trash: Option<Trash>,
     journal: Option<Journal>,
     job_host: Option<Arc<dyn JobHost>>,
+    next_job_id: AtomicU64,
 }
 
 impl OperationsEngine {
@@ -55,6 +59,7 @@ impl OperationsEngine {
             trash: None,
             journal: None,
             job_host: None,
+            next_job_id: AtomicU64::new(1),
         }
     }
 
@@ -76,6 +81,60 @@ impl OperationsEngine {
         self
     }
 
+    /// Spawns a job body, forwarding throttled progress updates to the configured
+    /// `JobHost` and transitioning the job handle to a terminal state when the body
+    /// finishes. Returns a `JobHandle` the caller can use to observe/cancel the job.
+    fn run_job(
+        &self,
+        title: &str,
+        job: JobHandle,
+        progress_rx: Receiver<ProgressUpdate>,
+        body: impl FnOnce(&JobHandle) -> OpResult<()> + Send + 'static,
+    ) -> OpResult<JobHandle> {
+        let job_id = JobId(self.next_job_id.fetch_add(1, Ordering::Relaxed));
+        let job_state = job.clone();
+        let forward_job = job.clone();
+        let job_for_caller = job.clone();
+
+        // Forward progress updates to the JobHost, if one is configured. The
+        // forwarding thread exits once the job reaches a terminal state or the
+        // progress channel is disconnected (caller dropped the handle).
+        if let Some(host) = self.job_host.clone() {
+            let id = job_id;
+            let title = title.to_string();
+            host.job_started(id, &title);
+            std::thread::spawn(move || {
+                loop {
+                    match progress_rx.recv_timeout(Duration::from_millis(200)) {
+                        Ok(update) => {
+                            host.job_progress(id, update.bytes_done, update.bytes_total);
+                        }
+                        Err(RecvTimeoutError::Disconnected) => break,
+                        Err(RecvTimeoutError::Timeout) => {
+                            if matches!(
+                                forward_job.state(),
+                                JobState::Completed | JobState::Failed | JobState::Cancelled
+                            ) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                host.job_finished(id);
+            });
+        }
+
+        std::thread::spawn(move || {
+            let result = body(&job);
+            job_state.set_state(match result {
+                Ok(_) => JobState::Completed,
+                Err(_) => JobState::Failed,
+            });
+        });
+
+        Ok(job_for_caller)
+    }
+
     /// Starts a copy job.
     pub fn copy(
         &self,
@@ -84,29 +143,23 @@ impl OperationsEngine {
         conflict_policy: ConflictPolicy,
     ) -> OpResult<JobHandle> {
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
         let journal = self.journal.clone();
-        let job_clone = job.clone();
 
-        std::thread::spawn(move || {
-            let result = copy(
+        self.run_job("Copy", job, progress_rx, move |job| {
+            copy(
                 &*backend,
                 sources,
                 destination,
                 conflict_policy,
-                &job_clone,
+                job,
                 journal.as_ref(),
-            );
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-        });
-
-        Ok(job)
+            )?;
+            Ok(())
+        })
     }
 
     /// Starts a move job.
@@ -117,52 +170,40 @@ impl OperationsEngine {
         conflict_policy: ConflictPolicy,
     ) -> OpResult<JobHandle> {
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
         let journal = self.journal.clone();
         let trash = self.trash.clone();
-        let job_clone = job.clone();
 
-        std::thread::spawn(move || {
-            let result = move_op(
+        self.run_job("Move", job, progress_rx, move |job| {
+            move_op(
                 &*backend,
                 sources,
                 destination,
                 conflict_policy,
-                &job_clone,
+                job,
                 journal.as_ref(),
                 trash.as_ref(),
-            );
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-        });
-
-        Ok(job)
+            )?;
+            Ok(())
+        })
     }
 
     /// Starts a delete job.
     pub fn delete(&self, sources: Vec<Location>) -> OpResult<JobHandle> {
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
         let journal = self.journal.clone();
-        let job_clone = job.clone();
 
-        std::thread::spawn(move || {
-            let result = delete(&*backend, sources, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-        });
-
-        Ok(job)
+        self.run_job("Delete", job, progress_rx, move |job| {
+            delete(&*backend, sources, job, journal.as_ref())?;
+            Ok(())
+        })
     }
 
     /// Starts a trash job.
@@ -173,157 +214,119 @@ impl OperationsEngine {
             .ok_or_else(|| OpError::InvalidState("Trash not configured".into()))?;
 
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
         let journal = self.journal.clone();
         let trash = trash.clone();
-        let job_clone = job.clone();
 
-        std::thread::spawn(move || {
-            let result = trash_op(&*backend, sources, &job_clone, journal.as_ref(), &trash);
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-        });
-
-        Ok(job)
+        self.run_job("Trash", job, progress_rx, move |job| {
+            trash_op(&*backend, sources, job, journal.as_ref(), &trash)?;
+            Ok(())
+        })
     }
 
     /// Starts a rename job.
     pub fn rename(&self, source: Location, new_name: &str) -> OpResult<JobHandle> {
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
         let journal = self.journal.clone();
-        let job_clone = job.clone();
         let new_name = new_name.to_string();
 
-        std::thread::spawn(move || {
-            let result = rename(&*backend, source, &new_name, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-        });
-
-        Ok(job)
+        self.run_job("Rename", job, progress_rx, move |job| {
+            rename(&*backend, source, &new_name, job, journal.as_ref())?;
+            Ok(())
+        })
     }
 
     /// Starts a mkdir job.
     pub fn mkdir(&self, parent: Location, name: &str) -> OpResult<JobHandle> {
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
         let journal = self.journal.clone();
-        let job_clone = job.clone();
         let name = name.to_string();
 
-        std::thread::spawn(move || {
-            let result = mkdir(&*backend, parent, &name, &job_clone, journal.as_ref());
-            job_clone.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
-        });
-
-        Ok(job)
+        self.run_job("Mkdir", job, progress_rx, move |job| {
+            let _ = mkdir(&*backend, parent, &name, job, journal.as_ref())?;
+            Ok(())
+        })
     }
 
     /// Performs an undo of the last operation.
     pub fn undo(&self) -> OpResult<JobHandle> {
-        let journal = self
+        let journal_opt = self
             .journal
-            .as_ref()
+            .clone()
             .ok_or_else(|| OpError::InvalidState("Journal not configured".into()))?;
-        let entry = journal
+        let entry = journal_opt
             .last_undoable()?
             .ok_or_else(|| OpError::InvalidState("Nothing to undo".into()))?;
         let action = create_undo_action(&entry)?;
+        let entry_id = entry.id.clone();
 
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
-        let journal = self.journal.clone();
         let trash = self.trash.clone();
-        let job_clone = job.clone();
-        let entry_id = entry.id.clone();
 
-        std::thread::spawn(move || {
-            let result = execute_undo(
-                &*backend,
-                action,
-                &job_clone,
-                journal.as_ref(),
-                trash.as_ref(),
-            );
+        self.run_job("Undo", job, progress_rx, move |job| {
+            let result = execute_undo(&*backend, action, job, Some(&journal_opt), trash.as_ref());
             let ok = result.is_ok();
-            job_clone.set_state(if ok {
-                JobState::Completed
-            } else {
-                JobState::Failed
-            });
+            result?;
             // Only mark the entry as rolled back when undo actually succeeded;
             // a failed undo leaves it committed so the user can retry.
-            if ok && let Some(j) = journal {
-                let _ = j.rollback(&entry_id);
+            if ok {
+                let _ = journal_opt.rollback(&entry_id);
             }
-        });
-
-        Ok(job)
+            Ok(())
+        })
     }
 
     /// Performs a redo of the last undone operation.
     pub fn redo(&self, conflict_policy: ConflictPolicy) -> OpResult<JobHandle> {
-        let journal = self
+        let journal_opt = self
             .journal
-            .as_ref()
+            .clone()
             .ok_or_else(|| OpError::InvalidState("Journal not configured".into()))?;
-        let entry = journal
+        let entry = journal_opt
             .last_redoable()?
             .ok_or_else(|| OpError::InvalidState("Nothing to redo".into()))?;
         let action = create_redo_action(&entry)?;
+        let entry_id = entry.id.clone();
 
         let cancel = CancelToken::new();
-        let (progress_tx, _progress_rx) = crossbeam_channel::bounded(100);
+        let (progress_tx, progress_rx) = crossbeam_channel::bounded(100);
         let job = JobHandle::new(cancel.clone(), progress_tx);
 
         let backend = self.backend.clone();
-        let journal = self.journal.clone();
         let trash = self.trash.clone();
-        let job_clone = job.clone();
-        let entry_id = entry.id.clone();
 
-        std::thread::spawn(move || {
+        self.run_job("Redo", job, progress_rx, move |job| {
             let result = execute_redo(
                 &*backend,
                 action,
-                &job_clone,
-                journal.as_ref(),
+                job,
+                Some(&journal_opt),
                 conflict_policy,
                 trash.as_ref(),
             );
             let ok = result.is_ok();
-            job_clone.set_state(if ok {
-                JobState::Completed
-            } else {
-                JobState::Failed
-            });
+            result?;
             // Only mark the entry as committed again when redo succeeded.
-            if ok && let Some(j) = journal {
-                let _ = j.commit(&entry_id);
+            if ok {
+                let _ = journal_opt.commit(&entry_id);
             }
-        });
-
-        Ok(job)
+            Ok(())
+        })
     }
 
     /// Checks if undo is available.
