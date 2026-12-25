@@ -52,7 +52,19 @@ jobs:
             adb shell am start -W -n dev.rustyfiles.android/android.app.NativeActivity
             sleep 12
             adb shell pidof dev.rustyfiles.android > pid.txt || true
-            adb exec-out screencap -p > screenshot.png
+            adb exec-out screencap -p > home.png
+            adb shell input tap 405 1710
+            sleep 4
+            adb exec-out screencap -p > recent.png
+            adb shell input tap 945 1710
+            sleep 4
+            adb exec-out screencap -p > settings.png
+            adb shell input tap 675 1710
+            sleep 4
+            adb exec-out screencap -p > transfers.png
+            adb shell input tap 135 1710
+            sleep 4
+            adb exec-out screencap -p > home2.png
             adb shell dumpsys window windows > windows.txt || true
             adb logcat -d > logcat.txt
             echo "=== PID ==="
@@ -66,7 +78,11 @@ jobs:
         with:
           name: android-ui-smoke
           path: |
-            screenshot.png
+            home.png
+            home2.png
+            recent.png
+            settings.png
+            transfers.png
             logcat.txt
             pid.txt
             windows.txt

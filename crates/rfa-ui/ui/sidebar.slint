@@ -139,7 +139,7 @@ component PhoneBottomTab inherits Rectangle {
     in property <bool> show-badge: false;
     callback clicked;
 
-    width: 100%;
+    horizontal-stretch: 1;
     height: 100%;
     TouchArea {
         width: 100%;
@@ -202,6 +202,14 @@ export component PhoneBottomBarView inherits Rectangle {
     height: 64px;
     background: #FFFFFF;
     clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 1px;
+        background: #E5E7EB;
+    }
 
     HorizontalLayout {
         width: 100%;
