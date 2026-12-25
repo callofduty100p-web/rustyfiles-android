@@ -129,11 +129,11 @@ impl DiskSink<'_> {
     }
 }
 
-/// while it creates / closes a file. Those calls barely use the CPU but each waits (the
-/// antivirus scans a file on close); woken at the lowest priority without the boost on a busy
-/// machine, the thread queues behind everything else. 20 000 small files from a ZIP with a
-/// busy IDE running: lowest + no boost 77 s, lowest + boost 48 s, normal without boost 87 s,
-/// normal + boost 21 s. Decoding itself stays low.
+// while it creates / closes a file. Those calls barely use the CPU but each waits (the
+// antivirus scans a file on close); woken at the lowest priority without the boost on a busy
+// machine, the thread queues behind everything else. 20 000 small files from a ZIP with a
+// busy IDE running: lowest + no boost 77 s, lowest + boost 48 s, normal without boost 87 s,
+// normal + boost 21 s. Decoding itself stays low.
 
 impl rarchive::Sink for DiskSink<'_> {
     fn begin(&mut self, e: &rarchive::Entry) -> io::Result<bool> {

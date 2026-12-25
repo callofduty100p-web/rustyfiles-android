@@ -232,10 +232,10 @@ impl VolumeWriter {
     fn part(&mut self, i: usize) -> io::Result<&mut Written> {
         self.clock += 1;
         if self.parts.get(i).is_none_or(|p| p.file.is_none()) {
-            if self.parts.iter().filter(|p| p.file.is_some()).count() >= self.open_max {
-                if let Some(oldest) = self.parts.iter_mut().filter(|p| p.file.is_some()).min_by_key(|p| p.used) {
-                    oldest.file = None;
-                }
+            if self.parts.iter().filter(|p| p.file.is_some()).count() >= self.open_max
+                && let Some(oldest) = self.parts.iter_mut().filter(|p| p.file.is_some()).min_by_key(|p| p.used)
+            {
+                oldest.file = None;
             }
             let path = part_name(&self.path, i, true);
             if i == self.parts.len() {
@@ -285,10 +285,10 @@ impl VolumeWriter {
         let mut renamed = 0;
         let mut rename_all = || -> io::Result<()> {
             // a single part takes the archive's own name, found free at the start
-            if names.len() > 1 {
-                if let Some((_, taken)) = names.iter().find(|(_, to)| fs::symlink_metadata(to).is_ok()) {
-                    return Err(io::Error::new(io::ErrorKind::AlreadyExists, cannot_save(taken)));
-                }
+            if names.len() > 1
+                && let Some((_, taken)) = names.iter().find(|(_, to)| fs::symlink_metadata(to).is_ok())
+            {
+                return Err(io::Error::new(io::ErrorKind::AlreadyExists, cannot_save(taken)));
             }
             for (from, to) in &names {
                 fs::rename(from, to).map_err(|e| at_path(e, to))?;

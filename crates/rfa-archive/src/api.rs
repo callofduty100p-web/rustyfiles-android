@@ -1,11 +1,10 @@
 // Thin `rfa-api` adapter exposing an archive as a read-only folder tree.
 // Location.path syntax: `<archive_path>!<inner/path>`; `!` alone after the archive is the root.
-use std::ffi::{OsStr, OsString};
-use std::io::{Cursor, Read};
+use std::io::Read;
 use std::path::PathBuf;
 
 use rfa_api::{
-    BackendId, CancelToken, FsBackend, Kind, ListingSink, Location, Meta, RawEntry, ReadAt, SmallText,
+    BackendId, CancelToken, FsBackend, Kind, ListingSink, Location, Meta, RawEntry, ReadAt,
     WriteAt,
 };
 

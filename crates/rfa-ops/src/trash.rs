@@ -64,23 +64,10 @@ impl Trash {
     fn find_or_create_trash_root(volume_root: &Path) -> OpResult<PathBuf> {
         #[cfg(unix)]
         {
-            // Get UID from the volume root's metadata (owner of the filesystem)
-            // Fallback to a deterministic value if metadata unavailable
-            #[allow(clippy::bind_instead_of_map)]
-            // `and_then` returns `None` on non-unix (no UID), so `.map` would change the
-            // fallback from 1000 to 0. Preserve that semantics.
-            let uid = fs::metadata(volume_root)
-                .ok()
-                .and_then(|m| {
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::MetadataExt;
-                        Some(m.uid())
-                    }
-                    #[cfg(not(unix))]
-                    None
-                })
-                .unwrap_or(1000);
+            // Get UID from the volume root's metadata (owner of the filesystem).
+            // Fallback to a deterministic value if metadata is unavailable.
+            use std::os::unix::fs::MetadataExt;
+            let uid = fs::metadata(volume_root).map_or(1000, |m| m.uid());
             let trash_name = format!(".Trash-{}", uid);
             let trash_root = volume_root.join(&trash_name);
             if !trash_root.exists() {

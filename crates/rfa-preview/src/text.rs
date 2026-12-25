@@ -2,9 +2,9 @@
 
 use rfa_api::{CancelToken, ReadAt};
 
+use crate::PreviewError;
 use crate::encoding::{DetectedEncoding, decode_bytes, looks_binary};
 use crate::highlight::{Language, Token, tokenize_line};
-use crate::PreviewError;
 
 /// Default maximum bytes read into a text preview window (512 KiB).
 pub const DEFAULT_TEXT_CAP_BYTES: usize = 512 * 1024;
@@ -47,7 +47,7 @@ pub fn load_text_window(
         return Err(PreviewError::Cancelled);
     }
 
-    let limit = cap_bytes.max(1).min(MAX_TEXT_CAP_BYTES);
+    let limit = cap_bytes.clamp(1, MAX_TEXT_CAP_BYTES);
     let mut buf = Vec::with_capacity(limit.min(64 * 1024));
     let mut chunk = [0u8; 32 * 1024];
     let mut pos = offset;

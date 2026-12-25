@@ -90,7 +90,6 @@ impl JournalEntry {
     pub fn trash_restore(trash_id: String, original_path: PathBuf) -> Self {
         let mut entry = Self::new(OpType::Trash, vec![original_path], None);
         entry.trash_id = Some(trash_id);
-        entry.op_type = OpType::Trash; // Restore is inverse of trash
         entry
     }
 
@@ -112,6 +111,9 @@ pub struct Journal {
     entries: Arc<Mutex<VecDeque<JournalEntry>>>,
     max_entries: usize,
     dirty: Arc<Mutex<bool>>,
+    /// Serializes temp-file writes + renames so concurrent `add`/`commit`
+    /// calls cannot race on the shared temp journal path.
+    persist_lock: Arc<Mutex<()>>,
 }
 
 impl Journal {
@@ -131,6 +133,7 @@ impl Journal {
             entries: Arc::new(Mutex::new(entries)),
             max_entries: MAX_JOURNAL_ENTRIES,
             dirty: Arc::new(Mutex::new(false)),
+            persist_lock: Arc::new(Mutex::new(())),
         })
     }
 
@@ -172,6 +175,7 @@ impl Journal {
 
     /// Writes all entries to disk atomically (write to temp, then rename).
     fn persist(&self) -> OpResult<()> {
+        let _persist_guard = self.persist_lock.lock().unwrap();
         let temp_path = self.path.with_extension("journal.tmp");
         {
             let file = OpenOptions::new()
@@ -212,15 +216,13 @@ impl Journal {
             let mut entries = self.entries.lock().unwrap();
             // Enforce max entries (remove oldest committed/rolled back)
             while entries.len() >= self.max_entries {
-                if let Some(front) = entries.front() {
-                    if front.status == OpStatus::Committed || front.status == OpStatus::RolledBack {
-                        entries.pop_front();
-                    } else {
-                        break; // Don't remove pending/failed entries
-                    }
-                } else {
-                    break;
+                let evict = entries.front().is_some_and(|e| {
+                    e.status == OpStatus::Committed || e.status == OpStatus::RolledBack
+                });
+                if !evict {
+                    break; // Don't remove pending/failed entries
                 }
+                entries.pop_front();
             }
             entries.push_back(entry);
         }

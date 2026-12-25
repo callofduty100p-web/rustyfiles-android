@@ -2,13 +2,13 @@
 
 use std::fs;
 use std::path::PathBuf;
-use rfa_api::{BackendId, CancelToken, Location};
+use std::sync::Arc;
+use rfa_api::{BackendId, CancelToken};
 use rfa_fs::DirectFs;
 use rfa_ops::{
-    ConflictPolicy, Journal, JournalEntry, OpStatus, OpType, Trash, OperationsEngine,
-    create_undo_action, execute_undo,
+    Journal, JournalEntry, OpStatus, OpType, OperationsEngine, Trash, create_undo_action,
+    execute_undo,
 };
-use std::sync::Arc;
 use tempfile::tempdir;
 
 /// Simulates a crash by dropping the journal without committing.
@@ -61,17 +61,6 @@ fn simulate_crash_at_step(journal_dir: &std::path::Path, step: CrashStep) {
             let id = journal.add(entry).unwrap();
             journal.rollback(&id).unwrap();
         }
-        CrashStep::AfterTrashCommit => {
-            let mut entry = JournalEntry::new(
-                OpType::Trash,
-                vec![PathBuf::from("/src/file.txt")],
-                None,
-            );
-            entry.trash_id = Some("trash-123".into());
-            entry.status = OpStatus::Committed;
-            let id = journal.add(entry).unwrap();
-            journal.commit(&id).unwrap();
-        }
         CrashStep::AfterMoveCommit => {
             let mut entry = JournalEntry::new(
                 OpType::Move,
@@ -88,6 +77,7 @@ fn simulate_crash_at_step(journal_dir: &std::path::Path, step: CrashStep) {
                 vec![PathBuf::from("/src/file.txt")],
                 None,
             );
+            entry.trash_id = Some("trash-123".into());
             entry.status = OpStatus::Committed;
             let id = journal.add(entry).unwrap();
             journal.commit(&id).unwrap();
@@ -123,7 +113,6 @@ enum CrashStep {
     AfterPartialProgress,
     AfterCommit,
     AfterRollback,
-    AfterTrashCommit,
     AfterMoveCommit,
     AfterDeleteCommit,
     AfterRenameCommit,
@@ -213,8 +202,15 @@ fn test_recover_trash_operation() {
     let trash_entry = trash.trash(&source, Some("text/plain".into())).unwrap();
     assert!(!source.exists());
 
-    // Simulate crash after trash commit
-    simulate_crash_at_step(dir.path(), CrashStep::AfterTrashCommit);
+    // Simulate crash after trash commit (with the real trash entry id).
+    {
+        let journal = Journal::new(dir.path()).unwrap();
+        let mut entry = JournalEntry::new(OpType::Trash, vec![source.clone()], None);
+        entry.trash_id = Some(trash_entry.id.clone());
+        entry.status = OpStatus::Committed;
+        let id = journal.add(entry).unwrap();
+        journal.commit(&id).unwrap();
+    }
 
     let journal = Journal::new(dir.path()).unwrap();
     let last_undo = journal.last_undoable().unwrap().unwrap();
@@ -410,6 +406,3 @@ fn test_operations_engine_reconcile_on_startup() {
     assert_eq!(reconciled.len(), 2);
     assert!(reconciled.iter().all(|e| e.status == OpStatus::Failed));
 }
-
-use crossbeam_channel;
-use rfa_ops;

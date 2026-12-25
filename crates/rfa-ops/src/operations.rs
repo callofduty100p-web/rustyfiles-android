@@ -132,8 +132,14 @@ pub fn same_volume(path1: &Path, path2: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let meta1 = fs::metadata(path1).ok();
-        let meta2 = fs::metadata(path2).ok();
+        // A destination usually does not exist yet (rename target), so fall
+        // back to its parent directory's device id.
+        let meta1 = fs::metadata(path1)
+            .ok()
+            .or_else(|| path1.parent().and_then(|p| fs::metadata(p).ok()));
+        let meta2 = fs::metadata(path2)
+            .ok()
+            .or_else(|| path2.parent().and_then(|p| fs::metadata(p).ok()));
         if let (Some(m1), Some(m2)) = (meta1, meta2) {
             return m1.dev() == m2.dev();
         }
@@ -156,12 +162,8 @@ fn calculate_total_size(backend: &dyn FsBackend, sources: &[Location]) -> OpResu
     let mut total = 0u64;
     for source in sources {
         let meta = backend.stat(source)?;
-        if meta.kind == Kind::Dir {
-            // For directories, we'd need to walk - approximate for now
-            total += meta.size;
-        } else {
-            total += meta.size;
-        }
+        // For directories, we'd need to walk - approximate with the directory size for now.
+        total += meta.size;
     }
     Ok(total)
 }
@@ -178,6 +180,15 @@ fn copy_file(
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
     let dest_exists = dest_meta.is_ok();
+
+    // Copying a path onto itself with Replace must not delete the source.
+    if dest_exists
+        && source.backend == dest.backend
+        && source.path == dest.path
+        && conflict_policy == ConflictPolicy::Replace
+    {
+        return Ok(0);
+    }
 
     let final_dest = if dest_exists {
         let resolved = resolve_conflict(&dest_path, conflict_policy, false)?;
@@ -253,6 +264,15 @@ fn copy_dir(
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
     let dest_exists = dest_meta.is_ok();
+
+    // Copying a directory onto itself with Replace must not delete the source.
+    if dest_exists
+        && source.backend == dest.backend
+        && source.path == dest.path
+        && conflict_policy == ConflictPolicy::Replace
+    {
+        return Ok(0);
+    }
 
     let final_dest = if dest_exists {
         let resolved = conflict_resolver.resolve(&dest_path, true)?;
@@ -390,7 +410,8 @@ pub fn move_op(
 
         let source_path = PathBuf::from(&source.path);
         let dest_path = PathBuf::from(&destination.path);
-        let same_vol = same_volume(&source_path, &dest_path);
+        let same_vol =
+            source.backend == destination.backend && same_volume(&source_path, &dest_path);
 
         if same_vol {
             // Same volume: use rename
@@ -564,9 +585,6 @@ pub fn trash_op(
         } else {
             None
         };
-
-        // Actually remove from source (trash already moved it)
-        backend.remove(&source)?;
 
         if let (Some(j), Some(id)) = (journal, entry_id) {
             j.commit(&id)?;
@@ -816,7 +834,8 @@ pub fn execute_redo(
         }
         RedoAction::Trash { paths } => {
             let locs: Vec<Location> = paths.into_iter().map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string())).collect();
-            trash_op(backend, locs, job, journal, trash.unwrap())?;
+            let trash = trash.ok_or_else(|| OpError::InvalidState("Trash not configured".into()))?;
+            trash_op(backend, locs, job, journal, trash)?;
         }
         RedoAction::Rename { path, new_name } => {
             let loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
@@ -824,7 +843,11 @@ pub fn execute_redo(
         }
         RedoAction::Mkdir { path } => {
             let parent = path.parent().unwrap_or(Path::new("")).to_path_buf();
-            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            let name = path
+                .file_name()
+                .ok_or_else(|| OpError::InvalidName("mkdir path has no file name".into()))?
+                .to_string_lossy()
+                .to_string();
             let parent_loc = Location::new(rfa_api::BackendId(1), parent.into_os_string());
             mkdir(backend, parent_loc, &name, job, journal)?;
         }

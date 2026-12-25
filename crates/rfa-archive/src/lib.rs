@@ -435,10 +435,10 @@ fn kind_of(path: &Path) -> Option<Kind> {
         return kind_of_name(base).or_else(|| sniff_kind(path));
     }
     // Comic book archives are often misnamed (a zip called .cbr): trust the content.
-    if [".cbz", ".cbr", ".cb7"].iter().any(|s| n.ends_with(s)) {
-        if let Some(k) = sniff_kind(path) {
-            return Some(k);
-        }
+    if [".cbz", ".cbr", ".cb7"].iter().any(|s| n.ends_with(s))
+        && let Some(k) = sniff_kind(path)
+    {
+        return Some(k);
     }
     kind_of_name(&n)
 }
@@ -467,12 +467,12 @@ fn split_name(name: &str) -> (&str, &str) {
     }
     // x.part1.rar -> stem "x"
     let lower_name = name.to_ascii_lowercase();
-    if let Some(stem) = lower_name.strip_suffix(".rar") {
-        if let Some(i) = stem.rfind(".part") {
-            let digits = &stem[i + 5..];
-            if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-                return (&name[..i], &name[i..]);
-            }
+    if let Some(stem) = lower_name.strip_suffix(".rar")
+        && let Some(i) = stem.rfind(".part")
+    {
+        let digits = &stem[i + 5..];
+        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+            return (&name[..i], &name[i..]);
         }
     }
     let lower = name.to_lowercase();
@@ -650,7 +650,7 @@ fn legal_chars(comp: &str) -> String {
 fn sanitize(name: &str) -> Result<Option<PathBuf>> {
     let n = name.replace('\\', "/");
     if n.starts_with('/') {
-        bail!(crate::tr::tr("Güvensiz arşiv girdisi (mutlak yol): {name}").replace("{name}", &name));
+        bail!(crate::tr::tr("Güvensiz arşiv girdisi (mutlak yol): {name}").replace("{name}", name));
     }
     let mut out = PathBuf::new();
     for comp in n.split('/') {
@@ -658,11 +658,11 @@ fn sanitize(name: &str) -> Result<Option<PathBuf>> {
             continue;
         }
         if comp == ".." || comp.contains('\0') {
-            bail!(crate::tr::tr("Güvensiz arşiv girdisi (yol geçişi): {name}").replace("{name}", &name));
+            bail!(crate::tr::tr("Güvensiz arşiv girdisi (yol geçişi): {name}").replace("{name}", name));
         }
         // Win32 strips trailing dots/spaces, so ".. " would resolve to "..".
         if comp.trim_end_matches(['.', ' ']).is_empty() {
-            bail!(crate::tr::tr("Güvensiz arşiv girdisi (geçersiz ad): {name}").replace("{name}", &name));
+            bail!(crate::tr::tr("Güvensiz arşiv girdisi (geçersiz ad): {name}").replace("{name}", name));
         }
         out.push(windows_safe(&legal_chars(comp)));
     }
@@ -1083,7 +1083,7 @@ impl<'a> Extractor<'a> {
             // first and both cancel buttons looked dead for all of it.
             loop {
                 self.check_cancel()?;
-                let k = r.read(&mut self.buf).with_context(|| crate::tr::tr("Arşiv girdisi okunamadı: {display}").replace("{display}", &display.to_string()))?;
+                let k = r.read(&mut self.buf).with_context(|| crate::tr::tr("Arşiv girdisi okunamadı: {display}").replace("{display}", display))?;
                 if k == 0 {
                     break;
                 }
@@ -1125,7 +1125,7 @@ impl<'a> Extractor<'a> {
                     Ok(k) => k,
                     Err(e) => {
                         self.read_failed = true;
-                        return Err(anyhow::Error::new(e).context(crate::tr::tr("Arşiv girdisi okunamadı: {display}").replace("{display}", &display.to_string())));
+                        return Err(anyhow::Error::new(e).context(crate::tr::tr("Arşiv girdisi okunamadı: {display}").replace("{display}", display)));
                     }
                 };
                 if k == 0 {
@@ -2340,7 +2340,7 @@ fn write_tar_zst(items: &[Item], part: &mut Part, level: u32, ctx: &mut Compress
 fn write_tar_xz(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressCtx) -> Result<()> {
     let mut tb = tar::Builder::new(lzma_rust2::XzWriter::new(
         BufWriter::with_capacity(CHUNK, part),
-        lzma_rust2::XzOptions::with_preset(level.min(9) as u32),
+        lzma_rust2::XzOptions::with_preset(level.min(9)),
     )?);
     for item in items {
         tar_put(&mut tb, item, ctx)?;
@@ -2350,7 +2350,7 @@ fn write_tar_xz(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressC
 }
 
 fn write_tar_bz2(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressCtx) -> Result<()> {
-    let mut bz2 = bzip2::write::BzEncoder::new(BufWriter::with_capacity(CHUNK, part), bzip2::Compression::new(level.min(9) as u32));
+    let mut bz2 = bzip2::write::BzEncoder::new(BufWriter::with_capacity(CHUNK, part), bzip2::Compression::new(level.min(9)));
     let mut tb = tar::Builder::new(&mut bz2);
     for item in items {
         tar_put(&mut tb, item, ctx)?;
@@ -2391,7 +2391,7 @@ fn write_gz(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressCtx) 
 fn write_xz(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressCtx) -> Result<()> {
     let mut xz = lzma_rust2::XzWriter::new(
         BufWriter::with_capacity(CHUNK, part),
-        lzma_rust2::XzOptions::with_preset(level.min(9) as u32),
+        lzma_rust2::XzOptions::with_preset(level.min(9)),
     )?;
     for item in items {
         single_put(&mut xz, item, ctx)?;
@@ -2410,7 +2410,7 @@ fn write_zst(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressCtx)
 }
 
 fn write_bz2(items: &[Item], part: &mut Part, level: u32, ctx: &mut CompressCtx) -> Result<()> {
-    let mut bz2 = bzip2::write::BzEncoder::new(BufWriter::with_capacity(CHUNK, part), bzip2::Compression::new(level.min(9) as u32));
+    let mut bz2 = bzip2::write::BzEncoder::new(BufWriter::with_capacity(CHUNK, part), bzip2::Compression::new(level.min(9)));
     for item in items {
         single_put(&mut bz2, item, ctx)?;
     }

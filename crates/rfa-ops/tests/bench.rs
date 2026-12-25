@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use rfa_api::{BackendId, CancelToken, Location};
 use rfa_fs::DirectFs;
-use rfa_ops::{ConflictPolicy, Journal, OperationsEngine, Trash, JobHandle};
+use rfa_ops::{ConflictPolicy, JobHandle, Journal, Trash};
 use tempfile::tempdir;
 
 fn loc(backend: BackendId, path: &std::path::Path) -> Location {
@@ -25,10 +25,18 @@ fn create_test_files(dir: &std::path::Path, count: usize) -> Vec<PathBuf> {
     let mut paths = Vec::with_capacity(count);
     for i in 0..count {
         let path = dir.join(format!("bench_file_{:05}.txt", i));
-        fs::write(&path, vec![0u8; 1024]).unwrap(); // 1KB files
+        fs::write(&path, [0u8; 1024]).unwrap(); // 1KB files
         paths.push(path);
     }
     paths
+}
+
+fn copy_into_dir(src_dir: &std::path::Path, dst_dir: &std::path::Path, count: usize) {
+    fs::create_dir_all(dst_dir).unwrap();
+    for i in 0..count {
+        let name = format!("bench_file_{:05}.txt", i);
+        fs::copy(src_dir.join(&name), dst_dir.join(&name)).unwrap();
+    }
 }
 
 #[test]
@@ -65,22 +73,21 @@ fn bench_copy_10000_small_files_naive() {
     // Create real test files
     create_test_files(dir.path(), 10000);
 
-    // Naive loop: copy one by one without job handling
-    let cancel = CancelToken::new();
-    let (progress_tx, _rx) = crossbeam_channel::bounded(1000);
-    let job = JobHandle::new(cancel, progress_tx);
-
+    // Naive loop: create 10k files and copy them one at a time with std::fs.
     let start = Instant::now();
     let mut total_bytes = 0u64;
-
-    for i in 0..10000 {
-        let source = loc(BackendId(1), &dir.path().join(format!("bench_file_{:05}.txt", i)));
-        let dest = loc(BackendId(1), &dir.path().join("naive").join(format!("bench_file_{:05}.txt", i)));
-
-        let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
-        if let Ok(bytes) = result {
-            total_bytes += bytes;
-        }
+    let naive_src = dir.path().join("naive_src");
+    let naive_dst = dir.path().join("naive");
+    fs::create_dir_all(&naive_src).unwrap();
+    for i in 0..10_000 {
+        let path = naive_src.join(format!("bench_file_{:05}.txt", i));
+        fs::write(&path, [0u8; 1024]).unwrap();
+        total_bytes += fs::metadata(&path).unwrap().len();
+    }
+    fs::create_dir_all(&naive_dst).unwrap();
+    for i in 0..10_000 {
+        let name = format!("bench_file_{:05}.txt", i);
+        total_bytes += fs::copy(naive_src.join(&name), naive_dst.join(&name)).unwrap();
     }
 
     let elapsed = start.elapsed();
@@ -180,6 +187,8 @@ fn bench_progress_reporting() {
     let (dir, mock, journal, _trash) = setup_bench();
 
     create_test_files(dir.path(), 10000);
+    let _ = mock;
+    let _ = journal;
 
     let source = loc(BackendId(1), dir.path());
     let dest = loc(BackendId(1), &dir.path().join("progress"));
@@ -205,5 +214,3 @@ fn bench_progress_reporting() {
     assert!(updates_per_sec < 50.0); // Allow some burst, but not hundreds
     // Note: on very fast operations, might get 0 updates if completes before first tick
 }
-
-use crossbeam_channel;

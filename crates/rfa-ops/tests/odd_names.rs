@@ -1,11 +1,10 @@
 //! Tests for operations with odd/edge-case filenames.
 
 use std::fs;
-use std::path::PathBuf;
+use std::sync::Arc;
 use rfa_api::{BackendId, CancelToken, Location};
 use rfa_fs::DirectFs;
-use rfa_ops::{ConflictPolicy, Journal, Trash, JobHandle, copy, move_op, delete, rename, mkdir, trash_op};
-use std::sync::Arc;
+use rfa_ops::{ConflictPolicy, JobHandle, Journal, Trash, copy, delete, mkdir, move_op, rename, trash_op};
 use tempfile::tempdir;
 
 fn loc(backend: BackendId, path: &std::path::Path) -> Location {
@@ -64,8 +63,9 @@ fn test_copy_long_names() {
     let (dir, mock, journal, _trash) = setup_odd_names_test();
     let job = make_job();
 
-    // 255 chars (max on most filesystems)
-    let long_name = "a".repeat(250) + ".txt";
+    // 250 chars total so the `copy_` prefix still stays under the 255-byte
+    // filename limit on ext4/Android.
+    let long_name = "a".repeat(246) + ".txt";
     create_test_file(dir.path(), &long_name, b"content");
     let source = loc(BackendId(1), &dir.path().join(&long_name));
     let dest = loc(BackendId(1), &dir.path().join(format!("copy_{}", long_name)));
@@ -224,19 +224,21 @@ fn test_conflict_resolution_unicode() {
     let (dir, mock, journal, _trash) = setup_odd_names_test();
     let job = make_job();
 
-    let name = "冲突文件.txt";
-    create_test_file(dir.path(), name, b"content");
-    let source = loc(BackendId(1), &dir.path().join(name));
-    let dest = loc(BackendId(1), &dir.path().join(name));
+    create_test_file(dir.path(), "源文件.txt", b"content");
+    create_test_file(dir.path(), "冲突文件.txt", b"old");
+    let source = loc(BackendId(1), &dir.path().join("源文件.txt"));
+    let dest = loc(BackendId(1), &dir.path().join("冲突文件.txt"));
 
-    // First copy
+    // First copy with Replace overwrites the existing destination.
     let result1 = copy(&*mock, vec![source.clone()], dest.clone(), ConflictPolicy::Replace, &job, Some(&journal));
     assert!(result1.is_ok());
+    assert_eq!(fs::read_to_string(dir.path().join("冲突文件.txt")).unwrap(), "content");
 
-    // Second copy with KeepBoth should create "冲突文件 (2).txt"
+    // Second copy with KeepBoth should create "冲突文件 (2).txt".
     let result2 = copy(&*mock, vec![source], dest, ConflictPolicy::KeepBoth, &job, Some(&journal));
     assert!(result2.is_ok());
     assert!(result2.unwrap() > 0);
+    assert!(dir.path().join("冲突文件 (2).txt").exists());
 }
 
 #[test]
@@ -286,5 +288,3 @@ fn test_very_deep_paths() {
         println!("Deep path failed as expected: {}", deep_path);
     }
 }
-
-use crossbeam_channel;

@@ -2,12 +2,16 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write, Seek, SeekFrom};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, atomic::{AtomicU32, Ordering}};
-use rfa_api::{CancelToken, FsBackend, FsError, Kind, Location, ReadAt, WriteAt, BackendId};
-use rfa_ops::{ConflictPolicy, Journal, Trash, JobHandle, OperationsEngine};
+use std::sync::{
+    atomic::{AtomicU32, Ordering},
+    Arc, Mutex,
+};
+use rfa_api::{
+    BackendId, CancelToken, FsBackend, FsError, Kind, Location, ReadAt, WriteAt,
+};
 use rfa_fs::DirectFs;
+use rfa_ops::{ConflictPolicy, JobHandle, Journal, OperationsEngine, Trash};
 use tempfile::tempdir;
 
 fn loc(backend: BackendId, path: &std::path::Path) -> Location {
@@ -22,6 +26,9 @@ struct FlakyBackend {
     fail_on_operation: Arc<Mutex<Option<String>>>,
     error_to_return: Arc<Mutex<Option<FsError>>>,
     call_counts: Arc<Mutex<HashMap<String, u32>>>,
+    /// When set, `stat` on this path reports `size + 1` to exercise
+    /// cross-volume verification failure without failing the call.
+    wrong_size_path: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl FlakyBackend {
@@ -32,6 +39,7 @@ impl FlakyBackend {
             fail_on_operation: Arc::new(Mutex::new(None)),
             error_to_return: Arc::new(Mutex::new(None)),
             call_counts: Arc::new(Mutex::new(HashMap::new())),
+            wrong_size_path: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -47,15 +55,13 @@ impl FlakyBackend {
         *self.error_to_return.lock().unwrap() = Some(err);
     }
 
-    fn get_call_count(&self, op: &str) -> u32 {
-        self.call_counts.lock().unwrap().get(op).copied().unwrap_or(0)
+    fn set_wrong_size_path(&self, path: PathBuf) {
+        *self.wrong_size_path.lock().unwrap() = Some(path);
     }
 
     fn should_fail(&self, op: &str, bytes_processed: u64) -> Option<FsError> {
-        if let Some(fail_op) = self.fail_on_operation.lock().unwrap().as_ref() {
-            if fail_op == op {
-                return self.error_to_return.lock().unwrap().clone();
-            }
+        if self.fail_on_operation.lock().unwrap().as_deref() == Some(op) {
+            return self.error_to_return.lock().unwrap().clone();
         }
 
         let fail_after = self.fail_after_bytes.load(Ordering::Relaxed);
@@ -91,7 +97,17 @@ impl FsBackend for FlakyBackend {
         if let Some(err) = self.should_fail("stat", 0) {
             return Err(err);
         }
-        self.inner.stat(at)
+        let mut meta = self.inner.stat(at)?;
+        let wrong_size = self
+            .wrong_size_path
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|p| p.as_os_str() == at.path.as_os_str());
+        if wrong_size {
+            meta.size = meta.size.saturating_add(1);
+        }
+        Ok(meta)
     }
 
     fn open_read(&self, at: &Location) -> Result<Box<dyn ReadAt>, FsError> {
@@ -208,7 +224,7 @@ fn test_copy_no_space() {
     let job = JobHandle::new(cancel, progress_tx);
 
     let result = rfa_ops::copy(&flaky, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
-    assert!(matches!(result, Err(rfa_ops::OpError::Io { code: 28, .. })));
+    assert!(matches!(result, Err(rfa_ops::OpError::OutOfSpace(_))));
 }
 
 #[test]
@@ -255,12 +271,12 @@ fn test_move_cross_volume_verification() {
     create_test_file(dir.path(), "file1.txt", b"hello world test content");
     let flaky = FlakyBackend::new(mock);
 
-    // Make copy succeed but return wrong size
-    flaky.set_fail_on_operation("stat");
-    flaky.set_error(FsError::Other("size mismatch".into()));
-
     let source = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
-    let dest = loc(rfa_api::BackendId(2), &dir.path().join("moved.txt")); // Different backend = cross-volume
+    let dest_path = dir.path().join("moved.txt");
+    let dest = loc(rfa_api::BackendId(2), &dest_path); // Different backend = cross-volume
+
+    // Copy succeeds, but the destination stat reports a wrong size.
+    flaky.set_wrong_size_path(dest_path);
 
     let cancel = CancelToken::new();
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
@@ -268,6 +284,8 @@ fn test_move_cross_volume_verification() {
 
     let result = rfa_ops::move_op(&flaky, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal), None);
     assert!(matches!(result, Err(rfa_ops::OpError::CrossVolumeVerificationFailed(_))));
+    // Source must not be deleted when verification fails.
+    assert!(dir.path().join("file1.txt").exists());
 }
 
 #[test]
@@ -290,10 +308,13 @@ fn test_delete_no_overwrite_without_policy() {
 #[test]
 fn test_conflict_policy_replace() {
     let (dir, mock, journal, _trash) = setup_test_env();
+    let source_path = dir.path().join("file1.txt");
+    let dest_path = dir.path().join("existing.txt");
     create_test_file(dir.path(), "file1.txt", b"hello world test content");
+    create_test_file(dir.path(), "existing.txt", b"old content");
 
-    let source = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
-    let dest = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt")); // Same name = conflict
+    let source = loc(rfa_api::BackendId(1), &source_path);
+    let dest = loc(rfa_api::BackendId(1), &dest_path);
 
     let cancel = CancelToken::new();
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
@@ -301,15 +322,19 @@ fn test_conflict_policy_replace() {
 
     let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Replace, &job, Some(&journal));
     assert!(result.is_ok());
+    assert_eq!(fs::read(&dest_path).unwrap(), b"hello world test content");
 }
 
 #[test]
 fn test_conflict_policy_skip() {
     let (dir, mock, journal, _trash) = setup_test_env();
+    let source_path = dir.path().join("file1.txt");
+    let dest_path = dir.path().join("existing.txt");
     create_test_file(dir.path(), "file1.txt", b"hello world test content");
+    create_test_file(dir.path(), "existing.txt", b"old content");
 
-    let source = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
-    let dest = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
+    let source = loc(rfa_api::BackendId(1), &source_path);
+    let dest = loc(rfa_api::BackendId(1), &dest_path);
 
     let cancel = CancelToken::new();
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
@@ -318,15 +343,19 @@ fn test_conflict_policy_skip() {
     let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::Skip, &job, Some(&journal));
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), 0); // Skipped = 0 bytes
+    assert_eq!(fs::read(&dest_path).unwrap(), b"old content");
 }
 
 #[test]
 fn test_conflict_policy_keep_both() {
     let (dir, mock, journal, _trash) = setup_test_env();
+    let source_path = dir.path().join("file1.txt");
+    let dest_path = dir.path().join("existing.txt");
     create_test_file(dir.path(), "file1.txt", b"hello world test content");
+    create_test_file(dir.path(), "existing.txt", b"old content");
 
-    let source = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
-    let dest = loc(rfa_api::BackendId(1), &dir.path().join("file1.txt"));
+    let source = loc(rfa_api::BackendId(1), &source_path);
+    let dest = loc(rfa_api::BackendId(1), &dest_path);
 
     let cancel = CancelToken::new();
     let (progress_tx, _rx) = crossbeam_channel::bounded(100);
@@ -335,6 +364,8 @@ fn test_conflict_policy_keep_both() {
     let result = rfa_ops::copy(&*mock, vec![source], dest, ConflictPolicy::KeepBoth, &job, Some(&journal));
     assert!(result.is_ok());
     assert!(result.unwrap() > 0); // Should have copied to new name
+    assert_eq!(fs::read(&dest_path).unwrap(), b"old content");
+    assert!(dir.path().join("existing (2).txt").exists());
 }
 
 #[test]
@@ -356,7 +387,6 @@ fn test_rename_conflict() {
 #[test]
 fn test_journal_crash_recovery() {
     let dir = tempdir().unwrap();
-    let mock = Arc::new(DirectFs::new(rfa_api::BackendId(1)));
 
     // Create journal with a pending entry (simulating crash)
     {
@@ -384,7 +414,6 @@ fn test_journal_crash_recovery() {
 #[test]
 fn test_trash_restore_after_crash() {
     let dir = tempdir().unwrap();
-    let mock = Arc::new(DirectFs::new(rfa_api::BackendId(1)));
     let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
 
     // Create a file and trash it
@@ -441,9 +470,12 @@ fn test_operations_engine_fault_injection() {
 
     let job = engine.copy(vec![source], dest, ConflictPolicy::Replace).unwrap();
 
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    for _ in 0..100 {
+        if job.state() == rfa_ops::JobState::Failed || job.state() == rfa_ops::JobState::Completed {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 
     assert_eq!(job.state(), rfa_ops::JobState::Failed);
 }
-
-use crossbeam_channel;

@@ -540,7 +540,7 @@ fn stream_big<W: Write + Seek>(out: &mut Out<W>, w: &mut Written, src: &mut dyn 
     }
     // where the encoder stopped = the end of the data
     out.w.flush()?;
-    let end = out.w.seek(SeekFrom::Current(0))?;
+    let end = out.w.stream_position()?;
     out.pos = end;
     (w.crc, w.size, w.packed) = (crc.finalize(), size, end - data_start);
     let patched = local_header(w, true);

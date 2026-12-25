@@ -127,8 +127,8 @@ pub fn decode_image_preview(
         return Err(PreviewError::Cancelled);
     }
 
-    let decoded = image::load_from_memory(&encoded)
-        .map_err(|e| PreviewError::ImageDecode(e.to_string()))?;
+    let decoded =
+        image::load_from_memory(&encoded).map_err(|e| PreviewError::ImageDecode(e.to_string()))?;
     drop(encoded);
 
     let source_width = decoded.width();
@@ -186,9 +186,13 @@ mod tests {
             .unwrap();
 
         let mut reader = BytesReader(png);
-        let mut preview =
-            decode_image_preview(&mut reader, MAX_ENCODED_IMAGE_BYTES, 32, &CancelToken::new())
-                .unwrap();
+        let mut preview = decode_image_preview(
+            &mut reader,
+            MAX_ENCODED_IMAGE_BYTES,
+            32,
+            &CancelToken::new(),
+        )
+        .unwrap();
 
         assert_eq!((preview.source_width, preview.source_height), (64, 32));
         assert_eq!((preview.width, preview.height), (32, 16));

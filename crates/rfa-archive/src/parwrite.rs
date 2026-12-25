@@ -63,11 +63,11 @@ pub(crate) struct ParWriter {
 pub(crate) fn write_new(wanted: &Path, data: &[u8], mtime: Option<SystemTime>, made: &Mutex<HashSet<PathBuf>>) -> Result<bool> {
     // each folder once (asking the file system again per file costs two calls through the
     // antivirus filter)
-    if let Some(parent) = wanted.parent() {
-        if !made.lock().unwrap().contains(parent) {
-            fs::create_dir_all(parent).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &parent.display().to_string()))?;
-            made.lock().unwrap().insert(parent.to_path_buf());
-        }
+    if let Some(parent) = wanted.parent()
+        && !made.lock().unwrap().contains(parent)
+    {
+        fs::create_dir_all(parent).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &parent.display().to_string()))?;
+        made.lock().unwrap().insert(parent.to_path_buf());
     }
     // the plain name first; only a clash looks for a free one
     let mut target = wanted.to_path_buf();
@@ -86,10 +86,10 @@ pub(crate) fn write_new(wanted: &Path, data: &[u8], mtime: Option<SystemTime>, m
         }
     };
     let res = file.write_all(data).with_context(|| crate::tr::tr("Yazılamadı: {path}").replace("{path}", &target.display().to_string()));
-    if res.is_ok() {
-        if let Some(t) = mtime {
-            let _ = file.set_modified(t);
-        }
+    if res.is_ok()
+        && let Some(t) = mtime
+    {
+        let _ = file.set_modified(t);
     }
     drop(file);
     if let Err(e) = res {

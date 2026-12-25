@@ -49,26 +49,91 @@ impl Language {
         match self {
             Self::Rust => matches!(
                 word,
-                "fn" | "let" | "mut" | "const" | "pub" | "struct" | "enum" | "impl"
-                    | "trait" | "use" | "mod" | "match" | "if" | "else" | "for" | "while"
-                    | "loop" | "return" | "async" | "await" | "where" | "type" | "true" | "false"
+                "fn" | "let"
+                    | "mut"
+                    | "const"
+                    | "pub"
+                    | "struct"
+                    | "enum"
+                    | "impl"
+                    | "trait"
+                    | "use"
+                    | "mod"
+                    | "match"
+                    | "if"
+                    | "else"
+                    | "for"
+                    | "while"
+                    | "loop"
+                    | "return"
+                    | "async"
+                    | "await"
+                    | "where"
+                    | "type"
+                    | "true"
+                    | "false"
             ),
             Self::JavaScript => matches!(
                 word,
-                "function" | "const" | "let" | "var" | "return" | "if" | "else" | "for"
-                    | "while" | "class" | "import" | "export" | "from" | "async" | "await"
-                    | "true" | "false" | "null" | "undefined" | "new"
+                "function"
+                    | "const"
+                    | "let"
+                    | "var"
+                    | "return"
+                    | "if"
+                    | "else"
+                    | "for"
+                    | "while"
+                    | "class"
+                    | "import"
+                    | "export"
+                    | "from"
+                    | "async"
+                    | "await"
+                    | "true"
+                    | "false"
+                    | "null"
+                    | "undefined"
+                    | "new"
             ),
             Self::Python => matches!(
                 word,
-                "def" | "class" | "return" | "if" | "elif" | "else" | "for" | "while"
-                    | "import" | "from" | "as" | "with" | "try" | "except" | "True" | "False"
-                    | "None" | "and" | "or" | "not"
+                "def"
+                    | "class"
+                    | "return"
+                    | "if"
+                    | "elif"
+                    | "else"
+                    | "for"
+                    | "while"
+                    | "import"
+                    | "from"
+                    | "as"
+                    | "with"
+                    | "try"
+                    | "except"
+                    | "True"
+                    | "False"
+                    | "None"
+                    | "and"
+                    | "or"
+                    | "not"
             ),
             Self::Shell => matches!(
                 word,
-                "if" | "then" | "else" | "fi" | "for" | "do" | "done" | "case" | "esac"
-                    | "while" | "function" | "export" | "local" | "return"
+                "if" | "then"
+                    | "else"
+                    | "fi"
+                    | "for"
+                    | "do"
+                    | "done"
+                    | "case"
+                    | "esac"
+                    | "while"
+                    | "function"
+                    | "export"
+                    | "local"
+                    | "return"
             ),
             Self::Json | Self::Toml => matches!(word, "true" | "false" | "null"),
             Self::Plain | Self::Markdown => false,
@@ -138,7 +203,9 @@ pub fn tokenize_line(line: &str, lang: Language) -> Vec<Token> {
             });
         } else if b.is_ascii_digit() {
             let start = i;
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'.' || bytes[i] == b'_') {
+            while i < bytes.len()
+                && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'.' || bytes[i] == b'_')
+            {
                 i += 1;
             }
             tokens.push(Token {
@@ -156,7 +223,11 @@ pub fn tokenize_line(line: &str, lang: Language) -> Vec<Token> {
             } else {
                 TokenKind::Plain
             };
-            tokens.push(Token { kind, start, end: i });
+            tokens.push(Token {
+                kind,
+                start,
+                end: i,
+            });
         } else {
             let start = i;
             let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
@@ -186,8 +257,19 @@ mod tests {
     fn tokenizes_rust_line() {
         let line = r#"let x = 42; // answer"#;
         let tokens = tokenize_line(line, Language::Rust);
-        assert_eq!(tokens[0], Token { kind: TokenKind::Keyword, start: 0, end: 3 });
-        assert!(tokens.iter().any(|t| t.kind == TokenKind::Number && &line[t.start..t.end] == "42"));
+        assert_eq!(
+            tokens[0],
+            Token {
+                kind: TokenKind::Keyword,
+                start: 0,
+                end: 3
+            }
+        );
+        assert!(
+            tokens
+                .iter()
+                .any(|t| t.kind == TokenKind::Number && &line[t.start..t.end] == "42")
+        );
         assert_eq!(tokens.last().unwrap().kind, TokenKind::Comment);
     }
 
@@ -195,7 +277,10 @@ mod tests {
     fn tokenizes_strings_with_escapes() {
         let line = r#"const s = "a\"b";"#;
         let tokens = tokenize_line(line, Language::JavaScript);
-        let s = tokens.iter().find(|t| t.kind == TokenKind::StringLit).unwrap();
+        let s = tokens
+            .iter()
+            .find(|t| t.kind == TokenKind::StringLit)
+            .unwrap();
         assert_eq!(&line[s.start..s.end], r#""a\"b""#);
     }
 }

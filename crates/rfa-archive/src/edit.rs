@@ -438,10 +438,10 @@ impl Read for Copying<'_, '_> {
 
 impl Seek for Copying<'_, '_> {
     fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        if let SeekFrom::Start(p) = to {
-            if self.src.at == Some(p) {
-                return Ok(p);
-            }
+        if let SeekFrom::Start(p) = to
+            && self.src.at == Some(p)
+        {
+            return Ok(p);
         }
         let p = self.src.r.seek(to)?;
         self.src.at = Some(p);
@@ -778,6 +778,7 @@ fn rewrite_tar(
 }
 
 /// Copies the old tar entries (minus the removed ones) into a new builder, then the new items.
+#[allow(clippy::too_many_arguments)]
 fn tar_copy<W: Write, R: Read>(
     w: W,
     ar: &mut tar::Archive<R>,

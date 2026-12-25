@@ -61,11 +61,9 @@ pub struct ArchivePreviewEntry {
 pub fn classify_extension(ext: &str) -> PreviewKind {
     match ext.to_ascii_lowercase().as_str() {
         "jpg" | "jpeg" | "png" | "webp" | "bmp" | "gif" => PreviewKind::Image,
-        "txt" | "md" | "markdown" | "rs" | "js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs"
-        | "py" | "sh" | "bash" | "zsh" | "json" | "toml" | "ini" | "yaml" | "yml"
-        | "xml" | "html" | "css" | "csv" | "log" | "kt" | "java" | "c" | "h" | "cpp" => {
-            PreviewKind::Text
-        }
+        "txt" | "md" | "markdown" | "rs" | "js" | "jsx" | "ts" | "tsx" | "mjs" | "cjs" | "py"
+        | "sh" | "bash" | "zsh" | "json" | "toml" | "ini" | "yaml" | "yml" | "xml" | "html"
+        | "css" | "csv" | "log" | "kt" | "java" | "c" | "h" | "cpp" => PreviewKind::Text,
         "zip" | "7z" | "tar" | "gz" | "zst" | "rar" | "iso" => PreviewKind::Archive,
         "pdf" | "mp3" | "wav" | "flac" | "ogg" | "m4a" | "mp4" | "mkv" | "webm" | "mov" => {
             PreviewKind::ExternalHandoff

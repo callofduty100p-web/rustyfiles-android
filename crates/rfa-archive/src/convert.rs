@@ -163,7 +163,7 @@ fn through_folder(
 /// What the members are read from.
 enum Source {
     /// ZIP, 7z or RAR through our own reader: decoded in order, every checksum verified.
-    Own(rarchive::Archive),
+    Own(Box<rarchive::Archive>),
     Tar(Kind),
 }
 
@@ -178,7 +178,7 @@ impl Source {
                 if a.needs_password() {
                     return Err(PasswordError::Required.into());
                 }
-                Ok(Some(Source::Own(a)))
+                Ok(Some(Source::Own(Box::new(a))))
             }
             k if is_tar(k) => Ok(Some(Source::Tar(k))),
             _ => Ok(None),
@@ -210,14 +210,16 @@ impl Source {
                 let r = tar_walk(*kind, archive, &mut |m, data, read| {
                     let is_dir = m.is_dir;
                     put(Msg::Member(m))?;
-                    while !is_dir {
-                        let mut chunk = Vec::with_capacity(CHUNK);
-                        let n = (&mut *data).take(CHUNK as u64).read_to_end(&mut chunk).context(crate::tr::tr("Tar girdisi okunamadı"))?;
-                        packed.store(read.get(), Ordering::Relaxed);
-                        if n == 0 {
-                            break;
+                    if !is_dir {
+                        loop {
+                            let mut chunk = Vec::with_capacity(CHUNK);
+                            let n = (&mut *data).take(CHUNK as u64).read_to_end(&mut chunk).context(crate::tr::tr("Tar girdisi okunamadı"))?;
+                            packed.store(read.get(), Ordering::Relaxed);
+                            if n == 0 {
+                                break;
+                            }
+                            put(Msg::Data(chunk))?;
                         }
-                        put(Msg::Data(chunk))?;
                     }
                     put(Msg::End)
                 });
@@ -297,7 +299,9 @@ impl rarchive::Sink for ChanSink {
 }
 
 /// A tar's folders and files as its extraction takes them (links left out, their names checked), with the compressed bytes read.
-fn tar_walk(kind: Kind, archive: &Path, each: &mut dyn FnMut(Member, &mut dyn Read, &Cell<u64>) -> Result<()>) -> Result<()> {
+type TarEach<'a> = dyn FnMut(Member, &mut dyn Read, &Cell<u64>) -> Result<()> + 'a;
+
+fn tar_walk(kind: Kind, archive: &Path, each: &mut TarEach<'_>) -> Result<()> {
     let read = std::rc::Rc::new(Cell::new(0u64));
     let mut ar = tar::Archive::new(open_stream(kind, archive, read.clone())?);
     for e in ar.entries().context(crate::tr::tr("Tar okunamadı"))? {
@@ -455,8 +459,8 @@ fn write_tar(format: Format, s: &mut Stream, part: &mut Part, level: u32) -> Res
     match format {
         Format::TarZst => tar_members(zstd_encoder(out, level)?, s)?.finish()?.flush()?,
         Format::TarGz => tar_members(crate::pardeflate::ParGz::new(out, level)?, s)?.finish()?.flush()?,
-        Format::TarXz => tar_members(lzma_rust2::XzWriter::new(out, lzma_rust2::XzOptions::with_preset(level.min(9) as u32))?, s)?.finish()?.flush()?,
-        Format::TarBz2 => tar_members(bzip2::write::BzEncoder::new(out, bzip2::Compression::new(level.min(9) as u32)), s)?.finish()?.flush()?,
+        Format::TarXz => tar_members(lzma_rust2::XzWriter::new(out, lzma_rust2::XzOptions::with_preset(level.min(9)))?, s)?.finish()?.flush()?,
+        Format::TarBz2 => tar_members(bzip2::write::BzEncoder::new(out, bzip2::Compression::new(level.min(9))), s)?.finish()?.flush()?,
         _ => tar_members(out, s)?.flush()?,
     }
     Ok(())
@@ -466,7 +470,9 @@ fn write_tar(format: Format, s: &mut Stream, part: &mut Part, level: u32) -> Res
 fn write_single(format: Format, s: &mut Stream, part: &mut Part, level: u32) -> Result<()> {
     let out = BufWriter::with_capacity(CHUNK, part);
     // Get the first (and only) member
-    let Some(m) = s.next_member()? else { return Ok(()); };
+    if s.next_member()?.is_none() {
+        return Ok(());
+    }
     match format {
         Format::Gz => {
             let mut enc = crate::pardeflate::ParGz::new(out, level)?;
@@ -474,7 +480,7 @@ fn write_single(format: Format, s: &mut Stream, part: &mut Part, level: u32) -> 
             enc.finish()?.flush()?;
         }
         Format::Xz => {
-            let mut xz = lzma_rust2::XzWriter::new(out, lzma_rust2::XzOptions::with_preset(level.min(9) as u32))?;
+            let mut xz = lzma_rust2::XzWriter::new(out, lzma_rust2::XzOptions::with_preset(level.min(9)))?;
             std::io::copy(&mut *s, &mut xz)?;
             xz.finish()?.flush()?;
         }
@@ -484,7 +490,7 @@ fn write_single(format: Format, s: &mut Stream, part: &mut Part, level: u32) -> 
             enc.finish()?.flush()?;
         }
         Format::Bz2 => {
-            let mut bz2 = bzip2::write::BzEncoder::new(out, bzip2::Compression::new(level.min(9) as u32));
+            let mut bz2 = bzip2::write::BzEncoder::new(out, bzip2::Compression::new(level.min(9)));
             std::io::copy(&mut *s, &mut bz2)?;
             bz2.finish()?.flush()?;
         }

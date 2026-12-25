@@ -74,7 +74,7 @@ impl From<std::io::Error> for OpError {
 }
 
 /// Conflict resolution policy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, Default)]
 pub enum ConflictPolicy {
     /// Replace the existing file.
     Replace,
@@ -82,16 +82,9 @@ pub enum ConflictPolicy {
     Skip,
     /// Keep both files by renaming the new one (e.g., "file (2).txt").
     KeepBoth,
-    /// Ask the user (not used in automatic mode).
+    /// Ask the user (not used in automatic mode). Safe default: prompt rather than replace.
+    #[default]
     Ask,
-}
-
-impl Default for ConflictPolicy {
-    #[allow(clippy::derivable_impls)]
-    // `Ask` is the safe default (prompt the user); `#[derive(Default)]` would pick `Replace`.
-    fn default() -> Self {
-        ConflictPolicy::Ask
-    }
 }
 
 /// Conflict error with resolution options.
