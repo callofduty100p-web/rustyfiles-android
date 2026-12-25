@@ -212,4 +212,17 @@ mod tests {
         assert_eq!(preview.buffer_bytes(), 0);
         assert!(preview.pixels().is_none());
     }
+
+    #[test]
+    fn returns_image_decode_error_on_corrupt_bytes() {
+        let mut reader = BytesReader(b"not an image at all".to_vec());
+        let err = decode_image_preview(
+            &mut reader,
+            MAX_ENCODED_IMAGE_BYTES,
+            2048,
+            &CancelToken::new(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, PreviewError::ImageDecode(_)));
+    }
 }
