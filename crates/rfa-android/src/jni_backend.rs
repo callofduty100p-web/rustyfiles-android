@@ -322,6 +322,48 @@ impl NativeBackend for JniBackend {
     fn multicast_lock(&self, held: bool) {
         let _ = call_void("multicastLock", "(Z)V", &[Arg::Bool(held)]);
     }
+
+    // --- Keystore (WP-13) ---
+    // Stubs: the Java-side Android Keystore bridge methods are wired up in
+    // WP-8's Java `Bridge` class. These JNI calls are placeholders returning
+    // "not yet implemented" until the Java side is connected.
+    fn keystore_store(
+        &self,
+        _handle_id: &str,
+        _handle_label: &str,
+        _handle_username: &str,
+        _password: Option<&str>,
+        _private_key_pem: Option<&str>,
+        _private_key_passphrase: Option<&str>,
+    ) -> Result<(), FsError> {
+        Err(FsError::Unsupported(
+            "keystore store not yet implemented on NativeBackend".into(),
+        ))
+    }
+
+    fn keystore_retrieve(&self, _handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
+        Err(FsError::Unsupported(
+            "keystore retrieve not yet implemented on NativeBackend".into(),
+        ))
+    }
+
+    fn keystore_delete(&self, _handle_id: &str) -> Result<(), FsError> {
+        Err(FsError::Unsupported(
+            "keystore delete not yet implemented on NativeBackend".into(),
+        ))
+    }
+
+    fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
+        Err(FsError::Unsupported(
+            "keystore list not yet implemented on NativeBackend".into(),
+        ))
+    }
+
+    fn keystore_exists(&self, _handle_id: &str) -> Result<bool, FsError> {
+        Err(FsError::Unsupported(
+            "keystore exists not yet implemented on NativeBackend".into(),
+        ))
+    }
 }
 
 impl ShellBackend for JniBackend {

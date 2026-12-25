@@ -66,4 +66,31 @@ pub trait NativeBackend: Send + Sync {
 
     fn on_low_memory(&self, callback: Box<dyn Fn() + Send + Sync>);
     fn multicast_lock(&self, held: bool);
+
+    // --- Keystore (WP-13) ---
+    /// Store credentials in the Android Keystore.
+    fn keystore_store(
+        &self,
+        handle_id: &str,
+        handle_label: &str,
+        handle_username: &str,
+        password: Option<&str>,
+        private_key_pem: Option<&str>,
+        private_key_passphrase: Option<&str>,
+    ) -> Result<(), FsError>;
+
+    /// Retrieve credentials from the Android Keystore by handle ID.
+    /// Returns (password, private_key_pem, private_key_passphrase).
+    fn keystore_retrieve(&self, handle_id: &str)
+        -> Result<(Option<String>, Option<String>, Option<String>), FsError>;
+
+    /// Delete credentials from the Android Keystore by handle ID.
+    fn keystore_delete(&self, handle_id: &str) -> Result<(), FsError>;
+
+    /// List all credential handles in the Android Keystore.
+    /// Returns Vec<(id, label, username)>.
+    fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError>;
+
+    /// Check if a credential exists in the Android Keystore.
+    fn keystore_exists(&self, handle_id: &str) -> Result<bool, FsError>;
 }

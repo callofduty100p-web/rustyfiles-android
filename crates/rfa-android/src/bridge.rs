@@ -205,3 +205,43 @@ impl<B: NativeBackend> Platform for AndroidBridge<B> {
         self.backend.multicast_lock(held);
     }
 }
+
+// --- Keystore passthrough (WP-13) ---
+// AndroidBridge exposes the NativeBackend keystore methods so that
+// rfa-net's AndroidKeystore can delegate to the Java-side Bridge.
+impl<B: NativeBackend> AndroidBridge<B> {
+    fn keystore_store(
+        &self,
+        handle_id: &str,
+        handle_label: &str,
+        handle_username: &str,
+        password: Option<&str>,
+        private_key_pem: Option<&str>,
+        private_key_passphrase: Option<&str>,
+    ) -> Result<(), FsError> {
+        self.backend.keystore_store(
+            handle_id,
+            handle_label,
+            handle_username,
+            password,
+            private_key_pem,
+            private_key_passphrase,
+        )
+    }
+
+    fn keystore_retrieve(&self, handle_id: &str) -> Result<(Option<String>, Option<String>, Option<String>), FsError> {
+        self.backend.keystore_retrieve(handle_id)
+    }
+
+    fn keystore_delete(&self, handle_id: &str) -> Result<(), FsError> {
+        self.backend.keystore_delete(handle_id)
+    }
+
+    fn keystore_list(&self) -> Result<Vec<(String, String, String)>, FsError> {
+        self.backend.keystore_list()
+    }
+
+    fn keystore_exists(&self, handle_id: &str) -> Result<bool, FsError> {
+        self.backend.keystore_exists(handle_id)
+    }
+}

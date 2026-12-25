@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crate::credentials::{CredentialHandle, Keystore, SecretCredentials};
+use crate::credentials::{AuthMethod, CredentialHandle, Keystore, SecretCredentials};
 
 #[cfg(feature = "net")]
 use rfa_android::bridge::AndroidBridge;
@@ -35,27 +35,52 @@ impl<B: NativeBackend> AndroidKeystore<B> {
 
 #[cfg(feature = "net")]
 impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
-    fn store(&self, _handle: &CredentialHandle, _secret: &SecretCredentials) -> Result<(), String> {
-        // Delegate to Java Bridge.storeNetworkCredential
-        // The Java side uses AndroidKeyStore to encrypt and store
-        // Keystore store not yet implemented on NativeBackend
-        Err("keystore store not yet implemented on NativeBackend".into())
+    fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
+        // Delegate to Java Bridge.storeNetworkCredential via AndroidBridge.
+        // The Java side uses AndroidKeyStore to encrypt and store.
+        self._bridge.keystore_store(
+            &handle.id,
+            &handle.label,
+            &handle.username,
+            secret.get_password().map(|s| s as &str),
+            secret.get_private_key_pem(),
+            secret.get_private_key_passphrase(),
+        ).map_err(|e| e.to_string())
     }
 
-    fn retrieve(&self, _id: &str) -> Result<SecretCredentials, String> {
-        Err("keystore retrieve not yet implemented on NativeBackend".into())
+    fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
+        let (password, private_key_pem, private_key_passphrase) = self._bridge.keystore_retrieve(id)
+            .map_err(|e| e.to_string())?;
+        if let Some(pwd) = password {
+            Ok(SecretCredentials::new_password(pwd))
+        } else if let Some(pem) = private_key_pem {
+            Ok(SecretCredentials::new_public_key(pem, private_key_passphrase))
+        } else {
+            Err("keystore retrieve: empty credential".into())
+        }
     }
 
-    fn delete(&self, _id: &str) -> Result<(), String> {
-        Err("keystore delete not yet implemented on NativeBackend".into())
+    fn delete(&self, id: &str) -> Result<(), String> {
+        self._bridge.keystore_delete(id).map_err(|e| e.to_string())
     }
 
     fn list(&self) -> Result<Vec<CredentialHandle>, String> {
-        Err("keystore list not yet implemented on NativeBackend".into())
+        let entries = self._bridge.keystore_list().map_err(|e| e.to_string())?;
+        Ok(entries
+            .into_iter()
+            .map(|(id, label, username)| CredentialHandle {
+                id,
+                label,
+                username,
+                auth_method: AuthMethod::Password,
+                host: String::new(),
+                port: 0,
+            })
+            .collect())
     }
 
-    fn exists(&self, _id: &str) -> Result<bool, String> {
-        Err("keystore exists not yet implemented on NativeBackend".into())
+    fn exists(&self, id: &str) -> Result<bool, String> {
+        self._bridge.keystore_exists(id).map_err(|e| e.to_string())
     }
 }
 

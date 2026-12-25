@@ -8,6 +8,7 @@ description = "Bounded quick preview (image, windowed text/code, archive summary
 
 [dependencies]
 rfa-api = { path = "../rfa-api", default-features = false }
+rfa-archive = { path = "../rfa-archive", default-features = false }
 encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 thiserror = "1.0"

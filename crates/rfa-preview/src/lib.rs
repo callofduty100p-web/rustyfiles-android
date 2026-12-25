@@ -13,6 +13,7 @@ pub mod image_view;
 pub mod text;
 
 use rfa_api::FsError;
+use std::path::Path;
 use thiserror::Error;
 
 pub use encoding::{DetectedEncoding, decode_bytes, detect_encoding, looks_binary};
@@ -72,6 +73,25 @@ pub fn classify_extension(ext: &str) -> PreviewKind {
     }
 }
 
+/// List archive members as [`ArchivePreviewEntry`] values for preview display.
+///
+/// Delegates to [`rfa_archive::list`] and converts each entry. Errors are
+/// mapped to [`PreviewError::Fs`].
+pub fn preview_archive_entries(
+    path: &Path,
+) -> Result<Vec<ArchivePreviewEntry>, PreviewError> {
+    let entries = rfa_archive::list(path)
+        .map_err(|e| PreviewError::Fs(FsError::Other(e.to_string().into())))?;
+    Ok(entries
+        .into_iter()
+        .map(|e| ArchivePreviewEntry {
+            path: e.path,
+            size: e.size,
+            is_dir: e.is_dir,
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +104,11 @@ mod tests {
         assert_eq!(classify_extension("pdf"), PreviewKind::ExternalHandoff);
         assert_eq!(classify_extension("mp4"), PreviewKind::ExternalHandoff);
         assert_eq!(classify_extension("bin"), PreviewKind::Unsupported);
+    }
+
+    #[test]
+    fn preview_archive_entries_nonexistent_file() {
+        let result = preview_archive_entries(Path::new("/nonexistent/archive.zip"));
+        assert!(result.is_err());
     }
 }
