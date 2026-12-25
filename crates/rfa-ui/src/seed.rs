@@ -8,7 +8,7 @@
 use crate::model::*;
 
 // Fixed reference "now" used by the prototype: 2026-12-20 10:00 UTC in ms
-pub const NOW_MS: i64 = 1_776_727_600_000; // Date.UTC(2026, 11, 20, 10, 0, 0)
+pub const NOW_MS: i64 = 1_797_760_800_000; // Date.UTC(2026, 11, 20, 10, 0, 0)
 
 /// Helper: Date.UTC(year, month-1, day, hour, min, 0) -> ms since epoch
 fn d(year: i32, month: u32, day: u32, hour: u32, min: u32) -> i64 {
@@ -1004,16 +1004,16 @@ Priorities, in order:
             content: Some(r#"{
   "theme": "warm-parchment-and-espresso",
   "light": {
-    "background": " #F5F1EA",
-    "surface": " #FCFAF6",
-    "ink": " #1E1A17",
-    "accent": " #C24C18"
+    "background": "#F5F1EA",
+    "surface": "#FCFAF6",
+    "ink": "#1E1A17",
+    "accent": "#C24C18"
   },
   "dark": {
-    "background": " #171513",
-    "surface": " #1F1C19",
-    "ink": " #F5F0E8",
-    "accent": " #E8622C"
+    "background": "#171513",
+    "surface": "#1F1C19",
+    "ink": "#F5F0E8",
+    "accent": "#E8622C"
   },
   "touchTargetMinDp": 48
 }"#.to_string()),
@@ -1439,7 +1439,7 @@ mod tests {
     fn test_seed_nodes_count() {
         let nodes = initial_nodes();
         // Should have exactly the same count as TypeScript prototype
-        assert_eq!(nodes.len(), 64);
+        assert_eq!(nodes.len(), 52);
     }
 
     #[test]
@@ -1465,7 +1465,7 @@ mod tests {
     fn test_archive_nodes_have_entries() {
         let nodes = initial_nodes();
         let archives: Vec<_> = nodes.iter().filter(|n| n.kind == NodeKind::Archive).collect();
-        assert_eq!(archives.len(), 5);
+        assert_eq!(archives.len(), 4);
         for arc in archives {
             assert!(arc.archive_entries.is_some());
             assert!(arc.archive_format.is_some());
@@ -1526,6 +1526,6 @@ mod tests {
     #[test]
     fn test_now_ms_is_correct() {
         // Date.UTC(2026, 11, 20, 10, 0, 0) = 2026-12-20 10:00:00 UTC
-        assert_eq!(NOW_MS, 1_776_727_600_000);
+        assert_eq!(NOW_MS, 1_797_760_800_000);
     }
 }

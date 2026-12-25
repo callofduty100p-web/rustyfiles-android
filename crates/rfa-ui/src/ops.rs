@@ -47,12 +47,11 @@ pub fn list_children(
 fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
     let mult = if dir == SortDir::Asc { 1 } else { -1 };
     nodes.sort_by(|a, b| {
-        // Directories always sort before files
+        // Directories always sort before files (independent of sort direction, as in fsOps.ts).
         let a_is_dir = if a.kind == NodeKind::Dir { 0 } else { 1 };
         let b_is_dir = if b.kind == NodeKind::Dir { 0 } else { 1 };
         if a_is_dir != b_is_dir {
-            let dir_cmp = a_is_dir.cmp(&b_is_dir);
-            return if mult == 1 { dir_cmp } else { dir_cmp.reverse() };
+            return a_is_dir.cmp(&b_is_dir);
         }
 
         let cmp = match field {
@@ -68,7 +67,13 @@ fn sort_nodes(nodes: &mut [FsNode], field: SortField, dir: SortDir) {
                     .then_with(|| natural_compare(&a.name, &b.name))
             }
         };
-        if mult == 1 { cmp } else { cmp.reverse() }
+        if cmp == std::cmp::Ordering::Equal {
+            natural_compare(&a.name, &b.name)
+        } else if mult == 1 {
+            cmp
+        } else {
+            cmp.reverse()
+        }
     });
 }
 
@@ -901,7 +906,7 @@ mod tests {
     fn test_list_children() {
         let nodes = initial_nodes();
         let children = list_children(&nodes, ROOT_INTERNAL_ID, false, SortField::Name, SortDir::Asc);
-        assert_eq!(children.len(), 6); // Download, Pictures, Documents, Music, RustyFiles, .cache(hidden)
+        assert_eq!(children.len(), 5); // Download, Pictures, Documents, Music, RustyFiles (.cache is hidden)
         assert_eq!(children[0].name, "Documents"); // folders first, alphabetical
     }
 
@@ -939,7 +944,7 @@ mod tests {
     #[test]
     fn test_count_direct_children() {
         let nodes = initial_nodes();
-        assert_eq!(count_direct_children(&nodes, "dir:download", false), 4);
+        assert_eq!(count_direct_children(&nodes, "dir:download", false), 3);
     }
 
     #[test]
@@ -997,9 +1002,9 @@ mod tests {
     #[test]
     fn test_find_conflict() {
         let nodes = initial_nodes();
-        let conflict = find_conflict(&nodes, &["f:inv1".to_string()], "dir:invoices", TransferMode::Copy);
+        let conflict = find_conflict(&nodes, &["f:inv3".to_string()], "dir:invoices_march", TransferMode::Copy);
         assert!(conflict.is_some());
-        assert_eq!(conflict.unwrap().existing_name, "invoice_2026-01.pdf");
+        assert_eq!(conflict.unwrap().existing_name, "invoice_2026-03.pdf");
     }
 
     #[test]
@@ -1007,30 +1012,30 @@ mod tests {
         let nodes = initial_nodes();
         let (new_nodes, journal) = apply_transfer_with_policy(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
             ConflictPolicy::KeepBoth,
             5000,
         ).unwrap();
         assert_eq!(journal.kind, JournalKind::Copy);
-        // Should have created "invoice_2026-01 (2).pdf"
-        let copied = new_nodes.iter().find(|n| n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-01 (2).pdf");
+        // Should have created "invoice_2026-03 (2).pdf"
+        let copied = new_nodes.iter().find(|n| n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-03 (2).pdf");
         assert!(copied.is_some());
     }
 
     #[test]
     fn test_apply_transfer_with_policy_copy_skip() {
         let nodes = initial_nodes();
-        let (_new_nodes, journal) = apply_transfer_with_policy(
+        let err = apply_transfer_with_policy(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
             ConflictPolicy::Skip,
             5001,
-        ).unwrap();
-        assert_eq!(journal.label, "No items transferred."); // should error
+        ).expect_err("skipping the only conflicting item should transfer nothing");
+        assert_eq!(err, "No items transferred.");
     }
 
     #[test]
@@ -1038,7 +1043,7 @@ mod tests {
         let nodes = initial_nodes();
         let (new_nodes, _) = apply_transfer_with_policy(
             &nodes,
-            &["f:inv1".to_string()],
+            &["f:inv3".to_string()],
             "dir:invoices_march",
             TransferMode::Copy,
             ConflictPolicy::Replace,
@@ -1047,7 +1052,7 @@ mod tests {
         // Original in march should be replaced
         let in_march = new_nodes.iter().find(|n| n.parent_id.as_deref() == Some("dir:invoices_march") && n.name == "invoice_2026-03.pdf");
         assert!(in_march.is_some());
-        assert_eq!(in_march.unwrap().size, 1_258_291); // size from f:inv1
+        assert_eq!(in_march.unwrap().size, 1_240_120); // size from f:inv3
     }
 
     #[test]

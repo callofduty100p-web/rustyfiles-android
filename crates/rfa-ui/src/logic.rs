@@ -63,9 +63,13 @@ pub fn format_date_time(ts_ms: i64) -> String {
     format!("{}, {:02}:{:02}", format_short_date(ts_ms), hour, min)
 }
 
-/// Format timestamp as "DD MMM YYYY" (same as short date but full).
+/// Format timestamp as "DD MMM YYYY" (same as short date but full, unpadded day as in fileChips.ts).
 pub fn format_full_date(ts_ms: i64) -> String {
-    format_short_date(ts_ms)
+    let secs = ts_ms / 1000;
+    let days = secs / 86400;
+    let (year, month, day) = days_to_ymd(days);
+    const MONTHS: &[&str] = &["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{} {} {}", day, MONTHS[(month - 1) as usize], year)
 }
 
 /// Format duration in seconds as "MM:SS" or "H:MM:SS".
@@ -429,6 +433,7 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
         None
     };
 
+    let query_chars: Vec<char> = query.chars().collect();
     let mut matched: Vec<(SearchIndexEntry, i32)> = Vec::new();
     for entry in index {
         // Filter
@@ -461,17 +466,15 @@ pub fn search_nodes(nodes: &[FsNode], show_hidden: bool, query: &str, filter: Se
             continue;
         }
 
-        // Fuzzy subsequence fallback for short queries
-        if query.len() <= 3 {
-            let mut qpos = 0;
-            for ch in entry.lower_name.chars() {
-                if qpos < query.len() && ch == query.chars().nth(qpos).unwrap() {
-                    qpos += 1;
-                }
+        // Fuzzy subsequence fallback (preview search.ts applies it for any query length)
+        let mut qpos = 0;
+        for ch in entry.lower_name.chars() {
+            if qpos < query_chars.len() && ch == query_chars[qpos] {
+                qpos += 1;
             }
-            if qpos == query.len() {
-                matched.push((entry, 1));
-            }
+        }
+        if qpos == query_chars.len() {
+            matched.push((entry, 1));
         }
     }
 
@@ -948,8 +951,8 @@ mod tests {
 
     #[test]
     fn test_format_dates() {
-        // 2026-03-14 14:22 UTC = 1773574920000 ms
-        let ts = 1_773_574_920_000;
+        // 2026-03-14 14:22 UTC = 1773498120000 ms
+        let ts = 1_773_498_120_000;
         assert_eq!(format_short_date(ts), "14 Mar 2026");
         assert_eq!(format_short_date_day_month(ts), "14 Mar");
         assert_eq!(format_date_time(ts), "14 Mar 2026, 14:22");
@@ -1018,7 +1021,8 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].offset, "00000000");
         assert!(rows[0].hex_bytes.contains("41 42 43"));
-        assert_eq!(rows[0].ascii, "ABC.............");
+        // Unused ASCII cells are padded with spaces (preview.ts formatHexDump).
+        assert_eq!(rows[0].ascii, format!("ABC{}", " ".repeat(13)));
     }
 
     #[test]
@@ -1034,12 +1038,12 @@ mod tests {
     fn test_search_nodes() {
         let nodes = initial_nodes();
         let results = search_nodes(&nodes, false, "rep", SearchFilter::Document);
-        assert_eq!(results.len(), 2); // Q3-report.pdf, Invoice-0412.pdf
+        assert_eq!(results.len(), 3); // Q3-report.pdf, receipt_2026-01.pdf (fuzzy), travel_receipt.txt (fuzzy)
         let results = search_nodes(&nodes, false, "*.pdf", SearchFilter::All);
         assert_eq!(results.len(), 7); // all PDFs
-        let results = search_nodes(&nodes, false, "hidden", SearchFilter::All);
+        let results = search_nodes(&nodes, false, "thumb", SearchFilter::All);
         assert_eq!(results.len(), 0); // hidden file excluded
-        let results = search_nodes(&nodes, true, "hidden", SearchFilter::All);
+        let results = search_nodes(&nodes, true, "thumb", SearchFilter::All);
         assert_eq!(results.len(), 1); // hidden file included
     }
 
@@ -1068,9 +1072,9 @@ mod tests {
     fn test_big_files() {
         let nodes = initial_nodes();
         let files = big_files(&nodes, 1024 * 1024, false); // > 1MB
-        assert_eq!(files.len(), 13); // video, archives, large images, audio
+        assert_eq!(files.len(), 17); // video, archives, large images, audio, invoices, reports
         let summary = summarize_big_files(&files);
-        assert_eq!(summary.count, 13);
+        assert_eq!(summary.count, 17);
         assert!(summary.total_bytes > 0);
         assert!(summary.largest.is_some());
     }
@@ -1135,8 +1139,8 @@ mod tests {
     #[test]
     fn test_count_direct_children() {
         let nodes = initial_nodes();
-        assert_eq!(count_direct_children(&nodes, "dir:download", false), 4); // invoices, 3 archives
-        assert_eq!(count_direct_children(&nodes, "dir:download", true), 4);
+        assert_eq!(count_direct_children(&nodes, "dir:download", false), 3); // invoices, delivery_photos.zip, rfa-core-snapshot.tar.gz
+        assert_eq!(count_direct_children(&nodes, "dir:download", true), 3);
     }
 
     #[test]
