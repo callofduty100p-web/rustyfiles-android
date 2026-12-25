@@ -97,7 +97,7 @@ impl NameIndex {
                 return None;
             }
             parts.push(self.names.get(name_id.0 as usize)?.as_ref());
-            current = self.parents.get(current.0 as usize)?.clone();
+            current = *self.parents.get(current.0 as usize)?;
         }
         parts.reverse();
         Some(parts.join("/"))
@@ -198,6 +198,7 @@ impl NameIndex {
     }
 
     /// Sets the parent of a node (for moves).
+    #[allow(dead_code)]
     pub(super) fn set_parent(&mut self, node: NodeId, parent: NodeId) -> bool {
         if let Some(p) = self.parents.get_mut(node.0 as usize) {
             *p = parent;
@@ -354,6 +355,10 @@ impl OwnedNameIndex {
 
     pub fn len(&self) -> usize {
         self.header.entry_count as usize
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.header.entry_count == 0
     }
 
     pub fn valid_len(&self) -> u32 {

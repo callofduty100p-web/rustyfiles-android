@@ -208,6 +208,7 @@ impl Crawler {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run_crawler(
         config: CrawlConfig,
         index: Arc<parking_lot::RwLock<NameIndex>>,
@@ -596,6 +597,7 @@ impl IndexBuilder {
 
 pub struct BuilderSink<'a> {
     index: &'a mut NameIndex,
+    #[allow(dead_code)]
     config: IndexBuildConfig,
     entries_processed: usize,
     entries_added: usize,
@@ -658,6 +660,7 @@ impl rfa_api::ListingSink for BuilderSink<'_> {
 
 struct RefreshSink<'a> {
     index: &'a mut NameIndex,
+    #[allow(dead_code)]
     config: IndexBuildConfig,
     parent_node: NodeId,
     changes: usize,

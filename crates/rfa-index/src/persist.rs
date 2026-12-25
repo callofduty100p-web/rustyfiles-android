@@ -342,7 +342,7 @@ impl IndexPersistence {
         writer.write_all(&0u32.to_le_bytes())?; // root_count = 0
 
         // Compute checksum and rewrite header
-        let end_pos = writer.stream_position()?;
+        let _end_pos = writer.stream_position()?;
         writer.flush()?;
         writer.seek(SeekFrom::Start(0))?;
 

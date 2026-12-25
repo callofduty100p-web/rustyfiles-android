@@ -53,18 +53,14 @@ impl Query {
         let mut turkish = false;
 
         // Check for flags
-        let input = if input.starts_with("case:") {
+        let input = input.strip_prefix("case:").map_or(input, |rest| {
             case_sensitive = true;
-            &input[5..]
-        } else {
-            input
-        };
-        let input = if input.starts_with("tr:") {
+            rest
+        });
+        let input = input.strip_prefix("tr:").map_or(input, |rest| {
             turkish = true;
-            &input[3..]
-        } else {
-            input
-        };
+            rest
+        });
 
         for part in input.split_whitespace() {
             if part.is_empty() {

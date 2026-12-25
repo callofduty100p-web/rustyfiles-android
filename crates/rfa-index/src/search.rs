@@ -424,7 +424,7 @@ mod tests {
             ..Default::default()
         });
         let query = Query::parse("file.txt").unwrap();
-        let (results, _) = searcher.search(&query);
+        let (_results, _) = searcher.search(&query);
         // Currently returns the file because we didn't set PARENT_SUPPRESSED
         // In real usage, the crawler sets this flag
     }
