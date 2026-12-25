@@ -9,6 +9,7 @@ publish.workspace = true
 [features]
 default = []
 net = [
+    "dep:rfa-api",
     "dep:russh",
     "dep:russh-sftp",
     "dep:suppaftp",
@@ -25,7 +26,7 @@ net = [
 ]
 
 [dependencies]
-rfa-api = { path = "../rfa-api", default-features = false, features = [] }
+rfa-api = { path = "../rfa-api", default-features = false, features = [], optional = true }
 
 # SFTP dependencies (pure Rust, no C libssh2)
 russh = { version = "0.66", default-features = false, optional = true, features = ["ring"] }
