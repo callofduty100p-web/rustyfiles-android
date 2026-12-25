@@ -165,4 +165,22 @@ mod tests {
         .unwrap_err();
         assert!(matches!(err, PreviewError::Cancelled));
     }
+
+    #[test]
+    fn binary_content_is_rejected() {
+        let mut reader = SyntheticReader {
+            size: 64,
+            pattern: &[0x89, b'P', b'N', b'G', 0, 1],
+        };
+        let err = load_text_window(
+            &mut reader,
+            64,
+            0,
+            DEFAULT_TEXT_CAP_BYTES,
+            Language::Plain,
+            &CancelToken::new(),
+        )
+        .unwrap_err();
+        assert!(matches!(err, PreviewError::BinaryContent));
+    }
 }
