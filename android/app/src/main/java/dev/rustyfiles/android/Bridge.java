@@ -20,7 +20,11 @@ import java.io.*;
 import java.util.*;
 /** Static JNI surface for rfa-android; all logic and UI state live in Rust. */
 public final class Bridge {
-    static { System.loadLibrary("rfa_android"); }
+    static {
+        // The WP-8 JNI harness library is optional for the Slint shell.
+        try { System.loadLibrary("rfa_android"); }
+        catch (UnsatisfiedLinkError e) { android.util.Log.w("RustyFiles", "librfa_android not bundled", e); }
+    }
     private static Activity activity;
     private static EditText capture;
     private static boolean forwarding;
@@ -35,6 +39,8 @@ public final class Bridge {
     public static native int nativeGlobalRefs();
     public static native String nativeSelfTest();
     static void attach(Activity a) { activity = a; nativeInit(); }
+    /** Attach the Activity for static helpers used by the Slint shell (no WP-8 native init). */
+    public static void attachUi(Activity a) { activity = a; }
     static void lowMemory() { nativeOnLowMemory(); }
     static void onTreeResult(int result, Intent data) {
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;

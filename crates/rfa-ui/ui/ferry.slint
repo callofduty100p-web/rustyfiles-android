@@ -1,4 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, IncomingVm, PeerVm, NodeVm } from "types.slint";
 import { RfButton, Segmented, FileChip } from "widgets.slint";
@@ -6,7 +7,7 @@ import { RfButton, Segmented, FileChip } from "widgets.slint";
 component SectionTitle inherits Text {
     font-size: 12px;
     font-weight: 600;
-    color: #6B7280;
+    color: Theme.inkMuted();
 }
 
 component IncomingRow inherits Rectangle {
@@ -28,14 +29,14 @@ component IncomingRow inherits Rectangle {
             text: root.incoming.file-name;
             font-size: 14px;
             font-weight: 500;
-            color: #111827;
+            color: Theme.ink();
             overflow: elide;
         }
 
         Text {
             text: "From " + root.incoming.sender + " · " + root.incoming.size-label;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
 
@@ -62,7 +63,7 @@ component IncomingRow inherits Rectangle {
             text: root.incoming.status-label;
             font-size: 12px;
             font-weight: 600;
-            color: #0F7A48;
+            color: Theme.successText();
         }
     }
 
@@ -71,7 +72,7 @@ component IncomingRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - 28px;
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 }
 
@@ -89,13 +90,13 @@ component PeerRow inherits Rectangle {
         width: 44px;
         height: 44px;
         border-radius: 22px;
-        background: #E0E7FF;
+        background: Theme.accentSubtle();
 
         Text {
             text: root.peer.initials;
             font-size: 15px;
             font-weight: 600;
-            color: #1F2937;
+            color: Theme.onAccentSubtle();
             horizontal-alignment: center;
             vertical-alignment: center;
         }
@@ -116,7 +117,7 @@ component PeerRow inherits Rectangle {
                 text: root.peer.name;
                 font-size: 14px;
                 font-weight: 600;
-                color: #111827;
+                color: Theme.ink();
                 overflow: elide;
                 horizontal-stretch: 1;
             }
@@ -125,7 +126,7 @@ component PeerRow inherits Rectangle {
                 text: root.peer.trusted ? "Trusted" : "Pair";
                 font-size: 11px;
                 font-weight: 600;
-                color: root.peer.trusted ? #0F7A48 : #8A5100;
+                color: root.peer.trusted ? Theme.successText() : Theme.onWarningSubtle();
                 vertical-alignment: center;
             }
         }
@@ -133,7 +134,7 @@ component PeerRow inherits Rectangle {
         Text {
             text: root.peer.device + " · " + root.peer.distance-label;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
     }
@@ -143,7 +144,7 @@ component PeerRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - 70px;
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 
     TouchArea {
@@ -180,32 +181,32 @@ component QueuedRow inherits Rectangle {
             text: root.node.name;
             font-size: 14px;
             font-weight: 500;
-            color: #111827;
+            color: Theme.ink();
             overflow: elide;
         }
 
         Text {
             text: root.node.detail-label;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
     }
 
     Rectangle {
-        x: parent.width - 36px;
-        y: (parent.height - 28px) / 2;
-        width: 28px;
-        height: 28px;
-        border-radius: 14px;
-        background: #FEE2E2;
+        x: parent.width - 44px;
+        y: (parent.height - 44px) / 2;
+        width: 44px;
+        height: 44px;
+        border-radius: 22px;
+        background: Theme.dangerSubtle();
 
         AppIcon {
             name: "x";
-            size: 14px;
-            x: 7px;
-            y: 7px;
-            color: #991B1B;
+            size: 20px;
+            x: 12px;
+            y: 12px;
+            color: Theme.dangerText();
         }
 
         TouchArea {
@@ -221,15 +222,15 @@ component QueuedRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - 60px;
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 }
 
 component FerryCard inherits Rectangle {
     width: 100%;
-    background: #FFFFFF;
+    background: Theme.surfaceRaised();
     border-width: 1px;
-    border-color: #E5E7EB;
+    border-color: Theme.divider();
     border-radius: 12px;
     clip: true;
 }
@@ -244,14 +245,14 @@ component EmptyRow inherits Rectangle {
     Text {
         text: root.text;
         font-size: 13px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 }
 
 export component FerryView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -271,13 +272,13 @@ export component FerryView inherits Rectangle {
                 text: VmStore.vm.ferry.title;
                 font-size: 24px;
                 font-weight: 600;
-                color: #111827;
+                color: Theme.ink();
             }
 
             Text {
                 text: VmStore.vm.ferry.subtitle;
                 font-size: 13px;
-                color: #6B7280;
+                color: Theme.inkMuted();
                 wrap: word-wrap;
             }
 
@@ -323,13 +324,12 @@ export component FerryView inherits Rectangle {
                             text: "Visibility";
                             font-size: 14px;
                             font-weight: 500;
-                            color: #111827;
+                            color: Theme.ink();
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
 
                         Segmented {
-                            width: 210px;
                             height: 30px;
                             options: VmStore.vm.ferry.visibility-options;
                             selected: VmStore.vm.ferry.visibility;
@@ -344,7 +344,7 @@ export component FerryView inherits Rectangle {
                 width: 100%;
                 height: 46px;
                 border-radius: 10px;
-                background: #FFE0B2;
+                background: Theme.accentSubtle();
 
                 HorizontalLayout {
                     x: 12px;
@@ -358,7 +358,7 @@ export component FerryView inherits Rectangle {
                         text: VmStore.vm.ferry.queued-label;
                         font-size: 13px;
                         font-weight: 500;
-                        color: #4A2500;
+                        color: Theme.onAccentSubtle();
                         horizontal-stretch: 1;
                     }
 

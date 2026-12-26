@@ -4,7 +4,9 @@ use crate::logic;
 use crate::model::*;
 use crate::ops;
 use crate::seed;
+use crate::storage;
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptKind {
@@ -171,6 +173,9 @@ pub struct AppState {
     pub properties_node_id: Option<String>,
     pub preview: PreviewState,
     pub tick_ms: i64,
+    /// When set, the browser browses real directories under this root instead
+    /// of the in-memory demo nodes (Android all-files access).
+    pub real_root: Option<PathBuf>,
 }
 
 impl Default for AppState {
@@ -234,6 +239,45 @@ impl AppState {
                 rotation: 0,
             },
             tick_ms: seed::NOW_MS,
+            real_root: None,
+        }
+    }
+
+    /// Switch from the in-memory demo seed to real device storage rooted at
+    /// `root` (Android primary shared storage with all-files access).
+    pub fn enable_real_storage(&mut self, root: PathBuf) {
+        self.real_root = Some(root.clone());
+        self.nodes = vec![storage::root_node()];
+        let _ = storage::load_children(&mut self.nodes, &root, ROOT_INTERNAL_ID);
+        self.pinned_ids.clear();
+        self.trash_selected_ids.clear();
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.focused_node_id = None;
+        self.preview = PreviewState::default();
+        self.primary_pane = ops::make_pane(ROOT_INTERNAL_ID);
+        self.primary_pane.history = vec![(ROOT_INTERNAL_ID.to_string(), String::new())];
+        self.secondary_pane = ops::make_pane(ROOT_INTERNAL_ID);
+        self.secondary_pane.history = vec![(ROOT_INTERNAL_ID.to_string(), String::new())];
+        self.active_pane = 0;
+        self.dual_pane = false;
+        self.tabs = vec![TabState {
+            id: "tab:real".into(),
+            label: "Internal storage".into(),
+            location_id: ROOT_INTERNAL_ID.into(),
+            archive_sub_path: String::new(),
+        }];
+        self.active_tab_id = "tab:real".into();
+        self.snackbar = SnackbarState::default();
+    }
+
+    /// Refresh the real children of `location_id`, if real storage is active.
+    fn reload_real_location(&mut self, location_id: &str) {
+        let Some(root) = self.real_root.clone() else {
+            return;
+        };
+        if let Err(e) = storage::load_children(&mut self.nodes, &root, location_id) {
+            self.show_snack(e, false);
         }
     }
 
@@ -312,6 +356,9 @@ impl AppState {
                 tab.label = n.name.clone();
             }
         }
+        if archive_sub.is_empty() {
+            self.reload_real_location(location_id);
+        }
     }
 
     fn parse_route(s: &str) -> Option<AppRoute> {
@@ -367,9 +414,12 @@ impl AppState {
                 };
                 if let Some((loc, sub)) = target {
                     let p = self.pane_mut(pane_id);
-                    p.location_id = loc;
+                    p.location_id = loc.clone();
                     p.archive_sub_path = sub;
                     p.selected_ids.clear();
+                    if p.archive_sub_path.is_empty() {
+                        self.reload_real_location(&loc);
+                    }
                 }
             }
             "browser-forward" => {
@@ -385,9 +435,12 @@ impl AppState {
                 };
                 if let Some((loc, sub)) = target {
                     let p = self.pane_mut(pane_id);
-                    p.location_id = loc;
+                    p.location_id = loc.clone();
                     p.archive_sub_path = sub;
                     p.selected_ids.clear();
+                    if p.archive_sub_path.is_empty() {
+                        self.reload_real_location(&loc);
+                    }
                 }
             }
             "browser-up" => {
@@ -490,8 +543,13 @@ impl AppState {
             }
             "browser-copy-path" => {
                 let pane_id = if arg.is_empty() { "primary" } else { arg };
-                let path =
-                    ops::get_slash_path(&self.nodes, Some(&self.pane_ref(pane_id).location_id));
+                let loc = self.pane_ref(pane_id).location_id.clone();
+                let path = if let Some(root) = &self.real_root {
+                    storage::display_path(root, &loc)
+                        .unwrap_or_else(|| ops::get_slash_path(&self.nodes, Some(&loc)))
+                } else {
+                    ops::get_slash_path(&self.nodes, Some(&loc))
+                };
                 self.show_snack(format!("Copied path {path}"), false);
             }
             "browser-new-folder" => {
@@ -510,6 +568,9 @@ impl AppState {
                 };
             }
             "browser-refresh" => {
+                let pane_id = if arg.is_empty() { "primary" } else { arg };
+                let loc = self.pane_ref(pane_id).location_id.clone();
+                self.reload_real_location(&loc);
                 self.show_snack("Directory refreshed", false);
             }
             "browser-extract" => {
@@ -538,7 +599,24 @@ impl AppState {
                 self.trash_selected_ids.clear();
             }
             "select-all" => {
-                let pane_loc = self.active_pane_ref().location_id.clone();
+                let pane_id = if arg == "secondary" {
+                    "secondary"
+                } else if arg == "primary" {
+                    "primary"
+                } else {
+                    ""
+                };
+                let (pane_loc, archive_sub) = if pane_id.is_empty() {
+                    let pane = self.active_pane_ref();
+                    (pane.location_id.clone(), pane.archive_sub_path.clone())
+                } else {
+                    let pane = self.pane_ref(pane_id);
+                    (pane.location_id.clone(), pane.archive_sub_path.clone())
+                };
+                if !archive_sub.is_empty() || pane_loc.starts_with("archive:") {
+                    self.show_snack("Select all is unavailable in archives", false);
+                    return;
+                }
                 let ids: Vec<String> = ops::list_children(
                     &self.nodes,
                     &pane_loc,
@@ -549,13 +627,32 @@ impl AppState {
                 .into_iter()
                 .map(|n| n.id)
                 .collect();
-                self.active_pane_mut().selected_ids = ids;
+                if pane_id.is_empty() {
+                    self.active_pane_mut().selected_ids = ids;
+                } else {
+                    self.pane_mut(pane_id).selected_ids = ids;
+                }
             }
             "sel-copy" => self.open_picker(TransferMode::Copy),
             "sel-move" => self.open_picker(TransferMode::Move),
             "sel-rename" => {
-                let ids = self.active_pane_ref().selected_ids.clone();
-                self.start_rename(&ids);
+                if !arg.is_empty() {
+                    self.start_rename(&[arg.to_string()]);
+                } else {
+                    let ids = self.active_pane_ref().selected_ids.clone();
+                    if flag && !ids.is_empty() {
+                        self.bulk = BulkModalState {
+                            visible: true,
+                            target_ids: ids,
+                            options: BulkRenameOptions::default(),
+                            template: String::new(),
+                            start_number_text: "1".into(),
+                            padding_text: "2".into(),
+                        };
+                    } else {
+                        self.start_rename(&ids);
+                    }
+                }
             }
             "sel-compress" => {
                 let ids = self.active_pane_ref().selected_ids.clone();
@@ -592,7 +689,13 @@ impl AppState {
                 if !ids.is_empty() {
                     self.nodes = ops::delete_permanently(&self.nodes, &ids);
                     self.trash_selected_ids.clear();
-                    self.show_snack(format!("Permanently deleted {} items", ids.len()), false);
+                    self.show_snack(
+                        format!(
+                            "Permanently deleted {}",
+                            crate::vm::count_label(ids.len(), "item", "items")
+                        ),
+                        false,
+                    );
                 }
             }
 
@@ -609,7 +712,13 @@ impl AppState {
                 self.nodes = next;
                 if let Some(j) = journal {
                     self.push_journal(j);
-                    self.show_snack(format!("Restored {count} item"), true);
+                    self.show_snack(
+                        format!(
+                            "Restored {}",
+                            crate::vm::count_label(count, "item", "items")
+                        ),
+                        true,
+                    );
                 }
             }
             "node-delete-forever" => {
@@ -750,7 +859,10 @@ impl AppState {
                     JobEntry {
                         id: format!("job:ferry:{ms}"),
                         kind: JobKind::Ferry,
-                        label: format!("Sending {count} item(s) to {peer_name}"),
+                        label: format!(
+                            "Sending {} to {peer_name}",
+                            crate::vm::count_label(count, "item", "items")
+                        ),
                         detail: "Nearby Wi-Fi transfer".into(),
                         status: JobStatus::Done,
                         progress: 100,
@@ -932,6 +1044,13 @@ impl AppState {
                 };
                 self.navigate_pane(pane_id, &node.id, "");
             } else {
+                if storage::is_real_id(&node.id)
+                    && let Some(content) =
+                        storage::read_text_preview(&node.id, storage::TEXT_PREVIEW_CAP)
+                    && let Some(n) = self.nodes.iter_mut().find(|n| n.id == node.id)
+                {
+                    n.content = Some(content);
+                }
                 self.open_preview(&node.id);
             }
         }
@@ -1007,6 +1126,37 @@ impl AppState {
         let ms = self.next_ms();
         let value = self.prompt.value.clone();
         let target_id = self.prompt.target_id.clone();
+
+        // Real device storage: perform the mutation on disk, then refresh.
+        if let Some(root) = self.real_root.clone()
+            && storage::is_real_id(&target_id)
+        {
+            match self.prompt.kind {
+                PromptKind::NewFolder => match storage::create_folder(&root, &target_id, &value) {
+                    Ok(_) => {
+                        self.reload_real_location(&target_id);
+                        self.prompt.visible = false;
+                        self.show_snack(format!("Created folder \"{}\"", value.trim()), true);
+                    }
+                    Err(e) => self.prompt.error = Some(e),
+                },
+                PromptKind::Rename => match storage::rename_path(&root, &target_id, &value) {
+                    Ok(parent) => {
+                        let parent_id = if parent == root {
+                            ROOT_INTERNAL_ID.to_string()
+                        } else {
+                            storage::id_for_path(&parent)
+                        };
+                        self.reload_real_location(&parent_id);
+                        self.prompt.visible = false;
+                        self.show_snack(format!("Renamed to \"{}\"", value.trim()), true);
+                    }
+                    Err(e) => self.prompt.error = Some(e),
+                },
+            }
+            return;
+        }
+
         match self.prompt.kind {
             PromptKind::NewFolder => {
                 match ops::create_folder(&self.nodes, &target_id, &value, ms) {
@@ -1235,6 +1385,13 @@ impl AppState {
         if ids.is_empty() {
             return;
         }
+        if self.real_root.is_some() && ids.iter().any(|id| storage::is_real_id(id)) {
+            self.show_snack(
+                "Moving real files to Trash is not available in this build",
+                false,
+            );
+            return;
+        }
         let ms = self.next_ms();
         match ops::trash_nodes(&self.nodes, ids, ms) {
             Ok((next, journal)) => {
@@ -1267,7 +1424,13 @@ impl AppState {
         self.trash_selected_ids.clear();
         if let Some(j) = journal {
             self.push_journal(j);
-            self.show_snack(format!("Restored {count} item(s)"), true);
+            self.show_snack(
+                format!(
+                    "Restored {}",
+                    crate::vm::count_label(count, "item", "items")
+                ),
+                true,
+            );
         }
     }
 
@@ -1278,7 +1441,13 @@ impl AppState {
         let ids = self.trash_selected_ids.clone();
         self.nodes = ops::delete_permanently(&self.nodes, &ids);
         self.trash_selected_ids.clear();
-        self.show_snack(format!("Deleted {} item(s) permanently", ids.len()), false);
+        self.show_snack(
+            format!(
+                "Deleted {} permanently",
+                crate::vm::count_label(ids.len(), "item", "items")
+            ),
+            false,
+        );
     }
 
     fn queue_ferry(&mut self, ids: &[String]) {
@@ -1292,7 +1461,13 @@ impl AppState {
         }
         if added > 0 {
             self.route = AppRoute::Ferry;
-            self.show_snack(format!("Queued {added} item(s) for Ferry"), false);
+            self.show_snack(
+                format!(
+                    "Queued {} for Ferry",
+                    crate::vm::count_label(added, "item", "items")
+                ),
+                false,
+            );
         }
     }
 
@@ -1322,6 +1497,72 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn select_all_targets_secondary_pane() {
+        let mut state = AppState::seeded();
+        state.dual_pane = true;
+        state.active_pane = 0;
+        state.primary_pane.location_id = ROOT_INTERNAL_ID.into();
+        state.secondary_pane.location_id = "dir:download".into();
+        state.dispatch("select-all", "secondary", "", false);
+        assert!(state.primary_pane.selected_ids.is_empty());
+        let expected: Vec<String> = ops::list_children(
+            &state.nodes,
+            "dir:download",
+            state.settings.show_hidden,
+            state.sort_field,
+            state.sort_dir,
+        )
+        .into_iter()
+        .map(|n| n.id)
+        .collect();
+        assert_eq!(state.secondary_pane.selected_ids, expected);
+    }
+
+    #[test]
+    fn sel_rename_arg_targets_single_node_not_selection() {
+        let mut state = AppState::seeded();
+        state.primary_pane.selected_ids = vec!["f:inv1".into(), "f:inv2".into()];
+        state.dispatch("sel-rename", "f:inv3", "", false);
+        assert!(state.prompt.visible);
+        assert_eq!(state.prompt.target_id, "f:inv3");
+        assert!(!state.bulk.visible);
+    }
+
+    #[test]
+    fn singular_store_messages_are_plural_aware() {
+        let mut state = AppState::seeded();
+        let trash_id = "f:inv1";
+        state
+            .nodes
+            .retain(|n| n.id == trash_id || n.backend != BackendKind::Trash);
+        if let Some(node) = state.nodes.iter_mut().find(|n| n.id == trash_id) {
+            node.backend = BackendKind::Trash;
+        }
+        state.dispatch("trash-empty", "", "", false);
+        assert_eq!(state.snackbar.message, "Permanently deleted 1 item");
+
+        let mut state = AppState::seeded();
+        let (nodes, _) = ops::trash_nodes(&state.nodes, &["f:inv1".into()], state.tick_ms).unwrap();
+        state.nodes = nodes;
+        state.trash_selected_ids = vec!["f:inv1".into()];
+        state.dispatch("sel-restore", "", "", false);
+        assert_eq!(state.snackbar.message, "Restored 1 item");
+
+        let mut state = AppState::seeded();
+        state.dispatch("node-send", "f:inv1", "", false);
+        assert_eq!(state.snackbar.message, "Queued 1 item for Ferry");
+        state.dispatch("ferry-send", "peer:trusted", "", false);
+        assert_eq!(state.jobs[0].label, "Sending 1 item to peer");
+
+        let mut state = AppState::seeded();
+        let (nodes, _) = ops::trash_nodes(&state.nodes, &["f:inv1".into()], state.tick_ms).unwrap();
+        state.nodes = nodes;
+        state.trash_selected_ids = vec!["f:inv1".into()];
+        state.dispatch("sel-delete-forever", "", "", false);
+        assert_eq!(state.snackbar.message, "Deleted 1 item permanently");
+    }
 
     #[test]
     fn seeded_state_navigates_and_creates_folder_with_undo() {
@@ -1448,5 +1689,89 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn real_storage_enable_browses_opens_and_mutates_real_files() {
+        let root =
+            std::env::temp_dir().join(format!("rustyfiles-store-real-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Docs")).unwrap();
+        std::fs::write(root.join("note.txt"), b"device file").unwrap();
+        std::fs::write(root.join("Docs").join("inner.txt"), b"inner").unwrap();
+
+        let mut state = AppState::seeded();
+        state.enable_real_storage(root.clone());
+        assert!(state.real_root.is_some());
+        assert_eq!(state.primary_pane.location_id, ROOT_INTERNAL_ID);
+        assert!(
+            state
+                .nodes
+                .iter()
+                .any(|n| n.name == "note.txt" && n.parent_id.as_deref() == Some(ROOT_INTERNAL_ID))
+        );
+
+        // Enter a real folder; its real children are listed.
+        let folder = state
+            .nodes
+            .iter()
+            .find(|n| n.name == "Docs")
+            .unwrap()
+            .clone();
+        state.dispatch("open", &folder.id, "", false);
+        assert_eq!(state.route, AppRoute::Browser);
+        assert_eq!(state.primary_pane.location_id, folder.id);
+        assert!(
+            state.nodes.iter().any(
+                |n| n.name == "inner.txt" && n.parent_id.as_deref() == Some(folder.id.as_str())
+            )
+        );
+
+        // Create a folder through the prompt flow and verify it exists on disk.
+        state.dispatch("browser-new-folder", "", "", false);
+        assert!(state.prompt.visible);
+        state.dispatch("prompt-set", "OnDevice", "", false);
+        state.dispatch("prompt-confirm", "", "", false);
+        assert!(root.join("Docs").join("OnDevice").is_dir());
+        assert!(state.nodes.iter().any(|n| n.name == "OnDevice"));
+
+        // Rename it through the prompt flow.
+        let created = state
+            .nodes
+            .iter()
+            .find(|n| n.name == "OnDevice")
+            .unwrap()
+            .clone();
+        state.dispatch("sel-rename", &created.id, "", false);
+        state.dispatch("prompt-set", "RenamedOnDevice", "", false);
+        state.dispatch("prompt-confirm", "", "", false);
+        assert!(root.join("Docs").join("RenamedOnDevice").is_dir());
+        assert!(!root.join("Docs").join("OnDevice").exists());
+
+        // Open a real text file and check preview content is loaded from disk.
+        let note = state.nodes.iter().find(|n| n.name == "note.txt").cloned();
+        let note = if let Some(note) = note {
+            note
+        } else {
+            state.dispatch("browser-crumb", ROOT_INTERNAL_ID, "", false);
+            state
+                .nodes
+                .iter()
+                .find(|n| n.name == "note.txt")
+                .unwrap()
+                .clone()
+        };
+        state.dispatch("open", &note.id, "", false);
+        assert!(state.preview.visible);
+        assert_eq!(
+            state
+                .nodes
+                .iter()
+                .find(|n| n.id == note.id)
+                .and_then(|n| n.content.as_deref()),
+            Some("device file")
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

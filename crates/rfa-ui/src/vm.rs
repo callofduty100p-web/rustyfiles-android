@@ -22,6 +22,14 @@ fn model<T: 'static + Clone>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
 }
 
+pub(crate) fn plural(n: usize, singular: &'static str, plural_word: &'static str) -> &'static str {
+    if n == 1 { singular } else { plural_word }
+}
+
+pub(crate) fn count_label(n: usize, singular: &'static str, plural_word: &'static str) -> String {
+    format!("{n} {}", plural(n, singular, plural_word))
+}
+
 fn hex_color(hex: &str) -> Color {
     let hex = hex.trim_start_matches('#');
     if hex.len() == 6
@@ -59,7 +67,12 @@ fn token_color(token: &str, dark: bool) -> Color {
 }
 
 pub fn is_dark(state: &AppState) -> bool {
-    !matches!(state.settings.theme, ThemeMode::Light)
+    // System falls back to light: this in-memory build has no OS appearance input,
+    // matching the CSS default when no prefers-color-scheme query matches.
+    match state.settings.theme {
+        ThemeMode::Dark => true,
+        ThemeMode::Light | ThemeMode::System => false,
+    }
 }
 
 fn node_vm(state: &AppState, node: &FsNode, selected: bool, focused: bool) -> NodeVm {
@@ -68,7 +81,7 @@ fn node_vm(state: &AppState, node: &FsNode, selected: bool, focused: bool) -> No
     let cat = logic::get_file_category(node);
     let child_count = if node.kind == NodeKind::Dir {
         let count = ops::count_direct_children(&state.nodes, &node.id, state.settings.show_hidden);
-        format!("{count} items")
+        count_label(count, "item", "items")
     } else {
         String::new()
     };
@@ -262,7 +275,7 @@ fn build_pane_vm(state: &AppState, pane: &PaneState, pane_id: &str, active: bool
     });
     let total_bytes: u64 = items.iter().filter(|n| !n.is_dir).map(|_| 0u64).sum();
     let _ = total_bytes;
-    let status_left = format!("{} items", items.len());
+    let status_left = count_label(items.len(), "item", "items");
     let status_right = if selected_count > 0 {
         format!("{selected_count} selected")
     } else {
@@ -377,7 +390,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         .map(|b| BucketVm {
             label: s(&b.label),
             bytes_label: s(&logic::format_bytes(b.bytes)),
-            count_label: s(&format!("{} files", b.count)),
+            count_label: s(&count_label(b.count, "file", "files")),
             percent: b.percent,
             value_label: s(&logic::format_bytes(b.bytes)),
             color: hex_color(&b.color),
@@ -512,7 +525,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         breakdown_title: s("Storage breakdown"),
         breakdown_total_label: s("Total tracked"),
         breakdown_total_size: s(&logic::format_bytes(used_bytes)),
-        breakdown_count_label: s(&format!("{} files", breakdown.total_files)),
+        breakdown_count_label: s(&count_label(breakdown.total_files, "file", "files")),
     };
 
     let fav_items: Vec<NodeVm> = logic::favorite_nodes(&state.nodes, &state.pinned_ids)
@@ -797,7 +810,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         .collect();
     let remote = RemoteViewVm {
         enabled: state.settings.remote_enabled,
-        count_label: s(&format!("{} servers", conns.len())),
+        count_label: s(&count_label(conns.len(), "server", "servers")),
         empty: conns.is_empty(),
         connections: model(conns),
         title: s("Remote locations"),
@@ -926,7 +939,10 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                 })
                 .collect(),
         ),
-        summary: s(&format!("{} items to rename", bulk_preview.change_count)),
+        summary: s(&format!(
+            "{} item to rename",
+            count_label(bulk_preview.change_count, "item", "items")
+        )),
         pattern: s(&state.bulk.options.find),
         replacement: s(&state.bulk.options.replace),
         use_regex: state.bulk.options.use_regex,
@@ -1080,7 +1096,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             digest_label: s(&logic::compute_preview_digest(&n.name)),
             lines: model(lines),
             hex_rows: model(hex_rows),
-            archive_count_label: s(&format!("{} entries", archive_rows.len())),
+            archive_count_label: s(&count_label(archive_rows.len(), "entry", "entries")),
             archive_rows: model(archive_rows),
             text_truncated: win.truncated,
             can_extract: n.kind == NodeKind::Archive,
@@ -1168,9 +1184,13 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                     active: state.bigfiles_threshold_id == "500mb",
                 },
             ]),
-            count_label: s(&format!("{} files", big_summary.count)),
+            count_label: s(&count_label(big_summary.count, "file", "files")),
             total_label: s(&logic::format_bytes(big_summary.total_bytes)),
-            summary_title: s(&format!("{} large files", big_summary.count)),
+            summary_title: s(&format!(
+                "{} large {}",
+                big_summary.count,
+                plural(big_summary.count, "file", "files")
+            )),
             summary_detail: s(&format!(
                 "Reclaimable space: {}",
                 logic::format_bytes(big_summary.total_bytes)
@@ -1210,14 +1230,14 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                 "{} indexed items",
                 logic::indexed_count(&state.nodes, state.settings.show_hidden)
             )),
-            result_count_label: s(&format!("{} results", search_vms.len())),
+            result_count_label: s(&count_label(search_vms.len(), "result", "results")),
             empty: search_vms.is_empty(),
             has_query: !state.search_query.trim().is_empty(),
             hint_label: s("Type a filename, extension, or folder name."),
             results: model(search_vms),
         },
         trash: TrashVm {
-            count_label: s(&format!("{} items", trash_vms.len())),
+            count_label: s(&count_label(trash_vms.len(), "item", "items")),
             selected_count: state.trash_selected_ids.len() as i32,
             selected_label: s(&format!("{} selected", state.trash_selected_ids.len())),
             total_label: s(&logic::format_bytes(trash_total)),
@@ -1229,7 +1249,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             items: model(trash_vms),
         },
         archives: ArchivesVm {
-            count_label: s(&format!("{} archives", archive_vms.len())),
+            count_label: s(&count_label(archive_vms.len(), "archive", "archives")),
             empty: archive_vms.is_empty(),
             items: model(archive_vms),
         },
@@ -1362,5 +1382,24 @@ mod tests {
         let vm = build_app_vm(&state);
         assert_eq!(vm.route.as_str(), "home");
         assert!(vm.dark);
+    }
+
+    #[test]
+    fn count_label_pluralizes_one_and_many() {
+        assert_eq!(count_label(1, "item", "items"), "1 item");
+        assert_eq!(count_label(2, "item", "items"), "2 items");
+        assert_eq!(plural(1, "file", "files"), "file");
+        assert_eq!(plural(2, "file", "files"), "files");
+    }
+
+    #[test]
+    fn theme_dark_mapping_has_light_system_fallback() {
+        let mut state = AppState::seeded();
+        state.settings.theme = ThemeMode::Light;
+        assert!(!is_dark(&state));
+        state.settings.theme = ThemeMode::Dark;
+        assert!(is_dark(&state));
+        state.settings.theme = ThemeMode::System;
+        assert!(!is_dark(&state));
     }
 }

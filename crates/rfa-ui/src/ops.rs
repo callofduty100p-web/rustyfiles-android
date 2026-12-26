@@ -195,7 +195,7 @@ fn is_valid_node_name(name: &str) -> Option<String> {
     if trimmed.contains('/') || trimmed.contains('\\') {
         return Some("Name cannot contain slashes.".to_string());
     }
-    if trimmed.len() > 200 {
+    if trimmed.chars().count() > 200 {
         return Some("Name is too long (max 200 characters).".to_string());
     }
     None
@@ -1127,6 +1127,12 @@ pub fn toggle_pinned(pinned: &mut Vec<String>, id: &str) {
 mod tests {
     use super::*;
     use crate::seed::initial_nodes;
+
+    #[test]
+    fn node_name_limit_counts_unicode_characters() {
+        assert!(is_valid_node_name(&"界".repeat(200)).is_none());
+        assert!(is_valid_node_name(&"界".repeat(201)).is_some());
+    }
 
     #[test]
     fn test_list_children() {

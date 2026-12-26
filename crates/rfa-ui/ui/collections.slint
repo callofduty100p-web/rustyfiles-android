@@ -1,4 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, NodeVm } from "types.slint";
 import { RfButton, RfTextField, FileChip } from "widgets.slint";
@@ -13,7 +14,7 @@ component EmptyMessage inherits Rectangle {
     Text {
         text: root.text;
         font-size: 14px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -33,7 +34,7 @@ component ListTitle inherits Rectangle {
         y: 1px;
         font-size: 22px;
         font-weight: 600;
-        color: #111827;
+        color: Theme.ink();
     }
 
     if root.detail != "" : Text {
@@ -43,7 +44,7 @@ component ListTitle inherits Rectangle {
         width: parent.width;
         horizontal-alignment: right;
         font-size: 12px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         overflow: elide;
     }
 }
@@ -57,7 +58,7 @@ component NodeRow inherits Rectangle {
 
     width: 100%;
     height: 60px;
-    background: root.selected ? #E0E7FF : transparent;
+    background: root.selected ? Theme.selectionFill() : transparent;
 
     if root.show-check : Rectangle {
         x: 12px;
@@ -65,16 +66,16 @@ component NodeRow inherits Rectangle {
         width: 22px;
         height: 22px;
         border-radius: 6px;
-        background: root.selected ? #3B82F6 : #FFFFFF;
+        background: root.selected ? Theme.accent() : Theme.surfaceRaised();
         border-width: 1px;
-        border-color: root.selected ? #3B82F6 : #C2BCC7;
+        border-color: root.selected ? Theme.accent() : Theme.outlineStrong();
 
         if root.selected : AppIcon {
             name: "check";
             size: 14px;
             x: 4px;
             y: 4px;
-            color: #FFFFFF;
+            color: Theme.onAccent();
         }
     }
 
@@ -96,14 +97,14 @@ component NodeRow inherits Rectangle {
             text: root.node.name;
             font-size: 14px;
             font-weight: 500;
-            color: #111827;
+            color: Theme.ink();
             overflow: elide;
         }
 
         Text {
             text: root.node.detail-label;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
     }
@@ -113,7 +114,7 @@ component NodeRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - (root.show-check ? 88px : 60px);
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 
     TouchArea {
@@ -125,7 +126,7 @@ component NodeRow inherits Rectangle {
 }
 
 export component FavoritesView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -151,9 +152,9 @@ export component FavoritesView inherits Rectangle {
                 width: 100%;
                 height: 60px * VmStore.vm.favorites.items.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -172,7 +173,7 @@ export component FavoritesView inherits Rectangle {
 }
 
 export component BigFilesView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -193,7 +194,7 @@ export component BigFilesView inherits Rectangle {
             Text {
                 text: VmStore.vm.bigfiles.summary-detail;
                 font-size: 12px;
-                color: #6B7280;
+                color: Theme.inkMuted();
                 wrap: word-wrap;
             }
 
@@ -206,16 +207,16 @@ export component BigFilesView inherits Rectangle {
                     horizontal-stretch: 1;
                     height: 38px;
                     border-radius: 8px;
-                    background: th.active ? #3B82F6 : #FFFFFF;
+                    background: th.active ? Theme.accent() : Theme.surfaceRaised();
                     border-width: 1px;
-                    border-color: th.active ? #3B82F6 : #E5E7EB;
+                    border-color: th.active ? Theme.accent() : Theme.outline();
                     clip: true;
 
                     Text {
                         text: th.label;
                         font-size: 12px;
                         font-weight: 500;
-                        color: th.active ? #FFFFFF : #111827;
+                        color: th.active ? Theme.onAccent() : Theme.ink();
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         overflow: elide;
@@ -238,9 +239,9 @@ export component BigFilesView inherits Rectangle {
                 width: 100%;
                 height: 60px * VmStore.vm.bigfiles.files.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -259,7 +260,7 @@ export component BigFilesView inherits Rectangle {
 }
 
 export component SearchView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -296,16 +297,16 @@ export component SearchView inherits Rectangle {
                     horizontal-stretch: 1;
                     height: 30px;
                     border-radius: 8px;
-                    background: f.active ? #3B82F6 : #FFFFFF;
+                    background: f.active ? Theme.accent() : Theme.surfaceRaised();
                     border-width: 1px;
-                    border-color: f.active ? #3B82F6 : #E5E7EB;
+                    border-color: f.active ? Theme.accent() : Theme.outline();
                     clip: true;
 
                     Text {
                         text: f.label;
                         font-size: 10px;
                         font-weight: 500;
-                        color: f.active ? #FFFFFF : #111827;
+                        color: f.active ? Theme.onAccent() : Theme.ink();
                         horizontal-alignment: center;
                         vertical-alignment: center;
                         overflow: elide;
@@ -332,9 +333,9 @@ export component SearchView inherits Rectangle {
                 width: 100%;
                 height: 60px * VmStore.vm.search.results.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -353,7 +354,7 @@ export component SearchView inherits Rectangle {
 }
 
 export component TrashView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -374,7 +375,7 @@ export component TrashView inherits Rectangle {
             Text {
                 text: VmStore.vm.trash.count-label + " · " + VmStore.vm.trash.total-label + " · " + VmStore.vm.trash.retention-label;
                 font-size: 12px;
-                color: #6B7280;
+                color: Theme.inkMuted();
                 wrap: word-wrap;
             }
 
@@ -386,6 +387,7 @@ export component TrashView inherits Rectangle {
                     text: "Restore";
                     kind: "tonal";
                     compact: true;
+                    horizontal-stretch: 1;
                     enabled: VmStore.vm.trash.selected-count > 0;
                     clicked => { AppActions.action("trash-restore-selected", "", "", false); }
                 }
@@ -394,6 +396,7 @@ export component TrashView inherits Rectangle {
                     text: "Delete";
                     kind: "danger";
                     compact: true;
+                    horizontal-stretch: 1;
                     enabled: VmStore.vm.trash.selected-count > 0;
                     clicked => { AppActions.action("trash-delete-selected", "", "", false); }
                 }
@@ -402,6 +405,7 @@ export component TrashView inherits Rectangle {
                     text: "Empty";
                     kind: "danger-tonal";
                     compact: true;
+                    horizontal-stretch: 1;
                     enabled: !VmStore.vm.trash.empty;
                     clicked => { AppActions.action("trash-empty", "", "", false); }
                 }
@@ -415,9 +419,9 @@ export component TrashView inherits Rectangle {
                 width: 100%;
                 height: 60px * VmStore.vm.trash.items.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -438,7 +442,7 @@ export component TrashView inherits Rectangle {
 }
 
 export component ArchivesView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -464,9 +468,9 @@ export component ArchivesView inherits Rectangle {
                 width: 100%;
                 height: 60px * VmStore.vm.archives.items.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -485,7 +489,7 @@ export component ArchivesView inherits Rectangle {
 }
 
 export component RecentView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -511,9 +515,9 @@ export component RecentView inherits Rectangle {
                 width: 100%;
                 height: 60px * VmStore.vm.recent.items.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -538,7 +542,7 @@ export component SimpleCollectionView inherits Rectangle {
     in property <string> empty-text: "No items";
     in property <bool> empty: false;
     in property <bool> is-desktop: root.width >= 768px;
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 

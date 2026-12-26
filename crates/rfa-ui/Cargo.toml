@@ -56,3 +56,9 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "accessibility",
     "backend-android-activity-06",
 ] }
+# Direct JNI calls to dev.rustyfiles.android.Bridge for storage permission checks.
+jni = { version = "=0.21.1", default-features = false }
+
+# Host-only screenshot harness (`examples/render_screens.rs`); never built for Android.
+[target.'cfg(not(target_os = "android"))'.dev-dependencies]
+png = "0.18"

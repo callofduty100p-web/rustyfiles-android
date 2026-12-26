@@ -1,4 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, CategoryVm, ToolVm, NodeVm } from "types.slint";
 import { FileChip } from "widgets.slint";
@@ -18,7 +19,7 @@ component SectionHeader inherits Rectangle {
         y: 2px;
         font-size: 12px;
         font-weight: 600;
-        color: #6B7280;
+        color: Theme.inkMuted();
     }
 
     if root.action-label != "" : Text {
@@ -31,7 +32,7 @@ component SectionHeader inherits Rectangle {
         vertical-alignment: center;
         font-size: 13px;
         font-weight: 500;
-        color: #3B82F6;
+        color: Theme.accentText();
     }
 
     if root.action-label != "" : TouchArea {
@@ -74,7 +75,7 @@ component CategoryTile inherits Rectangle {
             width: 10px;
             height: 10px;
             border-radius: 5px;
-            background: #FF9800;
+            background: Theme.accent();
         }
     }
 
@@ -87,7 +88,7 @@ component CategoryTile inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: top;
         font-size: 12px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         wrap: word-wrap;
     }
 
@@ -118,14 +119,14 @@ component ToolRow inherits Rectangle {
         width: 34px;
         height: 34px;
         border-radius: 8px;
-        background: #E0E7FF;
+        background: Theme.accentSubtle();
 
         AppIcon {
             name: root.icon;
             size: 18px;
             x: (parent.width - 18px) / 2;
             y: (parent.height - 18px) / 2;
-            color: #1F2937;
+            color: Theme.onAccentSubtle();
         }
     }
 
@@ -140,14 +141,14 @@ component ToolRow inherits Rectangle {
             text: root.label;
             font-size: 14px;
             font-weight: 500;
-            color: #111827;
+            color: Theme.ink();
             overflow: elide;
         }
 
         Text {
             text: root.detail;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
     }
@@ -157,7 +158,7 @@ component ToolRow inherits Rectangle {
         size: 16px;
         x: parent.width - 28px;
         y: (parent.height - 16px) / 2;
-        color: #9CA3AF;
+        color: Theme.inkSubtle();
     }
 
     if root.show-divider : Rectangle {
@@ -165,7 +166,7 @@ component ToolRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - 60px;
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 
     TouchArea {
@@ -203,14 +204,14 @@ component RecentRow inherits Rectangle {
             text: root.node.name;
             font-size: 14px;
             font-weight: 500;
-            color: #111827;
+            color: Theme.ink();
             overflow: elide;
         }
 
         Text {
             text: root.node.detail-label;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
     }
@@ -220,7 +221,7 @@ component RecentRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - 60px;
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 
     TouchArea {
@@ -232,7 +233,7 @@ component RecentRow inherits Rectangle {
 }
 
 export component HomeView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
@@ -252,7 +253,7 @@ export component HomeView inherits Rectangle {
                 text: VmStore.vm.home.title;
                 font-size: 24px;
                 font-weight: 600;
-                color: #111827;
+                color: Theme.ink();
             }
 
             // Search field
@@ -260,9 +261,9 @@ export component HomeView inherits Rectangle {
                 width: 100%;
                 height: 44px;
                 border-radius: 10px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 HorizontalLayout {
@@ -271,20 +272,20 @@ export component HomeView inherits Rectangle {
                     width: parent.width - 24px;
                     height: parent.height;
                     spacing: 8px;
-                    alignment: center;
 
                     AppIcon {
                         name: "search";
                         size: 18px;
-                        color: #6B7280;
+                        color: Theme.inkMuted();
                     }
 
                     Text {
                         text: VmStore.vm.home.search-placeholder;
                         font-size: 13px;
-                        color: #6B7280;
+                        color: Theme.inkMuted();
                         overflow: elide;
                         horizontal-stretch: 1;
+                        vertical-alignment: center;
                     }
                 }
 
@@ -301,9 +302,9 @@ export component HomeView inherits Rectangle {
                 width: 100%;
                 height: 128px;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -321,7 +322,7 @@ export component HomeView inherits Rectangle {
                             text: VmStore.vm.home.storage-title;
                             font-size: 15px;
                             font-weight: 600;
-                            color: #111827;
+                            color: Theme.ink();
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
@@ -329,7 +330,7 @@ export component HomeView inherits Rectangle {
                         Text {
                             text: VmStore.vm.home.storage-free-label;
                             font-size: 13px;
-                            color: #6B7280;
+                            color: Theme.inkMuted();
                             vertical-alignment: center;
                         }
                     }
@@ -338,39 +339,39 @@ export component HomeView inherits Rectangle {
                         width: 100%;
                         height: 10px;
                         border-radius: 5px;
-                        background: #ECECEC;
+                        background: Theme.surfaceSunken();
                         clip: true;
 
                         Rectangle {
                             x: 0px;
                             width: parent.width * (VmStore.vm.home.seg-images / 100);
                             height: 100%;
-                            background: #12996A;
+                            background: VmStore.vm.home.legend[0].color;
                         }
                         Rectangle {
                             x: parent.width * (VmStore.vm.home.seg-images / 100) + 2px;
                             width: parent.width * (VmStore.vm.home.seg-videos / 100);
                             height: 100%;
-                            background: #D9603F;
+                            background: VmStore.vm.home.legend[1].color;
                         }
                         Rectangle {
                             x: parent.width * ((VmStore.vm.home.seg-images + VmStore.vm.home.seg-videos) / 100) + 4px;
                             width: parent.width * (VmStore.vm.home.seg-docs / 100);
                             height: 100%;
-                            background: #8A55D0;
+                            background: VmStore.vm.home.legend[2].color;
                         }
                         Rectangle {
                             x: parent.width * ((VmStore.vm.home.seg-images + VmStore.vm.home.seg-videos + VmStore.vm.home.seg-docs) / 100) + 6px;
                             width: parent.width * (VmStore.vm.home.seg-other / 100);
                             height: 100%;
-                            background: #5B6472;
+                            background: VmStore.vm.home.legend[3].color;
                         }
                     }
 
                     Text {
                         text: VmStore.vm.home.storage-used-label;
                         font-size: 12px;
-                        color: #6B7280;
+                        color: Theme.inkMuted();
                     }
 
                     HorizontalLayout {
@@ -390,7 +391,7 @@ export component HomeView inherits Rectangle {
                             Text {
                                 text: leg.label;
                                 font-size: 12px;
-                                color: #6B7280;
+                                color: Theme.inkMuted();
                             }
                         }
                     }
@@ -431,9 +432,9 @@ export component HomeView inherits Rectangle {
                 width: 100%;
                 height: 62px * (VmStore.vm.home.tools.length + 1);
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {
@@ -469,14 +470,14 @@ export component HomeView inherits Rectangle {
                 width: 100%;
                 height: 72px;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
 
                 Text {
                     text: "No recent files";
                     font-size: 13px;
-                    color: #6B7280;
+                    color: Theme.inkMuted();
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }
@@ -486,9 +487,9 @@ export component HomeView inherits Rectangle {
                 width: 100%;
                 height: 58px * VmStore.vm.home.recent.length;
                 border-radius: 12px;
-                background: #FFFFFF;
+                background: Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: Theme.outline();
                 clip: true;
 
                 VerticalLayout {

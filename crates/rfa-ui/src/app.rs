@@ -9,7 +9,16 @@ use std::rc::Rc;
 
 /// Bind state store and action callbacks onto an already-created `AppWindow`.
 pub fn bind_app(window: &AppWindow) {
-    let state = Rc::new(RefCell::new(AppState::seeded()));
+    let initial = AppState::seeded();
+    #[cfg(target_os = "android")]
+    let initial = {
+        let mut initial = initial;
+        if crate::android::all_files_access() {
+            initial.enable_real_storage(crate::android::primary_storage_root());
+        }
+        initial
+    };
+    let state = Rc::new(RefCell::new(initial));
     sync_vm(window, &state.borrow());
 
     let weak = window.as_weak();
@@ -18,6 +27,11 @@ pub fn bind_app(window: &AppWindow) {
         .global::<AppActions>()
         .on_action(move |name, arg, arg2, flag| {
             let mut s = state_ref.borrow_mut();
+            #[cfg(target_os = "android")]
+            if s.real_root.is_none() && crate::android::all_files_access() {
+                // The user just returned from the system permission screen.
+                s.enable_real_storage(crate::android::primary_storage_root());
+            }
             s.dispatch(name.as_str(), arg.as_str(), arg2.as_str(), flag);
             if let Some(w) = weak.upgrade() {
                 sync_vm(&w, &s);
