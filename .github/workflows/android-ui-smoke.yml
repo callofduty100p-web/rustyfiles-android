@@ -57,6 +57,28 @@ jobs:
             adb shell input tap 160 1030
             sleep 4
             adb exec-out screencap -p > browse.png
+            # Open first folder ("invoices")
+            adb shell input tap 400 500
+            sleep 4
+            adb exec-out screencap -p > folder.png
+            # Back arrow
+            adb shell input tap 48 140
+            sleep 4
+            adb exec-out screencap -p > back.png
+            # Select first row via checkbox
+            adb shell input tap 63 500
+            sleep 4
+            adb exec-out screencap -p > selected.png
+            # Clear selection via X in selection header
+            adb shell input tap 48 140
+            sleep 3
+            # Open a file -> preview overlay
+            adb shell input tap 500 793
+            sleep 5
+            adb exec-out screencap -p > preview.png
+            # Close preview (top-left X)
+            adb shell input tap 48 75
+            sleep 3
             # Bottom tabs (4 equal quarters)
             adb shell input tap 405 1710
             sleep 4
@@ -86,6 +108,10 @@ jobs:
             home.png
             home2.png
             browse.png
+            folder.png
+            back.png
+            selected.png
+            preview.png
             recent.png
             settings.png
             transfers.png
