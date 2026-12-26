@@ -77,7 +77,7 @@ jobs:
             sleep 5
             adb exec-out screencap -p > preview.png
             # Close preview (top-left X)
-            adb shell input tap 48 75
+            adb shell input tap 95 136
             sleep 3
             # Bottom tabs (4 equal quarters)
             adb shell input tap 405 1710

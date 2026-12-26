@@ -536,9 +536,9 @@ export component BrowserPaneView inherits Rectangle {
     width: 100%;
     height: 100%;
     background: #F5F5F5;
-    border-width: 1px;
+    border-width: is-phone ? 0px : 1px;
     border-color: is-active ? #FF9800 : #EBE7EF;
-    border-radius: 12px;
+    border-radius: is-phone ? 0px : 12px;
     clip: true;
 
     // Close menus when clicking anywhere
@@ -584,7 +584,7 @@ export component BrowserPaneView inherits Rectangle {
                 VerticalLayout {
                     spacing: 0;
                     Text {
-                        text: "{pane.selected-count} selected";
+                        text: pane.selected-label;
                         font-size: 16px;
                         font-weight: 600;
                         color: #4A2500;
@@ -592,7 +592,7 @@ export component BrowserPaneView inherits Rectangle {
                         wrap: no-wrap;
                     }
                     Text {
-                        text: pane.selected-label;
+                        text: pane.title;
                         font-size: 12px;
                         color: #4A2500;
                         opacity: 0.85;
@@ -945,7 +945,7 @@ export component BrowserPaneView inherits Rectangle {
                                 }
 
                                 Text {
-                                    text: node.is-dir ? node.child-count-label : "{node.size-label} · {node.modified-label}";
+                                    text: node.is-dir ? node.child-count-label : node.size-label + " · " + node.modified-label;
                                     font-size: 12px;
                                     color: #55525A;
                                     font-family: "monospace";
@@ -1170,7 +1170,7 @@ export component BrowserPaneView inherits Rectangle {
 
                 // Selected count and size
                 Text {
-                    text: "{pane.selected-count} selected · {pane.selected-label}";
+                    text: pane.selected-label + " · " + pane.status-left;
                     font-size: 13px;
                     font-weight: 600;
                     color: #4A2500;

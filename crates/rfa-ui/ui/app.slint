@@ -125,8 +125,10 @@ export component AppWindow inherits Window {
     }
 
     if VmStore.vm.preview.visible : PreviewView {
-        width: 100%;
-        height: 100%;
+        x: root.safe-area-insets.left;
+        y: root.safe-area-insets.top;
+        width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
+        height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
     }
 
     ModalsView {
