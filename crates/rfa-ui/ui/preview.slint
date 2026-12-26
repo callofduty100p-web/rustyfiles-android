@@ -256,7 +256,7 @@ export component PreviewView inherits Rectangle {
                         Rectangle {
                             width: parent.width;
                             height: 40px;
-                            background: #111827;
+                            background: #F5F5F5;
                             border-color: #E0DCE4;
                             border-width: 1px;
                             HorizontalLayout {
@@ -273,31 +273,7 @@ export component PreviewView inherits Rectangle {
                                     font-size: 12px;
                                     font-family: "monospace";
                                 }
-                                HorizontalLayout {
-                                    spacing: 0;
-                                    Rectangle {
-                                        height: 28px;
-                                        background: transparent;
-                                        border-radius: 6px;
-                                        TouchArea {
-                                            width: parent.width;
-                                            height: parent.height;
-                                            clicked => { /* VM handles view mode */ }
-                                        }
-                                        Text { text: "Text"; color: #111827; font-size: 12px; font-weight: 500; vertical-alignment: center; }
-                                    }
-                                    Rectangle {
-                                        height: 28px;
-                                        background: transparent;
-                                        border-radius: 6px;
-                                        TouchArea {
-                                            width: parent.width;
-                                            height: parent.height;
-                                            clicked => { /* VM handles view mode */ }
-                                        }
-                                        Text { text: "Hex"; color: #6B7280; font-size: 12px; font-weight: 500; vertical-alignment: center; }
-                                    }
-                                }
+                                HorizontalLayout { horizontal-stretch: 1; }
                                 Text { text: VmStore.vm.preview.size-label; color: #6B7280; font-size: 12px; font-family: "monospace"; }
                             }
                         }
@@ -386,7 +362,7 @@ export component PreviewView inherits Rectangle {
                         Rectangle {
                             width: parent.width;
                             height: min(260px, VmStore.vm.preview.archive-rows.length * 36px + 8px);
-                            background: #111827;
+                            background: #F5F5F5;
                             border-color: #E0DCE4;
                             border-width: 1px;
                             border-radius: 8px;
