@@ -41,3 +41,37 @@ pub extern "C" fn android_main(app: slint::android::AndroidApp) {
     slint::android::init(app).expect("slint::android::init failed");
     app::run_app().expect("Slint event loop failed");
 }
+
+#[cfg(test)]
+mod ui_guard_tests {
+    #[test]
+    fn ui_has_no_unexpanded_slint_placeholders() {
+        for (name, src) in [
+            ("browser.slint", include_str!("../ui/browser.slint")),
+            ("preview.slint", include_str!("../ui/preview.slint")),
+            ("sidebar.slint", include_str!("../ui/sidebar.slint")),
+            ("home.slint", include_str!("../ui/home.slint")),
+            ("collections.slint", include_str!("../ui/collections.slint")),
+            ("settings.slint", include_str!("../ui/settings.slint")),
+            ("ferry.slint", include_str!("../ui/ferry.slint")),
+        ] {
+            for marker in ["\"{pane.", "\"{node.", "\"{root.", "\"{self."] {
+                assert!(
+                    !src.contains(marker),
+                    "{name} contains unexpanded Slint placeholder {marker}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn icons_include_operations_icons_referenced_by_vm() {
+        let icons = include_str!("../ui/icons.slint");
+        for name in ["layers", "history"] {
+            assert!(
+                icons.contains(&format!("name == \"{name}\"")),
+                "missing icon {name}"
+            );
+        }
+    }
+}
