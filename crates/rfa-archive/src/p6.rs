@@ -1,4 +1,4 @@
-//! P6 additions: bounded streaming entry extraction to a writer, archive integrity
+//! P1 additions: bounded streaming entry extraction to a writer, archive integrity
 //! verification and compression-ratio helpers. All work is blocking and cancellable.
 
 use crate::{ArchiveLimits, Cancelled, Options, Progress, list_with_limits, open_entry_with_limits};
@@ -70,7 +70,26 @@ pub fn verify_archive_with_limits(
 
 /// Compute compressed/uncompressed ratio for an archive within `limits`.
 pub fn archive_ratio(path: &Path, opts: &Options, limits: &ArchiveLimits) -> Result<CompressionRatio> {
-    crate::stream::archive_ratio(path, opts, limits)
+    let entries = list_with_limits(path, opts, limits)?;
+    let uncompressed_bytes: u64 = entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
+    let archive_bytes = std::fs::metadata(path)
+        .map(|m| m.len())
+        .or_else(|_| crate::volume::source_len(path))
+        .context("archive metadata failed")?;
+    let (ratio, saved_percent) = if uncompressed_bytes == 0 {
+        (1.0, 0.0)
+    } else {
+        let r = archive_bytes as f64 / uncompressed_bytes as f64;
+        (r, ((uncompressed_bytes.saturating_sub(archive_bytes)) as f64 * 100.0
+            / uncompressed_bytes as f64)
+            .clamp(0.0, 100.0))
+    };
+    Ok(CompressionRatio {
+        archive_bytes,
+        uncompressed_bytes,
+        ratio,
+        saved_percent,
+    })
 }
 
 /// Convenience wrapper when no limits/cancel/progress are needed.
