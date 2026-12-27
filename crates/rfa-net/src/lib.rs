@@ -61,7 +61,14 @@ pub use credentials::{AuthMethod, CredentialHandle, NetCredentials, SecretCreden
 pub use error::{NetError, NetResult};
 
 #[cfg(feature = "net")]
-pub use keystore::{AndroidKeystore, FakeKeystore};
+pub use keystore::{InMemoryKeystore, AndroidKeystore, FakeKeystore};
+
+/// Keystore backend that does not require the `rfa-android` dependency.
+///
+/// Use `InMemoryKeystore` for a pure-Rust, no-external-deps implementation.
+/// Implements `KeystoreNoAndroid` for use in environments where the Android
+/// JNI bridge is unavailable (host tests, headless CI, etc.).
+pub use credentials::KeystoreNoAndroid;
 
 /// Re-export the net feature status for compile-time checks.
 #[cfg(feature = "net")]
