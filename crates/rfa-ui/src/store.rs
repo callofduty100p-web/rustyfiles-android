@@ -190,6 +190,8 @@ pub struct AppState {
     pub pending_preview_ids: Vec<String>,
     /// Whether a real volume-stats request is outstanding.
     pub pending_stats: bool,
+    /// Worker-backed real-storage search state (see `crate::search`).
+    pub real_search: crate::search::RealSearchState,
 }
 
 impl Default for AppState {
@@ -261,6 +263,7 @@ impl AppState {
             pending_list_ids: Vec::new(),
             pending_preview_ids: Vec::new(),
             pending_stats: false,
+            real_search: crate::search::RealSearchState::default(),
         }
     }
 
@@ -383,7 +386,9 @@ impl AppState {
 
     /// Dispatch a UI action emitted by `AppActions.action(name, arg, arg2, flag)`.
     pub fn dispatch(&mut self, name: &str, arg: &str, arg2: &str, flag: bool) {
+        let prev_route = self.route;
         if self.is_real() && !self.handle_real_action(name, arg, arg2, flag) {
+            self.finish_dispatch(prev_route);
             return;
         }
         match name {
@@ -1005,6 +1010,16 @@ impl AppState {
             "inspector-send" => self.queue_ferry(&[arg.to_string()]),
             _ => {}
         }
+        self.finish_dispatch(prev_route);
+    }
+
+    /// Real-mode search lifecycle hook after a dispatched action: route
+    /// changes cancel/clear the search when leaving Search and start a new
+    /// debounced search when entering it with a retained query.
+    fn finish_dispatch(&mut self, prev_route: AppRoute) {
+        if self.is_real() && self.route != prev_route {
+            self.on_real_search_context_changed();
+        }
     }
 
     /// Real-storage mode handling. Returns `true` when the action should fall
@@ -1102,6 +1117,14 @@ impl AppState {
             "toggle-favorite" => {
                 // Pinned real paths live in the node cache; allow toggling.
                 ops::toggle_pinned(&mut self.pinned_ids, arg);
+                return false;
+            }
+            "search-set-query" => {
+                let next = arg.to_string();
+                if next != self.search_query {
+                    self.search_query = next;
+                    self.on_real_search_query_changed();
+                }
                 return false;
             }
             _ => {}
@@ -1292,15 +1315,18 @@ impl AppState {
                 .map(|n| n.id)
                 .collect()
             }
-            AppRoute::Search => logic::search_nodes(
-                &self.nodes,
-                self.settings.show_hidden,
-                &self.search_query,
-                self.search_filter,
-            )
-            .into_iter()
-            .map(|h| h.node_id)
-            .collect(),
+            AppRoute::Search => {
+                let mut ids = self.search_result_ids();
+                if self.is_real() {
+                    // Real previews only open files; skip directory results.
+                    ids.retain(|id| {
+                        self.nodes
+                            .iter()
+                            .any(|n| n.id == *id && n.kind != NodeKind::Dir)
+                    });
+                }
+                ids
+            }
             AppRoute::Recent | AppRoute::Home => {
                 let mut recent: Vec<&FsNode> = self
                     .nodes

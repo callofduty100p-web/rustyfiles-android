@@ -90,13 +90,29 @@ impl Host {
         !state.pending_list_ids.is_empty()
             || !state.pending_preview_ids.is_empty()
             || state.pending_stats
+            || state.real_search_wants_dispatch()
     }
 
-    /// Sends queued list/preview/stats requests to the worker (never blocks).
+    /// Sends queued list/preview/stats/search requests to the worker (never blocks).
     fn pump_requests(&self) {
+        let Some(service) = &self.service else {
+            // Without a worker the queued work can never run; drop it so the UI
+            // timer does not keep waking for pending requests.
+            let mut state = self.state.borrow_mut();
+            state.pending_list_ids.clear();
+            state.pending_preview_ids.clear();
+            state.pending_stats = false;
+            state.real_search.cancel_requested = false;
+            state.real_search.pending = None;
+            state.real_search.debounce_ticks = 0;
+            state.real_search.inflight_tag = None;
+            return;
+        };
         let lists: Vec<(String, PathBuf)>;
         let previews: Vec<(String, PathBuf)>;
         let want_stats: bool;
+        let cancel_search: bool;
+        let search_request: Option<crate::search::PendingSearch>;
         {
             let mut state = self.state.borrow_mut();
             let list_ids: Vec<String> = std::mem::take(&mut state.pending_list_ids);
@@ -110,10 +126,12 @@ impl Host {
                 .filter_map(|id| state.real_paths.get(&id).map(|path| (id, path.clone())))
                 .collect();
             want_stats = std::mem::take(&mut state.pending_stats);
+            cancel_search = std::mem::take(&mut state.real_search.cancel_requested);
+            search_request = state.take_ready_real_search();
         }
-        let Some(service) = &self.service else {
-            return;
-        };
+        if cancel_search {
+            service.cancel_search();
+        }
         for (id, path) in lists {
             service.request_list(id, path);
         }
@@ -122,6 +140,15 @@ impl Host {
         }
         if want_stats && !service.request_stats() {
             let mut state = self.state.borrow_mut();
+            state.show_snack("Storage worker is not running.", false);
+        }
+        if let Some(pending) = search_request
+            && !service.request_search(pending.tag, pending.path, pending.query)
+        {
+            let mut state = self.state.borrow_mut();
+            // The worker channel is gone; clear the in-flight tag so the state
+            // is not stuck in a "searching" status.
+            state.real_search.inflight_tag = None;
             state.show_snack("Storage worker is not running.", false);
         }
     }
@@ -187,6 +214,9 @@ impl Host {
         }
 
         let mut state = self.state.borrow_mut();
+        if state.tick_real_search() {
+            changed = true;
+        }
         if let Some(service) = &self.service {
             while let Some(response) = service.try_recv() {
                 match response {
@@ -233,6 +263,23 @@ impl Host {
                             }
                         }
                     },
+                    Response::Searched { tag, result } => {
+                        // Drop responses from an older query, a cleared query or
+                        // a Search screen the user already left.
+                        if state.accept_real_search_tag(&tag) {
+                            match result {
+                                Ok(result) => {
+                                    if state.apply_real_search(result) {
+                                        changed = true;
+                                    }
+                                }
+                                Err(error) => {
+                                    state.show_snack(format!("Search failed: {error}"), false);
+                                    changed = true;
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

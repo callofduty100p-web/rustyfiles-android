@@ -94,6 +94,7 @@ impl AppState {
         state.pending_list_ids.clear();
         state.pending_preview_ids.clear();
         state.pending_stats = false;
+        state.real_search = crate::search::RealSearchState::default();
 
         // No seeded demo content or fake jobs/peers/remotes in real mode.
         state.pinned_ids.clear();
@@ -156,6 +157,9 @@ impl AppState {
         self.permission_needed = false;
         self.pending_list_ids.push(ROOT_INTERNAL_ID.to_string());
         self.pending_stats = true;
+        // If the Search screen was opened behind the gate with a query, start
+        // its debounced real search now that access is granted.
+        self.schedule_real_search_if_needed();
     }
 
     pub fn set_storage_stats(&mut self, stats: StorageStats) {
@@ -254,6 +258,65 @@ impl AppState {
         self.prune_real_cache();
     }
 
+    /// Applies a completed worker search on the Search screen: stores the
+    /// result (including `truncated`/`cancelled` metadata), registers each
+    /// entry as a real node/path so it can be opened or previewed, and prunes
+    /// nodes left over from an earlier search. Returns `false` when the result
+    /// does not belong to the current Search screen state and was ignored.
+    pub fn apply_real_search(&mut self, result: rfa_app::RealSearch) -> bool {
+        let Some(root) = self.real_root.clone() else {
+            return false;
+        };
+        if self.route != AppRoute::Search || self.permission_needed {
+            return false;
+        }
+        if self.search_query.trim().is_empty() || result.query != self.search_query.trim() {
+            return false;
+        }
+
+        let mut new_paths = Vec::with_capacity(result.entries.len());
+        let mut new_nodes = Vec::with_capacity(result.entries.len());
+        let mut seen_ids: HashSet<String> = HashSet::with_capacity(result.entries.len());
+        for entry in &result.entries {
+            let id = path_id(&root, &entry.path);
+            if id == ROOT_INTERNAL_ID || entry.path == root || !seen_ids.insert(id.clone()) {
+                continue;
+            }
+            let parent_id = entry
+                .path
+                .parent()
+                .map(|parent| path_id(&root, parent))
+                .filter(|parent| parent != &id)
+                .unwrap_or_else(|| ROOT_INTERNAL_ID.to_string());
+            let (node, id) = node_from_entry(&root, &parent_id, entry);
+            new_nodes.push(node);
+            new_paths.push((id, entry.path.clone()));
+        }
+
+        // Store the result before pruning so `prune_real_cache` keeps the new
+        // result nodes while the Search screen is visible.
+        self.real_search.result = Some(result);
+        for (id, path) in new_paths {
+            self.real_paths.insert(id, path);
+        }
+        for node in new_nodes {
+            if let Some(existing) = self.nodes.iter_mut().find(|n| n.id == node.id) {
+                // Refresh metadata but keep cached preview content/state.
+                existing.name = node.name;
+                existing.parent_id = node.parent_id;
+                existing.kind = node.kind;
+                existing.size = node.size;
+                existing.modified_at = node.modified_at;
+                existing.hidden = node.hidden;
+                existing.mime = node.mime;
+            } else {
+                self.nodes.push(node);
+            }
+        }
+        self.prune_real_cache();
+        true
+    }
+
     /// Keeps only the root, active pane locations (+ ancestors) and their direct
     /// children in memory, bounding UI heap use when browsing large trees.
     pub fn prune_real_cache(&mut self) {
@@ -293,6 +356,17 @@ impl AppState {
         .flatten()
         {
             keep_nodes.insert(id.to_string());
+        }
+        // Search results stay available while the Search screen is visible so
+        // they can be opened/previewed; they are dropped once the search is
+        // cleared or the user leaves Search (the result is cleared first).
+        if self.route == AppRoute::Search
+            && let Some(result) = &self.real_search.result
+            && let Some(root) = &self.real_root
+        {
+            for entry in &result.entries {
+                keep_nodes.insert(path_id(root, &entry.path));
+            }
         }
         self.nodes.retain(|n| {
             n.id == ROOT_INTERNAL_ID

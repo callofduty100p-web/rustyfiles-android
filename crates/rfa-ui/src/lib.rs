@@ -28,6 +28,7 @@ pub mod logic;
 pub mod model;
 pub mod ops;
 pub mod real_mode;
+pub mod search;
 pub mod seed;
 pub mod store;
 pub mod vm;

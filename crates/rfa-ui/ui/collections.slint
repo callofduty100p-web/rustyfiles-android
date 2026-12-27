@@ -326,7 +326,7 @@ export component SearchView inherits Rectangle {
             }
 
             if VmStore.vm.search.has-query && VmStore.vm.search.empty : EmptyMessage {
-                text: "No matching files";
+                text: VmStore.vm.search.empty-label;
             }
 
             if VmStore.vm.search.has-query && !VmStore.vm.search.empty : Rectangle {
