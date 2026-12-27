@@ -677,7 +677,7 @@ mod tests {
                 blob[offset + 2],
                 blob[offset + 3],
             ]) as usize;
-            let flip_at = offset + 4 + (len / 2).max(0);
+            let flip_at = offset + 4 + len / 2;
             let mut tampered = blob.clone();
             tampered[flip_at] ^= 0x80;
             let err = decrypt_bytes(key(), &tampered, "tamper").expect_err("must reject");

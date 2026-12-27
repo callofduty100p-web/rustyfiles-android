@@ -302,10 +302,7 @@ mod tests {
             export_settings(&s),
             Err(BackupError::InvalidSettings(_))
         ));
-        assert!(matches!(
-            import_settings("{\"format_version\": 99}"),
-            Err(_)
-        ));
+        assert!(import_settings("{\"format_version\": 99}").is_err());
         s.format_version = SETTINGS_FORMAT_VERSION;
         s.schedules = vec![ScheduleSpec {
             profile_id: "photos".into(),

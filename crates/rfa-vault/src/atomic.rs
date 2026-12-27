@@ -192,7 +192,7 @@ mod tests {
         let dest = dir.path().join("out.bin");
         fs::write(&dest, b"existing").expect("seed");
 
-        let (mut file, mut guard) = create_temp_file(&dest, "extract").expect("temp");
+        let (mut file, guard) = create_temp_file(&dest, "extract").expect("temp");
         file.write_all(b"new").expect("write temp");
         file.sync_all().expect("sync");
         drop(file);

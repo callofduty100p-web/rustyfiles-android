@@ -1265,6 +1265,7 @@ fn copy_part_until_boundary(
     }
 }
 
+#[derive(Debug)]
 struct CommittedFile {
     name: String,
     bytes: u64,
@@ -1959,7 +1960,6 @@ fn route_request(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{Read as _, Write as _};
 
     #[test]
     fn token_has_128_bits_and_expires() {
