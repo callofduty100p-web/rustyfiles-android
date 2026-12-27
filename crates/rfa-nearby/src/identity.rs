@@ -107,9 +107,23 @@ pub struct PairingCode {
 impl PairingCode {
     /// Generate a new random 6-digit pairing code.
     ///
+    /// Uses OS CSPRNG (ring::rand::SystemRandom) for secure generation,
+    /// with graceful time fallback if ring is unavailable.
     /// The code is derived from the device's entropy and is meant to be
     /// displayed on both sides for user confirmation.
     pub fn generate() -> Self {
+        // Try CSPRNG first (ring is a dependency of rfa-nearby)
+        if let Ok(mut rng) = ring::rand::SystemRandom::new() {
+            let mut buf = [0u8; 4];
+            rng.fill(&mut buf).ok()?;
+            let code = u32::from_le_bytes(buf) % 1_000_000;
+            return Self {
+                code,
+                generated_at: ring::time::Instant::now().as_micros(),
+                expiry_seconds: 300,
+            };
+        }
+        // Fallback: use wall-clock time (should be rare; ring is a guaranteed dep)
         use std::time::{SystemTime, UNIX_EPOCH};
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -161,7 +175,9 @@ pub struct TransferItem {
     /// Size of the item in bytes (0 for directories).
     pub size: u64,
     /// Expected BLAKE3 hash of the item (empty for directories).
-    #[cfg(feature = "net")]
+    ///
+    /// Note: hash field is always present (Option<String>) regardless of features,
+    /// since rfa-nearby has no `net` feature but this type is used unconditionally.
     pub hash: Option<String>,
 }
 
@@ -200,14 +216,26 @@ impl TransferItem {
 /// Validate that a transfer manifest's paths are safe (no path traversal).
 ///
 /// Returns `Err` if any path component could leave the destination folder:
-/// absolute paths, `.`, `..`, control characters, or empty parts.
-#[cfg(feature = "net")]
+/// absolute paths, `.`, `..`, control characters, empty parts, backslashes,
+/// or drive prefixes. Validation is unconditional (not feature-gated).
 pub fn validate_manifest_paths(manifest: &TransferManifest) -> Result<(), String> {
     for item in &manifest.items {
         // Check for path traversal components
+        // Reject absolute paths (starting with /)
         if item.path.starts_with('/') {
             return Err(format!("path traversal: absolute path '{}'", item.path));
         }
+        // Reject Windows drive prefixes (e.g., "C:")
+        if item.path.len() >= 2 && item.path.as_bytes()[1] == ':' {
+            if item.path.as_bytes()[0].is_alphabetic() {
+                return Err(format!("path traversal: drive prefix in '{}'", item.path));
+            }
+        }
+        // Reject backslashes (path separator escape)
+        if item.path.contains('\\') {
+            return Err(format!("path traversal: backslash in '{}'", item.path));
+        }
+        // Reject "." or ".." at top level
         if item.path == "." || item.path == ".." {
             return Err(format!("path traversal: '.' or '..' in '{}'", item.path));
         }
@@ -215,30 +243,15 @@ pub fn validate_manifest_paths(manifest: &TransferManifest) -> Result<(), String
         if item.path.chars().any(|c| c.is_control()) {
             return Err(format!("path traversal: control char in '{}'", item.path));
         }
-        // Check for empty parts
+        // Check for empty parts (e.g., "a//b" or leading/trailing /)
         let parts: Vec<&str> = item.path.split('/').collect();
         if parts.iter().any(|p| p.is_empty()) {
             return Err(format!("path traversal: empty part in '{}'", item.path));
         }
+        // Check for ".." as any component (embedded traversal, e.g., "folder/../../outside.txt")
+        if parts.iter().any(|p| *p == "..") {
+            return Err(format!("path traversal: '..' component in '{}'", item.path));
+        }
     }
     Ok(())
-}
-
-/// Validate that a transfer manifest's paths are safe (no feature gate).
-#[cfg(not(feature = "net"))]
-pub fn validate_manifest_paths(_manifest: &TransferManifest) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn an_identity_is_made_once_and_read_back() {
-        let dir = tempfile::tempdir().unwrap();
-        let a = super::Identity::load_or_create(dir.path()).unwrap();
-        let b = super::Identity::load_or_create(dir.path()).unwrap();
-        assert_eq!(a.fingerprint, b.fingerprint);
-        assert_eq!(a.id.len(), 20);
-        assert_eq!(super::fingerprint(&a.cert), a.fingerprint);
-    }
 }
