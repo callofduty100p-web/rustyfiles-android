@@ -24,7 +24,10 @@ mod operations;
 mod progress;
 mod trash;
 
-pub use conflict::{ConflictPlan, ConflictPolicy, ConflictResolver, ConflictComparison, generate_unique_name, resolve_conflict, resolve_with_plan};
+pub use conflict::{
+    ConflictComparison, ConflictPlan, ConflictPolicy, ConflictResolver, compare_entries,
+    generate_unique_name, resolve_conflict,
+};
 pub use error::{ConflictError, JournalError, OpError, OpResult, TrashError};
 pub use jobs::{
     IoThrottle, OperationCenter, OperationCenterConfig, OperationErrorDetail, OperationDraft,
@@ -40,7 +43,8 @@ pub use operations::{
 };
 pub use progress::{ProgressProcessor, ProgressReporter, ProgressUpdate};
 pub use trash::{
-    RestoreConflict, Trash, TrashEntry, TrashInfo, TrashPolicy, TrashPolicyHook, TrashUsage,
+    RestoreConflict, Trash, TrashEntry, TrashInfo, TrashPolicy, TrashPolicyHook, TrashPurgeHook,
+    TrashUsage,
 };
 
 use crossbeam_channel::{Receiver, RecvTimeoutError};

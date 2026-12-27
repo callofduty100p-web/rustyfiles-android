@@ -77,7 +77,7 @@ impl SftpBackend {
     async fn connect(backend: &SftpBackend, loc: &NetLocation) -> NetResult<SftpConnection> {
         let credentials = loc.credentials();
         let (username, password, key_pem) =
-            SftpBackend::resolve_credentials(credentials, self.keystore.as_ref())?;
+            SftpBackend::resolve_credentials(credentials, backend.keystore.as_ref())?;
 
         // Public key via PEM is not yet wired (needs a russh Signer). Report it
         // explicitly rather than silently ignoring the key material.
@@ -263,7 +263,7 @@ impl SftpBackend {
         cancel: &CancelToken,
     ) -> NetResult<()> {
         self.with_timeout(cancel, move || async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
 
             let mut names: Vec<String> = Vec::new();
             let mut kinds: Vec<Kind> = Vec::new();
@@ -299,7 +299,7 @@ impl SftpBackend {
     /// Get file metadata.
     pub async fn stat(&self, loc: &NetLocation) -> NetResult<Meta> {
         self.op_timeout(|| async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
             let attrs = conn
                 .sftp
                 .metadata(loc.remote_path())
@@ -314,7 +314,7 @@ impl SftpBackend {
     /// positionally (bounded by file size; see crate doc trade-off).
     pub async fn open_read(&self, loc: &NetLocation) -> NetResult<Box<dyn ReadAt>> {
         self.op_timeout(|| async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
             let data = conn
                 .sftp
                 .read(loc.remote_path())
@@ -331,7 +331,7 @@ impl SftpBackend {
         self.op_timeout(|| async {
             match kind {
                 Kind::Dir => {
-                    let conn = Self::connect(loc).await?;
+                    let conn = Self::connect(self, loc).await?;
                     conn.sftp
                         .create_dir(loc.remote_path())
                         .await
@@ -362,7 +362,7 @@ impl SftpBackend {
                     "cross-server rename not supported".into(),
                 ));
             }
-            let conn = Self::connect(from).await?;
+            let conn = Self::connect(self, from).await?;
             conn.sftp
                 .rename(from.remote_path(), to.remote_path())
                 .await
@@ -375,7 +375,7 @@ impl SftpBackend {
     /// Remove a file or directory.
     pub async fn remove(&self, loc: &NetLocation) -> NetResult<()> {
         self.op_timeout(|| async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
             // Try file first, fall back to directory.
             match conn.sftp.remove_file(loc.remote_path()).await {
                 Ok(()) => Ok(()),
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn sftp_resolve_credentials_inline_password() {
         let creds = NetCredentials::from_password("alice".into(), "s3cret".into());
-        let result = SftpBackend::resolve_credentials(&creds);
+        let result = SftpBackend::resolve_credentials(&creds, None);
         assert!(result.is_ok());
         let (username, password, key) = result.unwrap();
         assert_eq!(username, "");
@@ -556,7 +556,7 @@ mod tests {
     fn sftp_resolve_credentials_inline_public_key() {
         let creds =
             NetCredentials::from_public_key("bob".into(), "-----BEGIN KEY-----".into(), None);
-        let result = SftpBackend::resolve_credentials(&creds);
+        let result = SftpBackend::resolve_credentials(&creds, None);
         assert!(result.is_ok());
         let (username, password, key) = result.unwrap();
         assert_eq!(username, "");

@@ -14,6 +14,7 @@
 //! the upgrade-to-TLS path is not yet wired (see gaps).
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
@@ -283,7 +284,7 @@ impl FtpBackend {
         cancel: &CancelToken,
     ) -> NetResult<()> {
         self.with_timeout(cancel, move || async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
 
             let mut raw: Vec<rfa_api::RawEntry<'_>> = Vec::new();
             let mut metas: Vec<Meta> = Vec::new();
@@ -323,7 +324,7 @@ impl FtpBackend {
     /// Get file metadata via SIZE and MDTM.
     pub async fn stat(&self, loc: &NetLocation) -> NetResult<Meta> {
         self.op_timeout(|| async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
             let size =
                 conn.stream.size(loc.remote_path()).await.map_err(|e| {
                     Self::map_ftp_error(e, &format!("{}:{}", loc.host(), loc.port()))
@@ -358,7 +359,7 @@ impl FtpBackend {
     /// positionally (bounded by file size).
     pub async fn open_read(&self, loc: &NetLocation) -> NetResult<Box<dyn ReadAt>> {
         self.op_timeout(|| async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
             let mut stream = conn
                 .stream
                 .retr_as_stream(loc.remote_path())
@@ -380,7 +381,7 @@ impl FtpBackend {
         self.op_timeout(|| async {
             match kind {
                 Kind::Dir => {
-                    let mut conn = Self::connect(loc).await?;
+                    let mut conn = self.connect(loc).await?;
                     conn.stream.mkdir(loc.remote_path()).await.map_err(|e| {
                         Self::map_ftp_error(e, &format!("{}:{}", loc.host(), loc.port()))
                     })?;
@@ -410,7 +411,7 @@ impl FtpBackend {
                     "cross-server rename not supported".into(),
                 ));
             }
-            let mut conn = Self::connect(from).await?;
+            let mut conn = self.connect(from).await?;
             conn.stream
                 .rename(from.remote_path(), to.remote_path())
                 .await
@@ -423,7 +424,7 @@ impl FtpBackend {
     /// Remove a file or directory.
     pub async fn remove(&self, loc: &NetLocation) -> NetResult<()> {
         self.op_timeout(|| async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
             // Try file first, fall back to directory.
             match conn.stream.rm(loc.remote_path()).await {
                 Ok(()) => Ok(()),
@@ -522,7 +523,7 @@ mod tests {
             .build()
             .unwrap();
         let backend = FtpBackend::new();
-        let result = rt.block_on(FtpBackend::connect(&backend, &loc));
+        let result = rt.block_on(backend.connect(&loc));
         assert!(result.is_err(), "expected a connection error",);
         match result.unwrap_err() {
             NetError::Connection(_) | NetError::Authentication(_) => {}
@@ -533,7 +534,7 @@ mod tests {
     #[test]
     fn ftp_resolve_credentials_inline_password() {
         let creds = NetCredentials::from_password("alice".into(), "s3cret".into());
-        let result = FtpBackend::resolve_credentials(&creds);
+        let result = FtpBackend::resolve_credentials(&creds, None);
         assert!(result.is_ok());
         let (username, password) = result.unwrap();
         assert_eq!(username, "");

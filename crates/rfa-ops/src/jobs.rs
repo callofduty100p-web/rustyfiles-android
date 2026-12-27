@@ -1420,7 +1420,7 @@ mod tests {
                 from: OperationState::Queued,
                 to: OperationState::Running
             } if *job_id == a
-        ));
+        )));
         assert!(notices.iter().any(|n| matches!(
             n,
             OperationNotice::Failed { job_id, error } if *job_id == b && error.message == "disk full"
