@@ -735,7 +735,7 @@ impl Analyzer {
             ..Default::default()
         };
 
-        for root in enabled_roots {
+        for root in &enabled_roots {
             if cancel.is_cancelled() {
                 state.cancelled = true;
                 break;
@@ -745,7 +745,7 @@ impl Analyzer {
                 Ok(m) if m.is_dir() => m,
                 Ok(_) => {
                     aggregate.inaccessible = aggregate.inaccessible.saturating_add(1);
-                    state.note_error(&root, "not a directory");
+                    state.note_error(root, "not a directory");
                     roots_report.push(RootAnalysis {
                         root: root.clone(),
                         space: None,
@@ -762,7 +762,7 @@ impl Analyzer {
                 }
                 Err(e) => {
                     aggregate.inaccessible = aggregate.inaccessible.saturating_add(1);
-                    state.record_error(&root, &e);
+                    state.record_error(root, &e);
                     roots_report.push(RootAnalysis {
                         root: root.clone(),
                         space: None,
@@ -779,7 +779,7 @@ impl Analyzer {
                 }
             };
             let space = if self.config.compute_volume_stats {
-                self.stats_provider.stats_for(&root)
+                self.stats_provider.stats_for(root)
             } else {
                 None
             };
@@ -789,7 +789,7 @@ impl Analyzer {
                     state.visited_dirs.insert(canon);
                 }
             }
-            let subtree = self.scan_dir(&root, &root_meta, 0, &exclusions, &mut state);
+            let subtree = self.scan_dir(root, &root_meta, 0, &exclusions, &mut state);
             if cancel.is_cancelled() {
                 state.cancelled = true;
             }

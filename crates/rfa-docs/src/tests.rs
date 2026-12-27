@@ -119,11 +119,8 @@ fn raw_stored_zip(entries: &[(&str, &[u8], bool, u16)]) -> Vec<u8> {
 
 fn collect(reader: &mut DocumentReader) -> Vec<Block> {
     let mut blocks = Vec::new();
-    loop {
-        match reader.next_block().expect("next_block should succeed") {
-            Some(block) => blocks.push(block),
-            None => break,
-        }
+    while let Some(block) = reader.next_block().expect("next_block should succeed") {
+        blocks.push(block);
     }
     blocks
 }

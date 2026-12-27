@@ -104,10 +104,6 @@ impl ZipDoc {
         })
     }
 
-    pub(crate) fn len(&self) -> usize {
-        self.archive.len()
-    }
-
     pub(crate) fn has_entry(&self, name: &str) -> bool {
         self.archive.index_for_name(name).is_some()
     }
@@ -256,7 +252,7 @@ impl ZipDoc {
                 "compressed_bytes",
             );
             let decoder = DeflateDecoder::new(compressed);
-            EntrySource::Deflate(Crc32Reader::new(
+            EntrySource::Deflate(Box::new(Crc32Reader::new(
                 LimitedRead::new(
                     decoder,
                     max,
@@ -265,7 +261,7 @@ impl ZipDoc {
                     "entry_bytes",
                 ),
                 expected_crc,
-            ))
+            )))
         };
         Ok(ZipEntryStream { source })
     }
@@ -277,7 +273,7 @@ type DeflateSource = Crc32Reader<LimitedRead<DeflateDecoder<LimitedRead<FileTake
 
 enum EntrySource {
     Stored(StoredSource),
-    Deflate(DeflateSource),
+    Deflate(Box<DeflateSource>),
 }
 
 /// Reader wrapper that computes CRC32 over decompressed bytes and verifies it

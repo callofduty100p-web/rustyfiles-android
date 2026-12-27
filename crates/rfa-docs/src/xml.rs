@@ -197,10 +197,10 @@ impl XmlStream {
 fn map_xml_error(err: quick_xml::Error) -> DocsError {
     match err {
         quick_xml::Error::Io(io) => {
-            if let Some(inner) = io.get_ref() {
-                if let Some(docs) = inner.downcast_ref::<DocsError>() {
-                    return docs.clone();
-                }
+            if let Some(inner) = io.get_ref()
+                && let Some(docs) = inner.downcast_ref::<DocsError>()
+            {
+                return docs.clone();
             }
             DocsError::Io(io.to_string())
         }
@@ -305,20 +305,9 @@ pub(crate) fn parse_dc_meta(
                     continue;
                 }
                 match local_name.as_str() {
-                    "title" => {
-                        if meta.title.is_none() {
-                            meta.title = Some(text);
-                        }
-                    }
-                    "creator" => {
-                        if meta.author.is_none() {
-                            meta.author = Some(text);
-                        }
-                    }
-                    "initial-creator" => {
-                        if meta.author.is_none() {
-                            meta.author = Some(text);
-                        }
+                    "title" if meta.title.is_none() => meta.title = Some(text),
+                    "creator" | "initial-creator" if meta.author.is_none() => {
+                        meta.author = Some(text);
                     }
                     _ => {}
                 }

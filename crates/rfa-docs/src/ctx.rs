@@ -157,7 +157,7 @@ impl<R: Read> LimitedRead<R> {
 impl<R: Read> Read for LimitedRead<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.cancel.is_cancelled() {
-            return Err(io::Error::new(io::ErrorKind::Other, DocsError::Cancelled));
+            return Err(io::Error::other(DocsError::Cancelled));
         }
         if buf.is_empty() {
             return Ok(0);
@@ -169,19 +169,16 @@ impl<R: Read> Read for LimitedRead<R> {
             if n == 0 {
                 return Ok(0);
             }
-            return Err(io::Error::new(
-                io::ErrorKind::Other,
-                DocsError::limit(self.what, self.limit),
-            ));
+            return Err(io::Error::other(DocsError::limit(self.what, self.limit)));
         }
         let max = (buf.len() as u64).min(self.remaining) as usize;
         let n = self.inner.read(&mut buf[..max])?;
         if n > 0 {
             self.remaining -= n as u64;
-            if let Some(budget) = &self.budget {
-                if let Err(err) = budget.charge(n as u64) {
-                    return Err(io::Error::new(io::ErrorKind::Other, err));
-                }
+            if let Some(budget) = &self.budget
+                && let Err(err) = budget.charge(n as u64)
+            {
+                return Err(io::Error::other(err));
             }
         }
         Ok(n)
@@ -191,10 +188,10 @@ impl<R: Read> Read for LimitedRead<R> {
 /// Convert an `io::Error` coming out of a stream back into the precise
 /// [`DocsError`] when it wraps one (cancel/limit), otherwise wrap the message.
 pub(crate) fn map_io_error(error: io::Error) -> DocsError {
-    if let Some(inner) = error.get_ref() {
-        if let Some(docs) = inner.downcast_ref::<DocsError>() {
-            return docs.clone();
-        }
+    if let Some(inner) = error.get_ref()
+        && let Some(docs) = inner.downcast_ref::<DocsError>()
+    {
+        return docs.clone();
     }
     match error.kind() {
         io::ErrorKind::NotFound => DocsError::NotFound,
@@ -310,12 +307,13 @@ pub(crate) fn percent_decode(input: &str) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            out.push((hi << 4) | lo);
+            i += 3;
+            continue;
         }
         out.push(bytes[i]);
         i += 1;
