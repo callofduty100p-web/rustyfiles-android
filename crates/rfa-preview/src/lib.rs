@@ -19,13 +19,13 @@ use thiserror::Error;
 
 pub use encoding::{DetectedEncoding, decode_bytes, detect_encoding, looks_binary};
 pub use highlight::{Language, Token, TokenKind, tokenize_line};
-pub use viewer::{ViewerKind, detect as detect_viewer};
 pub use image_view::{
     DEFAULT_MAX_EDGE, ImagePreview, ImageViewport, MAX_ENCODED_IMAGE_BYTES, decode_image_preview,
 };
 pub use text::{
     DEFAULT_TEXT_CAP_BYTES, MAX_TEXT_CAP_BYTES, PreviewLine, TextPreview, load_text_window,
 };
+pub use viewer::{ViewerKind, detect as detect_viewer};
 
 /// Errors returned by preview loaders.
 #[derive(Debug, Error)]

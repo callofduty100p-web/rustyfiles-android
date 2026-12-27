@@ -287,10 +287,7 @@ impl ConflictComparison {
 
 /// Compares two conflicting files/dirs and returns which is newer/larger.
 /// Used by the `ConflictPlan::Compare` resolution strategy.
-pub fn compare_entries(
-    source: &Path,
-    dest: &Path,
-) -> OpResult<ConflictComparison> {
+pub fn compare_entries(source: &Path, dest: &Path) -> OpResult<ConflictComparison> {
     let source_meta = std::fs::metadata(source).map_err(|e| OpError::Io {
         code: e.raw_os_error().unwrap_or(-1),
         context: format!("stat {}", source.display()),
@@ -318,11 +315,19 @@ pub fn compare_entries(
         dest_size: dest_meta.len(),
         source_modified_ms: source_meta
             .modified()
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as i64)
+            .map(|t| {
+                t.duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64
+            })
             .unwrap_or(0),
         dest_modified_ms: dest_meta
             .modified()
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as i64)
+            .map(|t| {
+                t.duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_millis() as i64
+            })
             .unwrap_or(0),
         source_kind,
         dest_kind,

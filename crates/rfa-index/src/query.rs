@@ -849,7 +849,8 @@ mod tests {
 
     #[test]
     fn include_hidden_and_empty_options() {
-        let hidden = f(".secret");
+        let mut hidden = f(".secret");
+        hidden.is_hidden = true;
         assert!(
             !SearchQuery::substring("secret")
                 .compile()
@@ -890,7 +891,7 @@ mod tests {
         assert!(and.matches(&f("foo_bar.txt")));
         assert!(!and.matches(&f("foo_baz.txt")));
         let or = SearchQuery::substring("foo")
-            .or("bar", NameMatchMode::Wildcard)
+            .or("bar*", NameMatchMode::Wildcard)
             .compile()
             .unwrap();
         assert!(or.matches(&f("bar.txt")));

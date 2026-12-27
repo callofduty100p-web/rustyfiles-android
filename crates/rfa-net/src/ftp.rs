@@ -72,8 +72,12 @@ impl FtpBackend {
     /// 3. Failure if no credentials available.
     async fn connect(&self, loc: &NetLocation) -> NetResult<FtpConnection> {
         let credentials = loc.credentials();
-        let (username, password) =
-            FtpBackend::resolve_credentials(credentials, self.keystore.as_ref())?;
+        let (username, password) = FtpBackend::resolve_credentials(
+            credentials,
+            self.keystore
+                .as_deref()
+                .map(|k| k as &dyn KeystoreNoAndroid),
+        )?;
 
         let addr = format!("{}:{}", loc.host(), loc.port());
 

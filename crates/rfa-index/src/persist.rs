@@ -38,9 +38,7 @@ use std::sync::Arc;
 use xxhash_rust::xxh64::xxh64;
 
 use crate::index::NameIndex;
-use crate::types::{
-    IndexFlags, IndexLocation, NameId, NodeId, RootConfig, SerBackendId,
-};
+use crate::types::{IndexFlags, IndexLocation, NameId, NodeId, RootConfig, SerBackendId};
 
 /// Magic bytes for the index file.
 pub const MAGIC: [u8; 8] = *b"RFAIDX01";
@@ -334,10 +332,9 @@ fn validate_layout(header: &IndexHeader, data: &[u8]) -> Result<ValidatedLayout,
     if strings_end > data_len {
         return Err(PersistError::Truncated);
     }
-    let roots_offset = checked_align_up(strings_end, SECTION_ALIGN).ok_or(PersistError::Truncated)?;
-    let roots_count_end = roots_offset
-        .checked_add(4)
-        .ok_or(PersistError::Truncated)?;
+    let roots_offset =
+        checked_align_up(strings_end, SECTION_ALIGN).ok_or(PersistError::Truncated)?;
+    let roots_count_end = roots_offset.checked_add(4).ok_or(PersistError::Truncated)?;
     if roots_count_end > data_len {
         return Err(PersistError::Truncated);
     }
@@ -494,9 +491,7 @@ pub(crate) fn parse_index(data: &[u8]) -> Result<ParsedIndex, PersistError> {
                 .map_err(|_| PersistError::Truncated)?,
         ) as usize;
         off = header_end;
-        let path_end = off
-            .checked_add(path_len)
-            .ok_or(PersistError::Truncated)?;
+        let path_end = off.checked_add(path_len).ok_or(PersistError::Truncated)?;
         if path_end > data.len() {
             return Err(PersistError::Truncated);
         }
@@ -646,8 +641,7 @@ impl IndexPersistence {
             let root_flags: u16 = if root.enabled { 1 } else { 0 };
             buf.extend_from_slice(&root_flags.to_le_bytes());
             let path_bytes = path_to_bytes(&root.location.path);
-            let path_len =
-                u32::try_from(path_bytes.len()).map_err(|_| PersistError::Truncated)?;
+            let path_len = u32::try_from(path_bytes.len()).map_err(|_| PersistError::Truncated)?;
             buf.extend_from_slice(&path_len.to_le_bytes());
             buf.extend_from_slice(&path_bytes);
             buf.extend_from_slice(&root.last_mtime_ms.to_le_bytes());

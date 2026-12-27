@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::fmt;
+use std::time::Duration;
 
 use rfa_api::{BackendId, FsBackend, FsError, Location};
 
@@ -233,6 +234,9 @@ fn net_error_to_fs_error(err: NetError) -> FsError {
 pub struct NetBackend {
     sftp_backend: Option<crate::sftp::SftpBackend>,
     ftp_backend: Option<crate::ftp::FtpBackend>,
+    config: NetConfig,
+    reconnect: ReconnectPolicy,
+    bandwidth: BandwidthLimiter,
 }
 
 /// Configuration for network connection timeouts and policies.
@@ -378,7 +382,7 @@ impl BandwidthLimiter {
     }
 
     /// Check if the limiter is active (rate > 0).
-    pub fn is_limited(self) -> bool {
+    pub fn is_limited(&self) -> bool {
         self.rate_bps > 0
     }
 
@@ -386,7 +390,7 @@ impl BandwidthLimiter {
     ///
     /// When limited, returns a chunk size that approximately respects the
     /// rate over a 100ms interval. When unlimited, returns `default_chunk`.
-    pub fn suggested_chunk_bytes(self, default_chunk: usize) -> usize {
+    pub fn suggested_chunk_bytes(&self, default_chunk: usize) -> usize {
         if !self.is_limited() {
             return default_chunk.max(1);
         }
@@ -693,6 +697,7 @@ impl FsBackend for NetBackend {
         let mut writer = self.create(to, rfa_api::Kind::File)?;
         let mut buffer = [0u8; 32 * 1024];
         let mut offset = 0u64;
+        let started = std::time::Instant::now();
         loop {
             if cancel.is_cancelled() {
                 return Err(FsError::Cancelled);
@@ -701,13 +706,9 @@ impl FsBackend for NetBackend {
             if read == 0 {
                 break;
             }
-            // Apply bandwidth limiting.
-            // try_consume refills tokens based on elapsed time; if 0 allowed,
-            // the next read_at call will block (file I/O) giving the bucket
-            // time to refill — no need for an explicit sleep, avoiding a busy-loop.
-            let allowed = self.bandwidth.try_consume(read as u64) as usize;
+            // Every byte that was read must be written; throttling only delays.
             let mut written = 0usize;
-            while written < allowed {
+            while written < read {
                 if cancel.is_cancelled() {
                     return Err(FsError::Cancelled);
                 }
@@ -717,9 +718,17 @@ impl FsBackend for NetBackend {
                 }
                 written += n;
             }
-            // remaining bytes (read - allowed) are dropped; next iteration's
-            // try_consume will refill the bucket based on elapsed time.
             offset += read as u64;
+            // Sleep until the average rate is back under the limit.
+            if self.bandwidth.is_limited() {
+                let due = Duration::from_secs_f64(offset as f64 / self.bandwidth.rate_bps() as f64);
+                while let Some(wait) = due.checked_sub(started.elapsed()) {
+                    if cancel.is_cancelled() {
+                        return Err(FsError::Cancelled);
+                    }
+                    std::thread::sleep(wait.min(Duration::from_millis(100)));
+                }
+            }
         }
         writer.flush()?;
         writer.finish()?;

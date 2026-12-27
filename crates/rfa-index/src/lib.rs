@@ -43,9 +43,9 @@ pub use crawl::{
     BuilderSink, CrawlConfig, CrawlStats, Crawler, ExclusionSet, IndexBuildConfig, IndexBuilder,
 };
 pub use duplicates::{
-    compute_image_phash, find_similar_images, DuplicateConfig, DuplicateFile, DuplicateFinder,
-    DuplicateGroup, DuplicateKind, DuplicatePhase, DuplicateProgress, DuplicateReport,
-    ImageHash, ImageHashError, ImageSimilarConfig, ImageSimilarityReport, SimilarImageGroup,
+    DuplicateConfig, DuplicateFile, DuplicateFinder, DuplicateGroup, DuplicateKind, DuplicatePhase,
+    DuplicateProgress, DuplicateReport, ImageHash, ImageHashError, ImageSimilarConfig,
+    ImageSimilarityReport, SimilarImageGroup, compute_image_phash, find_similar_images,
 };
 pub use index::{NameIndex, OwnedNameIndex};
 pub use matchers::{MatchKind, Pattern, Query};

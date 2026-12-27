@@ -2690,7 +2690,7 @@ impl Read for LazySource<'_, '_> {
             let mut c = self.ctx.borrow_mut();
             if (c.cancelled)() {
                 c.was_cancelled = true;
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "iptal"));
+                return Err(io::Error::other("iptal"));
             }
         }
         if self.file.is_none() {

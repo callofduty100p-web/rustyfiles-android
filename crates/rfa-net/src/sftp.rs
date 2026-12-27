@@ -76,8 +76,13 @@ impl SftpBackend {
     /// 3. Failure if no credentials available.
     async fn connect(backend: &SftpBackend, loc: &NetLocation) -> NetResult<SftpConnection> {
         let credentials = loc.credentials();
-        let (username, password, key_pem) =
-            SftpBackend::resolve_credentials(credentials, backend.keystore.as_ref())?;
+        let (username, password, key_pem) = SftpBackend::resolve_credentials(
+            credentials,
+            backend
+                .keystore
+                .as_deref()
+                .map(|k| k as &dyn KeystoreNoAndroid),
+        )?;
 
         // Public key via PEM is not yet wired (needs a russh Signer). Report it
         // explicitly rather than silently ignoring the key material.

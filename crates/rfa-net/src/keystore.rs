@@ -16,6 +16,15 @@ use crate::credentials::{
     SecretCredentials,
 };
 
+/// One stored entry of [`InMemoryKeystore`].
+#[derive(Clone)]
+pub struct InMemoryStoredCredential {
+    handle: CredentialHandle,
+    password: Option<String>,
+    private_key_pem: Option<String>,
+    private_key_passphrase: Option<String>,
+}
+
 /// Pure Rust in-memory keystore that does not require `rfa-android`.
 ///
 /// Implements both the full `Keystore` trait (for backward compatibility

@@ -63,7 +63,8 @@ fn open_via_rarchive(
     opts: &Options,
     limits: &ArchiveLimits,
 ) -> Result<Box<dyn Read + Send>> {
-    let mut a = rarchive::Archive::open_with_password(path, opts.pw()).map_err(crate::own::map_err)?;
+    let mut a =
+        rarchive::Archive::open_with_password(path, opts.pw()).map_err(crate::own::map_err)?;
     a.set_memory_budget(limits.max_memory_bytes);
     let dict = a.entries().iter().map(|e| e.dict_size).max().unwrap_or(0);
     if dict > limits.max_dictionary_bytes {
@@ -327,7 +328,8 @@ fn stream_rarchive_entry<W: Write + ?Sized>(
     progress: &mut dyn FnMut(Progress),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<u64> {
-    let mut a = rarchive::Archive::open_with_password(path, opts.pw()).map_err(crate::own::map_err)?;
+    let mut a =
+        rarchive::Archive::open_with_password(path, opts.pw()).map_err(crate::own::map_err)?;
     a.set_memory_budget(limits.max_memory_bytes);
     let dict = a.entries().iter().map(|e| e.dict_size).max().unwrap_or(0);
     if dict > limits.max_dictionary_bytes {

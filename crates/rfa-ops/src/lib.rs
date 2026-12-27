@@ -30,8 +30,8 @@ pub use conflict::{
 };
 pub use error::{ConflictError, JournalError, OpError, OpResult, TrashError};
 pub use jobs::{
-    IoThrottle, OperationCenter, OperationCenterConfig, OperationErrorDetail, OperationDraft,
-    OperationNotifier, OperationNotice, OperationProgress, OperationRecord, OperationSnapshot,
+    IoThrottle, OperationCenter, OperationCenterConfig, OperationDraft, OperationErrorDetail,
+    OperationNotice, OperationNotifier, OperationProgress, OperationRecord, OperationSnapshot,
     OperationState, SkippedFile,
 };
 pub use journal::{

@@ -1393,11 +1393,13 @@ fn process_multipart(
                 }
                 commit_temp_no_overwrite(&temp_path, &target).map_err(UploadError::Io)?;
                 guard.disarm();
+                // Report the name actually written (it may carry a " (2)" suffix).
+                let name = target
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or(filename);
                 created_paths.push(target);
-                committed.push(CommittedFile {
-                    name: filename,
-                    bytes,
-                });
+                committed.push(CommittedFile { name, bytes });
                 if end == PartEnd::Final {
                     body.ensure_exhausted_whitespace()?;
                     break;

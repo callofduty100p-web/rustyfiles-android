@@ -1977,7 +1977,7 @@ struct CancelReader<'a, R> {
 impl<R: Read> Read for CancelReader<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.control.is_cancelled() {
-            return Err(io::Error::new(ErrorKind::Interrupted, "restore cancelled"));
+            return Err(io::Error::other("restore cancelled"));
         }
         self.inner.read(buf)
     }

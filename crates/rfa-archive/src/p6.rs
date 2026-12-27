@@ -45,13 +45,7 @@ pub fn extract_entry_to_writer(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<u64> {
     crate::stream::extract_entry_to_writer_stream(
-        path,
-        name,
-        opts,
-        limits,
-        writer,
-        progress,
-        cancelled,
+        path, name, opts, limits, writer, progress, cancelled,
     )
 }
 
@@ -106,7 +100,11 @@ pub fn verify_archive_with_limits(
 }
 
 /// Compute compressed/uncompressed ratio for an archive within `limits`.
-pub fn archive_ratio(path: &Path, opts: &Options, limits: &ArchiveLimits) -> Result<CompressionRatio> {
+pub fn archive_ratio(
+    path: &Path,
+    opts: &Options,
+    limits: &ArchiveLimits,
+) -> Result<CompressionRatio> {
     let entries = list_with_limits(path, opts, limits)?;
     let uncompressed_bytes: u64 = entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
     let archive_bytes = std::fs::metadata(path)
@@ -117,9 +115,12 @@ pub fn archive_ratio(path: &Path, opts: &Options, limits: &ArchiveLimits) -> Res
         (1.0, 0.0)
     } else {
         let r = archive_bytes as f64 / uncompressed_bytes as f64;
-        (r, ((uncompressed_bytes.saturating_sub(archive_bytes)) as f64 * 100.0
-            / uncompressed_bytes as f64)
-            .clamp(0.0, 100.0))
+        (
+            r,
+            ((uncompressed_bytes.saturating_sub(archive_bytes)) as f64 * 100.0
+                / uncompressed_bytes as f64)
+                .clamp(0.0, 100.0),
+        )
     };
     Ok(CompressionRatio {
         archive_bytes,
@@ -131,13 +132,9 @@ pub fn archive_ratio(path: &Path, opts: &Options, limits: &ArchiveLimits) -> Res
 
 /// Convenience wrapper when no limits/cancel/progress are needed.
 pub fn test_archive(path: &Path, opts: &Options) -> Result<VerifyReport> {
-    verify_archive_with_limits(
-        path,
-        opts,
-        &ArchiveLimits::default(),
-        &mut |_| {},
-        &|| false,
-    )
+    verify_archive_with_limits(path, opts, &ArchiveLimits::default(), &mut |_| {}, &|| {
+        false
+    })
 }
 
 #[cfg(test)]
@@ -227,15 +224,7 @@ mod tests {
         let root = tmp("limits");
         let src = make_tree(&root);
         let dest = root.join("limits.tar.xz");
-        compress(
-            &[src],
-            &dest,
-            Format::TarXz,
-            1,
-            &mut |_| {},
-            &|| false,
-        )
-        .unwrap();
+        compress(&[src], &dest, Format::TarXz, 1, &mut |_| {}, &|| false).unwrap();
         let opts = Options::default();
         let entries = list_with_limits(&dest, &opts, &ArchiveLimits::default()).unwrap();
         let want = entries
@@ -246,16 +235,9 @@ mod tests {
             .clone();
         let tiny = ArchiveLimits::default().with_write_bytes(64);
         let mut out = Vec::new();
-        let err = extract_entry_to_writer(
-            &dest,
-            &want,
-            &opts,
-            &tiny,
-            &mut out,
-            &mut |_| {},
-            &|| false,
-        )
-        .unwrap_err();
+        let err =
+            extract_entry_to_writer(&dest, &want, &opts, &tiny, &mut out, &mut |_| {}, &|| false)
+                .unwrap_err();
         assert!(err.to_string().contains("limit") || err.to_string().contains("exceed"));
         let cancelled = extract_entry_to_writer(
             &dest,
@@ -276,15 +258,7 @@ mod tests {
         let root = tmp("missing");
         let src = make_tree(&root);
         let dest = root.join("m.tar.bz2");
-        compress(
-            &[src],
-            &dest,
-            Format::TarBz2,
-            1,
-            &mut |_| {},
-            &|| false,
-        )
-        .unwrap();
+        compress(&[src], &dest, Format::TarBz2, 1, &mut |_| {}, &|| false).unwrap();
         let err = extract_entry_to_writer(
             &dest,
             "does-not-exist.txt",
@@ -306,15 +280,7 @@ mod tests {
         let root = tmp("no-vec");
         let src = make_tree(&root);
         let dest = root.join("no.tar.xz");
-        compress(
-            &[src],
-            &dest,
-            Format::TarXz,
-            1,
-            &mut |_| {},
-            &|| false,
-        )
-        .unwrap();
+        compress(&[src], &dest, Format::TarXz, 1, &mut |_| {}, &|| false).unwrap();
         let opts = Options::default();
         let entries = list_with_limits(&dest, &opts, &ArchiveLimits::default()).unwrap();
         let want = entries
@@ -327,16 +293,9 @@ mod tests {
         // the contract errors on exceeding the limit, not truncate.
         let tiny = ArchiveLimits::default().with_write_bytes(10);
         let mut out = Vec::new();
-        let err = extract_entry_to_writer(
-            &dest,
-            &want,
-            &opts,
-            &tiny,
-            &mut out,
-            &mut |_| {},
-            &|| false,
-        )
-        .unwrap_err();
+        let err =
+            extract_entry_to_writer(&dest, &want, &opts, &tiny, &mut out, &mut |_| {}, &|| false)
+                .unwrap_err();
         assert!(err.to_string().contains("limit") || err.to_string().contains("exceed"));
         // Also verify that with the default (unlimited) limit we can
         // extract the full entry.

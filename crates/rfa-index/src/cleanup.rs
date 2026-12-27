@@ -921,7 +921,7 @@ mod tests {
         assert_eq!(protected.rule, CleanupRuleKind::ProtectedLocation);
         assert!(by_name("com.example/cache.tmp").is_none());
         // totals: safe + review only, protected not counted
-        assert_eq!(report.safe_bytes, 3 + 4);
+        assert_eq!(report.safe_bytes, 3 + 5); // "tmp" + "thumb"
         assert_eq!(
             report.total_candidate_bytes,
             report.safe_bytes + report.review_bytes

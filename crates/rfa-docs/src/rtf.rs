@@ -140,6 +140,7 @@ enum Token {
 #[derive(Clone, Copy)]
 struct GroupState {
     skip: bool,
+    uc: u32,
 }
 
 /// RTF reader.
@@ -156,7 +157,10 @@ pub struct RtfReader {
     skip: bool,
     codepage: &'static Encoding,
     hex: Vec<u8>,
-    unicode_fallback: bool,
+    /// Fallback characters that follow each `\u` escape (`\ucN`, scoped to the group).
+    uc: u32,
+    /// Fallback characters still to be dropped after the last `\u`.
+    fallback_left: u32,
 }
 
 impl RtfReader {
@@ -183,7 +187,8 @@ impl RtfReader {
             skip: false,
             codepage: WINDOWS_1252,
             hex: Vec::new(),
-            unicode_fallback: false,
+            uc: 1,
+            fallback_left: 0,
         })
     }
 
@@ -349,11 +354,13 @@ impl RtfReader {
             return Ok(true);
         };
         let token = Self::tokenize(src, &self.ctx.cancel)?;
-        if self.unicode_fallback {
+        if self.fallback_left > 0 {
             match &token {
-                Token::Byte(_) | Token::Hex(_) => return Ok(false),
-                Token::Eof => self.unicode_fallback = false,
-                _ => self.unicode_fallback = false,
+                Token::Byte(_) | Token::Hex(_) => {
+                    self.fallback_left -= 1;
+                    return Ok(false);
+                }
+                _ => self.fallback_left = 0,
             }
         }
         if !matches!(token, Token::Hex(_)) {
@@ -361,10 +368,15 @@ impl RtfReader {
         }
         match token {
             Token::Open => {
-                self.stack.push(GroupState { skip: self.skip });
+                self.stack.push(GroupState {
+                    skip: self.skip,
+                    uc: self.uc,
+                });
             }
             Token::Close => {
-                self.skip = self.stack.pop().map(|state| state.skip).unwrap_or(false);
+                let state = self.stack.pop();
+                self.skip = state.is_some_and(|state| state.skip);
+                self.uc = state.map_or(1, |state| state.uc);
             }
             Token::Hex(byte) => {
                 if !self.skip {
@@ -464,9 +476,10 @@ impl RtfReader {
                             // Surrogate halves are replaced; pairs are rare in
                             // RTF which predates non-BMP code points.
                             self.push_char(ch)?;
-                            self.unicode_fallback = true;
+                            self.fallback_left = self.uc;
                         }
                     }
+                    "uc" => self.uc = param.unwrap_or(1).max(0) as u32,
                     "ansicpg" => {
                         if let Some(cp) = param
                             && let Some(encoding) = encoding_for_codepage(cp)

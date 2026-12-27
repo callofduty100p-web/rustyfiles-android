@@ -135,7 +135,11 @@ impl VolumeCatalogue {
     pub fn set_mount_state(&self, id: &str, state: MountState) {
         if let Some(mut cap) = self.capabilities_for(id) {
             cap.mount_state = state;
-            let _ = self.capabilities.write().unwrap().insert(id.to_string(), cap);
+            let _ = self
+                .capabilities
+                .write()
+                .unwrap()
+                .insert(id.to_string(), cap);
         }
     }
 
@@ -144,7 +148,11 @@ impl VolumeCatalogue {
         if let Some(mut cap) = self.capabilities_for(id) {
             cap.readable = readable;
             cap.writable = writable;
-            let _ = self.capabilities.write().unwrap().insert(id.to_string(), cap);
+            let _ = self
+                .capabilities
+                .write()
+                .unwrap()
+                .insert(id.to_string(), cap);
         }
     }
 
@@ -152,7 +160,11 @@ impl VolumeCatalogue {
     pub fn set_fs_label(&self, id: &str, label: String) {
         if let Some(mut cap) = self.capabilities_for(id) {
             cap.fs_label = Some(label);
-            let _ = self.capabilities.write().unwrap().insert(id.to_string(), cap);
+            let _ = self
+                .capabilities
+                .write()
+                .unwrap()
+                .insert(id.to_string(), cap);
         }
     }
 
@@ -187,6 +199,7 @@ impl std::ops::Deref for VolumeCatalogue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rfa_api::VolumeProvider;
     use std::sync::Mutex;
 
     struct MutableVolumeProvider {
@@ -281,7 +294,11 @@ mod tests {
         assert!(!caps.writable);
         catalogue.set_fs_label("sdcard", "SDCARD".into());
         assert_eq!(
-            catalogue.capabilities_for("sdcard").unwrap().fs_label.as_deref(),
+            catalogue
+                .capabilities_for("sdcard")
+                .unwrap()
+                .fs_label
+                .as_deref(),
             Some("SDCARD")
         );
     }
