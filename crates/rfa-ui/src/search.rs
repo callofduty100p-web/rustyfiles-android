@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(state.search_result_ids(), vec![png_id]);
         state.dispatch("search-set-filter", "folder", "", false);
         let dir_id = path_id(root, Path::new("/storage/emulated/0/Docs/Reports"));
-        assert_eq!(state.search_result_ids(), vec![dir_id]);
+        assert_eq!(state.search_result_ids(), vec![dir_id.clone()]);
 
         // The directory result can be opened via the real navigation path; that
         // leaves Search and clears the stored result.
@@ -479,7 +479,7 @@ mod tests {
         state.dispatch("open", &file_id, "", false);
         assert!(state.preview.visible);
         assert_eq!(state.preview.node_id.as_deref(), Some(file_id.as_str()));
-        assert_eq!(state.preview.context_ids, vec![file_id, png_id]);
+        assert_eq!(state.preview.context_ids, vec![file_id.clone(), png_id]);
         assert!(state.pending_preview_ids.contains(&file_id.to_string()));
     }
 
