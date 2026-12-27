@@ -137,7 +137,14 @@ pub fn get_file_category(node: &FsNode) -> FileCategory {
     if node.kind == NodeKind::Archive {
         return FileCategory::Archive;
     }
-    let ext = get_extension(&node.name);
+    category_for_name(&node.name)
+}
+
+/// Category for a file name using the same extension rules as
+/// [`get_file_category`]. Used by real-mode search results, which only know
+/// the entry's name and whether it is a directory.
+pub fn category_for_name(name: &str) -> FileCategory {
+    let ext = get_extension(name);
     match ext.as_str() {
         "jpg" | "jpeg" | "png" | "webp" | "gif" | "svg" | "heic" => FileCategory::Image,
         "pdf" | "doc" | "docx" | "xlsx" | "csv" | "txt" | "md" | "rtf" => FileCategory::Document,

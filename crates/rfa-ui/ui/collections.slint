@@ -283,8 +283,6 @@ export component SearchView inherits Rectangle {
             for f[i] in VmStore.vm.search.filters : Rectangle {
                 horizontal-stretch: 1;
                 height: 30px;
-                border-radius: 8px;
-                background: f.active ? Theme.accent() : Theme.surfaceRaised();
                 border-width: 1px;
                 border-color: f.active ? Theme.accent() : Theme.outline();
                 clip: true;
@@ -313,7 +311,7 @@ export component SearchView inherits Rectangle {
         }
 
         if VmStore.vm.search.has-query && VmStore.vm.search.empty : EmptyMessage {
-            text: "No matching files";
+            text: VmStore.vm.search.empty-label;
         }
 
         if VmStore.vm.search.has-query && !VmStore.vm.search.empty : VirtualNodeList {

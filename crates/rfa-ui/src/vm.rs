@@ -30,6 +30,62 @@ pub(crate) fn count_label(n: usize, singular: &'static str, plural_word: &'stati
     format!("{n} {}", plural(n, singular, plural_word))
 }
 
+/// Status line under the Search title in real mode (searching, complete,
+/// truncated or cancelled).
+fn real_search_status_label(state: &AppState, visible_results: usize) -> String {
+    if state.permission_needed {
+        return "Storage access needed".to_string();
+    }
+    if state.search_query.trim().is_empty() {
+        return "Search internal storage".to_string();
+    }
+    if let Some(result) = &state.real_search.result {
+        if result.cancelled {
+            return if visible_results == 0 {
+                "Search cancelled".to_string()
+            } else {
+                format!(
+                    "Search cancelled — {} shown",
+                    count_label(visible_results, "result", "results")
+                )
+            };
+        }
+        if result.truncated {
+            return format!(
+                "Showing first {} — search limit reached",
+                count_label(result.entries.len(), "result", "results")
+            );
+        }
+        return format!("Searched {}", count_label(result.visited, "item", "items"));
+    }
+    if state.real_search.pending.is_some() || state.real_search.inflight_tag.is_some() {
+        "Searching internal storage…".to_string()
+    } else {
+        "Search internal storage".to_string()
+    }
+}
+
+/// Empty-state message under the Search field in real mode.
+fn real_search_empty_label(state: &AppState, visible_results: usize) -> String {
+    if state.search_query.trim().is_empty() {
+        return String::new();
+    }
+    if let Some(result) = &state.real_search.result {
+        if result.cancelled && result.entries.is_empty() {
+            return "Search cancelled".to_string();
+        }
+        if !result.entries.is_empty() && visible_results == 0 {
+            return "No matching files for this filter".to_string();
+        }
+        return "No matching files".to_string();
+    }
+    if state.real_search.pending.is_some() || state.real_search.inflight_tag.is_some() {
+        "Searching…".to_string()
+    } else {
+        "No matching files".to_string()
+    }
+}
+
 fn hex_color(hex: &str) -> Color {
     let hex = hex.trim_start_matches('#');
     if hex.len() == 6
@@ -635,30 +691,40 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         };
 
     let search_active = state.route == AppRoute::Search;
+    let search_ids: Vec<String> = if search_active {
+        state.search_result_ids()
+    } else {
+        Vec::new()
+    };
     let search_vms: Vec<NodeVm> = if search_active {
-        let hits = logic::search_nodes(
-            &state.nodes,
-            state.settings.show_hidden,
-            &state.search_query,
-            state.search_filter,
-        );
         // One id -> node map per build instead of scanning all nodes per hit.
         let by_id: std::collections::HashMap<&str, &FsNode> =
             state.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-        hits.iter()
-            .filter_map(|h| by_id.get(h.node_id.as_str()).copied())
+        search_ids
+            .iter()
+            .filter_map(|id| by_id.get(id.as_str()).copied())
             .map(|n| node_vm(state, n, false, false))
             .collect()
     } else {
         Vec::new()
     };
-    let indexed_label = if search_active {
-        format!(
-            "{} indexed items",
-            logic::indexed_count(&state.nodes, state.settings.show_hidden)
-        )
+    let (indexed_label, search_empty_label) = if search_active {
+        if state.is_real() {
+            (
+                real_search_status_label(state, search_vms.len()),
+                real_search_empty_label(state, search_vms.len()),
+            )
+        } else {
+            (
+                format!(
+                    "{} indexed items",
+                    logic::indexed_count(&state.nodes, state.settings.show_hidden)
+                ),
+                "No matching files".to_string(),
+            )
+        }
     } else {
-        String::new()
+        (String::new(), String::new())
     };
 
     let (trash_vms, trash_total): (Vec<NodeVm>, u64) = if state.route == AppRoute::Trash {
@@ -1381,6 +1447,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             empty: search_vms.is_empty(),
             has_query: !state.search_query.trim().is_empty(),
             hint_label: s("Type a filename, extension, or folder name."),
+            empty_label: s(&search_empty_label),
             results: model(search_vms),
         },
         trash: TrashVm {
@@ -1546,5 +1613,100 @@ mod tests {
         assert!(is_dark(&state));
         state.settings.theme = ThemeMode::System;
         assert!(!is_dark(&state));
+    }
+
+    #[test]
+    fn real_search_vm_filters_worker_results_and_reports_status() {
+        use slint::Model as _;
+        use std::path::{Path, PathBuf};
+
+        let root = Path::new("/storage/emulated/0");
+        let mut state = AppState::real(PathBuf::from(root), true);
+        state.pending_list_ids.clear();
+        state.pending_stats = false;
+        state.dispatch("navigate", "search", "", false);
+        state.dispatch("search-set-query", "report", "", false);
+        let vm = build_app_vm(&state);
+        assert_eq!(
+            vm.search.indexed_label.as_str(),
+            "Searching internal storage…"
+        );
+        assert_eq!(vm.search.empty_label.as_str(), "Searching…");
+        assert!(vm.search.empty);
+
+        for _ in 0..crate::search::SEARCH_DEBOUNCE_TICKS {
+            state.tick_real_search();
+        }
+        let pending = state.take_ready_real_search().unwrap();
+        assert!(state.accept_real_search_tag(&pending.tag));
+        let make_entry = |name: &str, rel: &str, is_dir: bool| rfa_app::RealEntry {
+            name: name.to_string(),
+            path: root.join(rel),
+            is_dir,
+            size: 10,
+            modified_ms: 1_700_000_000_000,
+            mime: None,
+            hidden: false,
+        };
+        let result = rfa_app::RealSearch {
+            root: PathBuf::from(root),
+            query: "report".into(),
+            entries: vec![
+                make_entry("Reports", "Docs/Reports", true),
+                make_entry("report.pdf", "Docs/report.pdf", false),
+                make_entry("report.png", "Docs/report.png", false),
+            ],
+            visited: 25,
+            truncated: true,
+            cancelled: false,
+        };
+        assert!(state.apply_real_search(result));
+        let vm = build_app_vm(&state);
+        assert_eq!(vm.search.results.row_count(), 3);
+        assert_eq!(
+            vm.search.indexed_label.as_str(),
+            "Showing first 3 results — search limit reached"
+        );
+
+        state.dispatch("search-set-filter", "image", "", false);
+        let vm = build_app_vm(&state);
+        assert_eq!(vm.search.results.row_count(), 1);
+        assert_eq!(
+            vm.search.results.row_data(0).unwrap().name.as_str(),
+            "report.png"
+        );
+        assert_eq!(vm.search.result_count_label.as_str(), "1 result");
+
+        state.dispatch("search-set-filter", "code", "", false);
+        let vm = build_app_vm(&state);
+        assert!(vm.search.empty);
+        assert_eq!(
+            vm.search.empty_label.as_str(),
+            "No matching files for this filter"
+        );
+
+        let mut cancelled = rfa_app::RealSearch {
+            root: PathBuf::from(root),
+            query: "report".into(),
+            entries: vec![make_entry("report.pdf", "Docs/report.pdf", false)],
+            visited: 7,
+            truncated: false,
+            cancelled: true,
+        };
+        state.dispatch("search-set-filter", "all", "", false);
+        assert!(state.apply_real_search(cancelled.clone()));
+        let vm = build_app_vm(&state);
+        assert!(
+            vm.search
+                .indexed_label
+                .as_str()
+                .starts_with("Search cancelled")
+        );
+        cancelled.cancelled = false;
+        cancelled.entries.clear();
+        assert!(state.apply_real_search(cancelled));
+        let vm = build_app_vm(&state);
+        assert_eq!(vm.search.indexed_label.as_str(), "Searched 7 items");
+        assert_eq!(vm.search.empty_label.as_str(), "No matching files");
     }
 }
