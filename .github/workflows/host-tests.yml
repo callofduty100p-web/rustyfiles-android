@@ -59,3 +59,33 @@ jobs:
 
       - name: cargo fmt --all -- --check
         run: cargo fmt --all -- --check
+
+  resolve-lockfile:
+    name: Resolve Cargo.lock (cloud artifact)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (pinned)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - name: Resolve lockfile without compiling
+        run: |
+          cp Cargo.lock Cargo.lock.before
+          cargo metadata --format-version 1 > /dev/null
+          echo "=== Cargo.lock diff ==="
+          diff -u Cargo.lock.before Cargo.lock | head -200 || true
+          echo "=== local rfa packages in lock ==="
+          grep -A1 -E '^name = "rfa-' Cargo.lock || true
+
+      - name: Upload resolved Cargo.lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: Cargo.lock
+          if-no-files-found: error
+          retention-days: 14

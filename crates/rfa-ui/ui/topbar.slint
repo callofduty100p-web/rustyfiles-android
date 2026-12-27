@@ -5,7 +5,7 @@ import { VmStore, AppActions } from "types.slint";
 export component TopBarView inherits Rectangle {
     width: 100%;
     height: 56px;
-    background: #FFFFFF;
+    background: Theme.surfaceRaised();
     clip: true;
 
     // Desktop variant (width >= 768px)
@@ -16,19 +16,20 @@ export component TopBarView inherits Rectangle {
         HorizontalLayout {
             width: 100%;
             height: 100%;
-            alignment: center;
+            alignment: start;
+            cross-axis-alignment: center;
             spacing: 12px;
 
-            // Left side: back button (conditionally) + title
+            // Left side: back button (conditionally) + title (left-aligned)
             HorizontalLayout {
                 spacing: 8px;
-                alignment: center;
+                cross-axis-alignment: center;
 
                 // Back button (show when not on primary routes)
                 if VmStore.vm.route != "home" && VmStore.vm.route != "browser" && VmStore.vm.route != "ferry" && VmStore.vm.route != "settings" : Rectangle {
-                    width: 40px;
-                    height: 40px;
-                    border-radius: 20px;
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 22px;
                     ta1 := TouchArea {
                         width: 100%;
                         height: 100%;
@@ -37,13 +38,12 @@ export component TopBarView inherits Rectangle {
                             AppActions.action("navigate", "home", "", false);
                         }
                     }
-                    background: false ? #F3F4F6 : transparent;
                     AppIcon {
                         x: (parent.width - 20px) / 2;
                         y: (parent.height - 20px) / 2;
                         name: "arrow-left";
                         size: 20px;
-                        color: #6B7280;
+                        color: Theme.inkMuted();
                     }
                 }
 
@@ -52,20 +52,20 @@ export component TopBarView inherits Rectangle {
                     text: VmStore.vm.title;
                     font-size: 18px;
                     font-weight: 600;
-                    color: #111827;
+                    color: Theme.ink();
+                    vertical-alignment: center;
                     overflow: elide;
                     wrap: no-wrap;
                 }
             }
 
-            HorizontalLayout { spacing: 0; }
+            HorizontalLayout { spacing: 0; horizontal-stretch: 1; }
 
             // Right side: Search button
             Rectangle {
                 height: 36px;
                 min-width: 100px;
                 border-radius: 18px;
-                background: false ? #F3F4F6 : transparent;
                 ta2 := TouchArea {
                     width: 100%;
                     height: 100%;
@@ -77,41 +77,22 @@ export component TopBarView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: center;
+                    cross-axis-alignment: center;
 
                     AppIcon {
                         name: "search";
                         size: 18px;
-                        color: #6B7280;
+                        color: Theme.inkMuted();
                     }
 
                     Text {
                         text: "Search";
                         font-size: 14px;
                         font-weight: 500;
-                        color: #6B7280;
+                        color: Theme.inkMuted();
                     }
                 }
             }
-
-            // Optional small round icon button (placeholder for future use)
-            // Rectangle {
-            //     width: 40px;
-            //     height: 40px;
-            //     border-radius: 20px;
-            //     background: ta.false ? #F3F4F6 : "transparent";
-            //     ta := TouchArea {
-            //         width: 100%;
-            //         height: 100%;
-            //         cursor: pointer;
-            //     }
-            //     AppIcon {
-            //         x: (parent.width - 20px) / 2;
-            //         y: (parent.height - 20px) / 2;
-            //         name: "more-vertical";
-            //         size: 20px;
-            //         color: #6B7280;
-            //     }
-            // }
         }
     }
 
@@ -123,14 +104,15 @@ export component TopBarView inherits Rectangle {
         HorizontalLayout {
             width: 100%;
             height: 100%;
-            alignment: center;
+            alignment: start;
+            cross-axis-alignment: center;
             spacing: 8px;
 
             // Back button (show when not on primary routes)
             if VmStore.vm.route != "home" && VmStore.vm.route != "browser" && VmStore.vm.route != "ferry" && VmStore.vm.route != "settings" : Rectangle {
-                width: 40px;
-                height: 40px;
-                border-radius: 20px;
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
                 ta3 := TouchArea {
                     width: 100%;
                     height: 100%;
@@ -139,34 +121,33 @@ export component TopBarView inherits Rectangle {
                         AppActions.action("navigate", "home", "", false);
                     }
                 }
-                background: false ? #F3F4F6 : transparent;
                 AppIcon {
                     x: (parent.width - 20px) / 2;
                     y: (parent.height - 20px) / 2;
                     name: "arrow-left";
                     size: 20px;
-                    color: #6B7280;
+                    color: Theme.inkMuted();
                 }
             }
 
-            // Title (truncated on phone)
+            // Title (truncated on phone), left-aligned
             Text {
                 text: VmStore.vm.title;
                 font-size: 18px;
                 font-weight: 600;
-                color: #111827;
+                color: Theme.ink();
+                vertical-alignment: center;
                 overflow: elide;
                 wrap: no-wrap;
             }
 
-            HorizontalLayout { spacing: 0; }
+            HorizontalLayout { spacing: 0; horizontal-stretch: 1; }
 
             // Search button (icon-only on phone)
             Rectangle {
-                width: 40px;
-                height: 40px;
-                border-radius: 20px;
-                background: false ? #F3F4F6 : transparent;
+                width: 44px;
+                height: 44px;
+                border-radius: 22px;
                 ta4 := TouchArea {
                     width: 100%;
                     height: 100%;
@@ -180,7 +161,7 @@ export component TopBarView inherits Rectangle {
                     y: (parent.height - 20px) / 2;
                     name: "search";
                     size: 20px;
-                    color: #6B7280;
+                    color: Theme.inkMuted();
                 }
             }
         }

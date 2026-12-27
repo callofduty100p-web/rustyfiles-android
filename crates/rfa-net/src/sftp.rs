@@ -29,7 +29,7 @@ use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::FileType;
 
 use crate::NetLocation;
-use crate::credentials::NetCredentials;
+use crate::credentials::{KeystoreNoAndroid, NetCredentials};
 use crate::error::{NetError, NetResult};
 use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 
@@ -43,23 +43,46 @@ const OPERATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// Each operation establishes its own connection (no persistent pool), which
 /// keeps the code `Send`-safe and avoids holding the non-`Sync` russh `Handle`
 /// across async boundaries. Connections are short-lived per operation.
-pub struct SftpBackend;
+///
+/// Credentials may be resolved inline or via an injected `KeystoreNoAndroid`
+/// (e.g. `InMemoryKeystore` for host tests, avoids `rfa-android` dependency).
+/// If no credentials are available, connection fails with `NetError::Keystore`.
+pub struct SftpBackend {
+    /// Optional keystore for credential retrieval. When `None`, only inline
+    /// credentials are supported; connection will fail if none are present.
+    keystore: Option<Arc<dyn KeystoreNoAndroid>>,
+}
 
 impl SftpBackend {
-    /// Create a new SFTP backend.
+    /// Create a new SFTP backend without a keystore (inline-only).
     pub fn new() -> Self {
-        Self
+        Self { keystore: None }
+    }
+
+    /// Create an SFTP backend with a keystore for credential retrieval.
+    ///
+    /// The keystore must implement the `KeystoreNoAndroid` trait (e.g.
+    /// `InMemoryKeystore` for host tests, avoids `rfa-android` dependency).
+    pub fn with_keystore(keystore: Option<Arc<dyn KeystoreNoAndroid>>) -> Self {
+        Self { keystore }
     }
 
     /// Establish a new SFTP connection for the given location.
     ///
     /// Performs a real TCP connect, SSH handshake and password authentication,
-    /// then opens the SFTP subsystem. Only password authentication is wired;
-    /// public-key via PEM requires a `russh` `Signer` implementation and is
-    /// reported as a clear gap (see `resolve_credentials`).
-    async fn connect(loc: &NetLocation) -> NetResult<SftpConnection> {
+    /// then opens the SFTP subsystem. Credentials are resolved preferring:
+    /// 1. Inline secret supplied with the credentials.
+    /// 2. Stored credential handle retrieved from the injected keystore.
+    /// 3. Failure if no credentials available.
+    async fn connect(backend: &SftpBackend, loc: &NetLocation) -> NetResult<SftpConnection> {
         let credentials = loc.credentials();
-        let (username, password, key_pem) = Self::resolve_credentials(credentials)?;
+        let (username, password, key_pem) = SftpBackend::resolve_credentials(
+            credentials,
+            backend
+                .keystore
+                .as_deref()
+                .map(|k| k as &dyn KeystoreNoAndroid),
+        )?;
 
         // Public key via PEM is not yet wired (needs a russh Signer). Report it
         // explicitly rather than silently ignoring the key material.
@@ -111,10 +134,17 @@ impl SftpBackend {
         })
     }
 
-    /// Resolve credentials from handle or inline secret.
+    /// Resolve credentials from handle, inline secret, or keystore.
+    ///
+    /// Order of preference:
+    /// 1. Inline secret (password or public key supplied with the credentials).
+    /// 2. Stored credential handle (retrieved from keystore via
+    ///    `SftpBackend::resolve_credentials_with_keystore`).
+    /// 3. Error: no credentials available.
     #[allow(clippy::type_complexity)]
     fn resolve_credentials(
         credentials: &NetCredentials,
+        keystore: Option<&dyn KeystoreNoAndroid>,
     ) -> NetResult<(String, Option<Vec<u8>>, Option<Vec<u8>>)> {
         let username = credentials
             .handle
@@ -123,6 +153,7 @@ impl SftpBackend {
             .unwrap_or("")
             .to_string();
 
+        // 1. Inline secret takes priority.
         if let Some(secret) = &credentials.inline_secret {
             if secret.is_password() {
                 return Ok((
@@ -139,8 +170,31 @@ impl SftpBackend {
             }
         }
 
+        // 2. Try keystore retrieval if a handle is available and a keystore
+        //    provider is injected.
+        if let Some(handle) = &credentials.handle {
+            if let Some(ks) = keystore {
+                if let Ok(secret) = ks.retrieve(&handle.id) {
+                    if secret.is_password() {
+                        return Ok((
+                            username.clone(),
+                            secret.get_password().map(|s| s.as_bytes().to_vec()),
+                            None,
+                        ));
+                    } else if secret.is_public_key() {
+                        return Ok((
+                            username,
+                            None,
+                            secret.get_private_key_pem().map(|s| s.as_bytes().to_vec()),
+                        ));
+                    }
+                }
+            }
+        }
+
+        // 3. No credentials available.
         Err(NetError::Keystore(
-            "no inline credentials; keystore retrieval not yet implemented".into(),
+            "no inline credentials and keystore retrieval returned no secret".into(),
         ))
     }
 
@@ -214,7 +268,7 @@ impl SftpBackend {
         cancel: &CancelToken,
     ) -> NetResult<()> {
         self.with_timeout(cancel, move || async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
 
             let mut names: Vec<String> = Vec::new();
             let mut kinds: Vec<Kind> = Vec::new();
@@ -250,7 +304,7 @@ impl SftpBackend {
     /// Get file metadata.
     pub async fn stat(&self, loc: &NetLocation) -> NetResult<Meta> {
         self.op_timeout(|| async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
             let attrs = conn
                 .sftp
                 .metadata(loc.remote_path())
@@ -265,7 +319,7 @@ impl SftpBackend {
     /// positionally (bounded by file size; see crate doc trade-off).
     pub async fn open_read(&self, loc: &NetLocation) -> NetResult<Box<dyn ReadAt>> {
         self.op_timeout(|| async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
             let data = conn
                 .sftp
                 .read(loc.remote_path())
@@ -282,7 +336,7 @@ impl SftpBackend {
         self.op_timeout(|| async {
             match kind {
                 Kind::Dir => {
-                    let conn = Self::connect(loc).await?;
+                    let conn = Self::connect(self, loc).await?;
                     conn.sftp
                         .create_dir(loc.remote_path())
                         .await
@@ -313,7 +367,7 @@ impl SftpBackend {
                     "cross-server rename not supported".into(),
                 ));
             }
-            let conn = Self::connect(from).await?;
+            let conn = Self::connect(self, from).await?;
             conn.sftp
                 .rename(from.remote_path(), to.remote_path())
                 .await
@@ -326,7 +380,7 @@ impl SftpBackend {
     /// Remove a file or directory.
     pub async fn remove(&self, loc: &NetLocation) -> NetResult<()> {
         self.op_timeout(|| async {
-            let conn = Self::connect(loc).await?;
+            let conn = Self::connect(self, loc).await?;
             // Try file first, fall back to directory.
             match conn.sftp.remove_file(loc.remote_path()).await {
                 Ok(()) => Ok(()),
@@ -481,7 +535,8 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(SftpBackend::connect(&loc));
+        let backend = SftpBackend::new();
+        let result = rt.block_on(SftpBackend::connect(&backend, &loc));
         assert!(result.is_err(), "expected a connection error",);
         match result.unwrap_err() {
             NetError::Connection(_) | NetError::Authentication(_) => {
@@ -494,7 +549,7 @@ mod tests {
     #[test]
     fn sftp_resolve_credentials_inline_password() {
         let creds = NetCredentials::from_password("alice".into(), "s3cret".into());
-        let result = SftpBackend::resolve_credentials(&creds);
+        let result = SftpBackend::resolve_credentials(&creds, None);
         assert!(result.is_ok());
         let (username, password, key) = result.unwrap();
         assert_eq!(username, "");
@@ -506,7 +561,7 @@ mod tests {
     fn sftp_resolve_credentials_inline_public_key() {
         let creds =
             NetCredentials::from_public_key("bob".into(), "-----BEGIN KEY-----".into(), None);
-        let result = SftpBackend::resolve_credentials(&creds);
+        let result = SftpBackend::resolve_credentials(&creds, None);
         assert!(result.is_ok());
         let (username, password, key) = result.unwrap();
         assert_eq!(username, "");
@@ -524,7 +579,7 @@ mod tests {
             host: "example.com".into(),
             port: 22,
         });
-        let result = SftpBackend::resolve_credentials(&creds);
+        let result = SftpBackend::resolve_credentials(&creds, None);
         assert!(result.is_err());
         match result.unwrap_err() {
             NetError::Keystore(msg) => {
@@ -550,7 +605,8 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(SftpBackend::connect(&loc));
+        let backend = SftpBackend::new();
+        let result = rt.block_on(SftpBackend::connect(&backend, &loc));
         assert!(result.is_err());
         match result.unwrap_err() {
             NetError::Authentication(msg) => {

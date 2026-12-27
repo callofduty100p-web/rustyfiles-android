@@ -11,7 +11,7 @@
 //! |---|---|---|---|---|
 //! | zip | yes | yes (deflate / store) | yes (raw copy of untouched entries) | read ZipCrypto + AES; write AES-256 |
 //! | 7z | yes | yes (LZMA2 / copy) | yes (raw copy of untouched blocks) | read + write AES-256 (+ header encryption) |
-//! | tar, tar.gz / tgz, tar.zst / tzst, tar.xz / txz, tar.bz2 / tbz2 | yes | tar.zst only | yes (same codec) | no |
+//! | tar, tar.gz / tgz, tar.zst / tzst, tar.xz / txz, tar.bz2 / tbz2 | yes | yes | yes (same codec) | no |
 //! | gz, xz, zst, bz2 (single file) | yes | no | no | no |
 //! | rar 1.5 - 5 (incl. `.partN.rar`, `.r00` sets) | yes | no | no | read (RAR 3 - 5) |
 //! | iso (ISO 9660 + Rock Ridge + Joliet, UDF 1.02 - 2.01) | yes | no | no | no |
@@ -22,7 +22,7 @@
 //! followed by rarchive from any part's path.
 //!
 //! Known gaps:
-//! * Creating RAR / ISO, creating tar.xz / tar.bz2 (zip, 7z, tar, tar.gz and tar.zst are written,
+//! * Creating RAR / ISO (zip, 7z, tar, tar.gz, tar.zst, tar.xz and tar.bz2 are written,
 //!   optionally cut into `.001` parts).
 //! * RAR 1.3 / 1.4, the RAR 1.5 / 2.0 encryption, a set with a part missing and RAR 7
 //!   dictionaries over 4 GB are refused with a message saying why (nothing is written); RAR split
@@ -58,6 +58,7 @@ mod iso;
 mod limits;
 mod names;
 mod own;
+mod p6;
 mod pardeflate;
 mod parwrite;
 mod rar;
@@ -70,6 +71,10 @@ mod zipwrite;
 pub use api::ArchiveFs;
 pub use edit::{EditStats, add, create_dir, delete, is_editable, rename};
 pub use limits::{ArchiveLimitError, ArchiveLimits};
+pub use p6::{
+    CompressionRatio, VerifyReport, archive_ratio, extract_entry_to_writer, test_archive,
+    verify_archive_with_limits,
+};
 pub use volume::volume_set;
 use volume::{open_source, source_len};
 
@@ -2685,7 +2690,7 @@ impl Read for LazySource<'_, '_> {
             let mut c = self.ctx.borrow_mut();
             if (c.cancelled)() {
                 c.was_cancelled = true;
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "iptal"));
+                return Err(io::Error::other("iptal"));
             }
         }
         if self.file.is_none() {

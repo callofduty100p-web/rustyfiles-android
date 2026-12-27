@@ -49,7 +49,7 @@ jobs:
             adb wait-for-device
             adb install -r apk/android/app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
-            adb shell am start -W -n dev.rustyfiles.android/android.app.NativeActivity
+            adb shell am start -W -n dev.rustyfiles.android/.RfaActivity
             sleep 12
             adb shell pidof dev.rustyfiles.android > pid.txt || true
             adb exec-out screencap -p > home.png

@@ -246,6 +246,12 @@ fn fill_metadata(
     let dir = dir.to_path_buf();
     let worker_cancel = cancel.clone();
     std::thread::scope(|scope| -> Result<(), FsError> {
+        // Bind the receiver inside the scope closure: when this closure returns
+        // early (cancellation, error, or a panicking sink), `rx` is dropped
+        // before `thread::scope` joins the worker. A worker blocked in
+        // `tx.send` on the full bounded channel then unblocks with `Err` instead
+        // of deadlocking the join (BUG-2, > METADATA_CHUNK * channel capacity).
+        let rx = rx;
         let worker = std::thread::Builder::new()
             .name("rfa-fs-meta".into())
             .spawn_scoped(scope, move || {

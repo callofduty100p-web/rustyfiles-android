@@ -16,22 +16,46 @@
 //!
 //! No `unsafe` code. The library never runs filesystem work on the UI thread.
 
+mod analyzer;
 mod build;
+mod cleanup;
 mod crawl;
+mod duplicates;
 mod index;
 mod matchers;
 mod persist;
+mod query;
 mod search;
 mod types;
 mod watcher;
 
+pub use analyzer::{
+    AgeBucket, AgeBucketStat, AnalysisCache, AnalysisConfig, AnalysisProgress, AnalysisReport,
+    Analyzer, CachedAnalysis, FileCategory, FileStat, FolderStat, FsVolumeStatsProvider,
+    RootAnalysis, VolumeSpace, VolumeStatsProvider,
+};
 pub use build::{BuildProgress, IndexManager};
+pub use cleanup::{
+    CleanupCandidate, CleanupClass, CleanupConfig, CleanupPlan, CleanupPlanItem, CleanupProgress,
+    CleanupReport, CleanupRuleKind, CleanupScanner,
+};
 pub use crawl::{
     BuilderSink, CrawlConfig, CrawlStats, Crawler, ExclusionSet, IndexBuildConfig, IndexBuilder,
 };
+pub use duplicates::{
+    DuplicateConfig, DuplicateFile, DuplicateFinder, DuplicateGroup, DuplicateKind, DuplicatePhase,
+    DuplicateProgress, DuplicateReport, ImageHash, ImageHashError, ImageSimilarConfig,
+    ImageSimilarityReport, SimilarImageGroup, compute_image_phash, find_similar_images,
+};
 pub use index::{NameIndex, OwnedNameIndex};
 pub use matchers::{MatchKind, Pattern, Query};
-pub use persist::{IndexHeader, IndexPersistence, MAGIC, PersistError, VERSION, current_time_ms};
+pub use persist::{
+    IndexHeader, IndexPersistence, LoadedIndex, MAGIC, PersistError, VERSION, current_time_ms,
+};
+pub use query::{
+    BoolOp, CompiledQuery, KindFilter, NameClause, NameMatchMode, QueryError, RankedCandidate,
+    SearchCandidate, SearchFilter, SearchQuery,
+};
 pub use search::{SearchConfig, SearchResult, SearchStats, Searcher};
 pub use types::{
     IndexEntry, IndexFlags, IndexLocation, NameId, NodeId, ROOT_NODE_ID, RootConfig, SerBackendId,

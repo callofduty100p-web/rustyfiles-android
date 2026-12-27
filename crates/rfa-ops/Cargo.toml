@@ -18,6 +18,11 @@ bincode = "1.3"
 crossbeam-channel = "0.5"
 uuid = { version = "1.0", features = ["v4", "serde"] }
 
+[target.'cfg(unix)'.dependencies]
+# Safe wrapper for renameat2(RENAME_NOREPLACE): trash restore must never
+# silently overwrite an existing destination (BUG-4).
+rustix = { version = "1", default-features = false, features = ["fs"] }
+
 [dev-dependencies]
 rfa-mock = { path = "../rfa-mock", default-features = false }
 rfa-fs = { path = "../rfa-fs", default-features = false }

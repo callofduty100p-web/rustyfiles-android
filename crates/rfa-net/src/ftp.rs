@@ -14,6 +14,7 @@
 //! the upgrade-to-TLS path is not yet wired (see gaps).
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
@@ -24,7 +25,7 @@ use suppaftp::tokio::AsyncFtpStream;
 use suppaftp::types::FileType;
 
 use crate::NetLocation;
-use crate::credentials::NetCredentials;
+use crate::credentials::{KeystoreNoAndroid, NetCredentials};
 use crate::error::{NetError, NetResult};
 use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 
@@ -38,22 +39,45 @@ const OPERATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// Each operation establishes its own connection (no persistent pool), which
 /// keeps the code simple and avoids holding the FTP stream across async
 /// boundaries. Connections are short-lived per operation.
-pub struct FtpBackend;
+///
+/// Credentials may be resolved inline or via an injected `KeystoreNoAndroid`
+/// (e.g. `InMemoryKeystore` for host tests, avoids `rfa-android` dependency).
+/// If no credentials are available, connection fails with `NetError::Keystore`.
+pub struct FtpBackend {
+    /// Optional keystore for credential retrieval. When `None`, only inline
+    /// credentials are supported; connection will fail if none are present.
+    keystore: Option<Arc<dyn KeystoreNoAndroid>>,
+}
 
 impl FtpBackend {
-    /// Create a new FTP backend.
+    /// Create a new FTP backend without a keystore (inline-only).
     pub fn new() -> Self {
-        Self
+        Self { keystore: None }
+    }
+
+    /// Create an FTP backend with a keystore for credential retrieval.
+    ///
+    /// The keystore must implement the `KeystoreNoAndroid` trait (e.g.
+    /// `InMemoryKeystore` for host tests, avoids `rfa-android` dependency).
+    pub fn with_keystore(keystore: Option<Arc<dyn KeystoreNoAndroid>>) -> Self {
+        Self { keystore }
     }
 
     /// Establish a new FTP/FTPS connection for the given location.
     ///
-    /// Performs a real TCP connect and `suppaftp` login. Only plain FTP and
-    /// password auth are wired; FTPS implicit-TLS upgrade is reported as a
-    /// clear gap (see `connect`).
-    async fn connect(loc: &NetLocation) -> NetResult<FtpConnection> {
+    /// Performs a real TCP connect and `suppaftp` login. Credentials are resolved
+    /// preferring:
+    /// 1. Inline password secret supplied with the credentials.
+    /// 2. Stored credential handle retrieved from the injected keystore.
+    /// 3. Failure if no credentials available.
+    async fn connect(&self, loc: &NetLocation) -> NetResult<FtpConnection> {
         let credentials = loc.credentials();
-        let (username, password) = Self::resolve_credentials(credentials)?;
+        let (username, password) = FtpBackend::resolve_credentials(
+            credentials,
+            self.keystore
+                .as_deref()
+                .map(|k| k as &dyn KeystoreNoAndroid),
+        )?;
 
         let addr = format!("{}:{}", loc.host(), loc.port());
 
@@ -81,8 +105,17 @@ impl FtpBackend {
         Ok(FtpConnection { stream })
     }
 
-    /// Resolve credentials from handle or inline secret.
-    fn resolve_credentials(credentials: &NetCredentials) -> NetResult<(String, String)> {
+    /// Resolve credentials from handle, inline secret, or keystore.
+    ///
+    /// Order of preference:
+    /// 1. Inline password secret supplied with the credentials.
+    /// 2. Stored credential handle retrieved from keystore via
+    ///    `FtpBackend::resolve_credentials_with_keystore`.
+    /// 3. Error: no credentials available.
+    fn resolve_credentials(
+        credentials: &NetCredentials,
+        keystore: Option<&dyn KeystoreNoAndroid>,
+    ) -> NetResult<(String, String)> {
         let username = credentials
             .handle
             .as_ref()
@@ -90,14 +123,28 @@ impl FtpBackend {
             .unwrap_or("")
             .to_string();
 
+        // 1. Inline password secret takes priority.
         if let Some(secret) = &credentials.inline_secret
             && secret.is_password()
         {
             return Ok((username, secret.get_password().unwrap_or("").to_string()));
         }
 
+        // 2. Try keystore retrieval if a handle is available and a keystore
+        //    provider is injected.
+        if let Some(handle) = &credentials.handle {
+            if let Some(ks) = keystore {
+                if let Ok(secret) = ks.retrieve(&handle.id) {
+                    if secret.is_password() {
+                        return Ok((username, secret.get_password().unwrap_or("").to_string()));
+                    }
+                }
+            }
+        }
+
+        // 3. No credentials available.
         Err(NetError::Keystore(
-            "no inline password credentials; keystore retrieval not yet implemented".into(),
+            "no inline password credentials and keystore retrieval returned no secret".into(),
         ))
     }
 
@@ -241,7 +288,7 @@ impl FtpBackend {
         cancel: &CancelToken,
     ) -> NetResult<()> {
         self.with_timeout(cancel, move || async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
 
             let mut raw: Vec<rfa_api::RawEntry<'_>> = Vec::new();
             let mut metas: Vec<Meta> = Vec::new();
@@ -281,7 +328,7 @@ impl FtpBackend {
     /// Get file metadata via SIZE and MDTM.
     pub async fn stat(&self, loc: &NetLocation) -> NetResult<Meta> {
         self.op_timeout(|| async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
             let size =
                 conn.stream.size(loc.remote_path()).await.map_err(|e| {
                     Self::map_ftp_error(e, &format!("{}:{}", loc.host(), loc.port()))
@@ -316,7 +363,7 @@ impl FtpBackend {
     /// positionally (bounded by file size).
     pub async fn open_read(&self, loc: &NetLocation) -> NetResult<Box<dyn ReadAt>> {
         self.op_timeout(|| async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
             let mut stream = conn
                 .stream
                 .retr_as_stream(loc.remote_path())
@@ -338,7 +385,7 @@ impl FtpBackend {
         self.op_timeout(|| async {
             match kind {
                 Kind::Dir => {
-                    let mut conn = Self::connect(loc).await?;
+                    let mut conn = self.connect(loc).await?;
                     conn.stream.mkdir(loc.remote_path()).await.map_err(|e| {
                         Self::map_ftp_error(e, &format!("{}:{}", loc.host(), loc.port()))
                     })?;
@@ -368,7 +415,7 @@ impl FtpBackend {
                     "cross-server rename not supported".into(),
                 ));
             }
-            let mut conn = Self::connect(from).await?;
+            let mut conn = self.connect(from).await?;
             conn.stream
                 .rename(from.remote_path(), to.remote_path())
                 .await
@@ -381,7 +428,7 @@ impl FtpBackend {
     /// Remove a file or directory.
     pub async fn remove(&self, loc: &NetLocation) -> NetResult<()> {
         self.op_timeout(|| async {
-            let mut conn = Self::connect(loc).await?;
+            let mut conn = self.connect(loc).await?;
             // Try file first, fall back to directory.
             match conn.stream.rm(loc.remote_path()).await {
                 Ok(()) => Ok(()),
@@ -479,7 +526,8 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(FtpBackend::connect(&loc));
+        let backend = FtpBackend::new();
+        let result = rt.block_on(backend.connect(&loc));
         assert!(result.is_err(), "expected a connection error",);
         match result.unwrap_err() {
             NetError::Connection(_) | NetError::Authentication(_) => {}
@@ -490,7 +538,7 @@ mod tests {
     #[test]
     fn ftp_resolve_credentials_inline_password() {
         let creds = NetCredentials::from_password("alice".into(), "s3cret".into());
-        let result = FtpBackend::resolve_credentials(&creds);
+        let result = FtpBackend::resolve_credentials(&creds, None);
         assert!(result.is_ok());
         let (username, password) = result.unwrap();
         assert_eq!(username, "");
@@ -507,7 +555,7 @@ mod tests {
             host: "example.com".into(),
             port: 21,
         });
-        let result = FtpBackend::resolve_credentials(&creds);
+        let result = FtpBackend::resolve_credentials(&creds, None);
         assert!(result.is_err());
         match result.unwrap_err() {
             NetError::Keystore(msg) => {

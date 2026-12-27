@@ -20,6 +20,7 @@ mod identity;
 mod proto;
 mod tls;
 mod transfer;
+mod transfer_http;
 mod trust;
 
 use std::collections::{HashMap, HashSet};
@@ -33,6 +34,35 @@ use tokio::sync::oneshot;
 use rfa_api::{JobHost, JobId, Platform};
 
 pub use transfer::PART;
+
+/// QR payload string for transfer pairing (token+endpoint, no new deps).
+pub use transfer_http::QrPayload;
+
+/// One-time transfer token.
+pub use transfer_http::TransferToken;
+
+/// Transfer progress tracking.
+pub use transfer_http::TransferProgress;
+
+/// Pairing session record.
+pub use transfer_http::PairingSession;
+
+/// Path sanitization helpers.
+pub use transfer_http::sanitize_path;
+pub use transfer_http::validate_filename;
+
+/// Local HTTP upload receiver (loopback by default; LAN opt-in).
+pub use transfer_http::HttpReceiver;
+
+/// Pairing code generation/expiry.
+pub use identity::PairingCode;
+
+/// Validate that a transfer manifest's paths are safe (no path traversal).
+pub use identity::validate_manifest_paths;
+
+pub use identity::TransferItem;
+/// Transfer manifest and item types.
+pub use identity::TransferManifest;
 
 /// A speed estimated from the two devices' links is shown this much of what the links' rates give (15% less).
 const LINK_MARGIN: f64 = 0.85;

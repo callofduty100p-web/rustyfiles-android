@@ -146,23 +146,57 @@ impl fmt::Display for SecretCredentials {
     }
 }
 
-/// Trait for keystore backends (Android Keystore, fake for tests).
-#[allow(dead_code)]
+/// Error type for keystore operations that don't require rfa-android.
+#[derive(Debug)]
+pub struct KeystoreError(pub String);
+
+impl std::fmt::Display for KeystoreError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+impl std::error::Error for KeystoreError {}
+
+/// Credential storage backend. Errors are plain messages without secrets.
 pub trait Keystore: Send + Sync {
-    /// Store credentials and return a handle.
+    /// Store the secret for `handle`, replacing any previous one.
     fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String>;
-
-    /// Retrieve secret credentials by handle ID.
+    /// Retrieve the secret by handle ID.
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, String>;
-
-    /// Delete credentials by handle ID.
+    /// Delete the credential by handle ID.
     fn delete(&self, id: &str) -> Result<(), String>;
-
     /// List all credential handles.
     fn list(&self) -> Result<Vec<CredentialHandle>, String>;
-
     /// Check if a credential exists.
     fn exists(&self, id: &str) -> Result<bool, String>;
+}
+
+/// A trait for keystore backends that can work without rfa-android.
+///
+/// This is a subset of the full `crate::credentials::Keystore` that only
+/// requires Send + Sync and does not depend on the Android JNI bridge.
+/// The full `Keystore` trait (with `AndroidKeystore`) still exists but the
+/// `InMemoryKeystore` can be used anywhere without the `rfa-android` dependency.
+pub trait KeystoreNoAndroid: Send + Sync {
+    /// Store credentials and return a handle.
+    fn store(
+        &self,
+        handle: &CredentialHandle,
+        secret: &SecretCredentials,
+    ) -> Result<(), KeystoreError>;
+
+    /// Retrieve secret credentials by handle ID.
+    fn retrieve(&self, id: &str) -> Result<SecretCredentials, KeystoreError>;
+
+    /// Delete credentials by handle ID.
+    fn delete(&self, id: &str) -> Result<(), KeystoreError>;
+
+    /// List all credential handles.
+    fn list(&self) -> Result<Vec<CredentialHandle>, KeystoreError>;
+
+    /// Check if a credential exists.
+    fn exists(&self, id: &str) -> Result<bool, KeystoreError>;
 }
 
 /// Network location credentials (handle + optional inline secret for immediate use).

@@ -1,8 +1,8 @@
 //! Persistent undo/redo journal with crash-safe writes.
 
-use crate::error::{JournalError, OpError, OpResult};
+use crate::error::{ConflictError, JournalError, OpError, OpResult};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -15,7 +15,7 @@ const MAX_JOURNAL_ENTRIES: usize = 1000;
 /// Journal file name.
 const JOURNAL_FILE: &str = "operations.journal";
 /// Journal version for format compatibility.
-const JOURNAL_VERSION: u32 = 1;
+const JOURNAL_VERSION: u32 = 2;
 
 /// Operation type for journal entries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -64,6 +64,10 @@ pub struct JournalEntry {
     pub total_bytes: u64,
     /// Error message if failed.
     pub error: Option<String>,
+    /// For copy: the retained copy of the pre-existing destination that was
+    /// replaced, so undo can restore it (DL-2). Stored as a sibling staging
+    /// path on the same backend/volume.
+    pub replaced_backup: Option<PathBuf>,
 }
 
 impl JournalEntry {
@@ -84,6 +88,7 @@ impl JournalEntry {
             bytes_processed: 0,
             total_bytes: 0,
             error: None,
+            replaced_backup: None,
         }
     }
 
@@ -101,6 +106,43 @@ impl JournalEntry {
 
     pub fn mkdir_op(path: PathBuf) -> Self {
         Self::new(OpType::Mkdir, vec![], Some(path))
+    }
+}
+
+/// Version 1 journal entry layout, kept only for reading existing journals.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct LegacyJournalEntryV1 {
+    id: String,
+    op_type: OpType,
+    status: OpStatus,
+    timestamp_ms: u64,
+    sources: Vec<PathBuf>,
+    destination: Option<PathBuf>,
+    trash_id: Option<String>,
+    old_name: Option<String>,
+    conflict_policy: Option<String>,
+    bytes_processed: u64,
+    total_bytes: u64,
+    error: Option<String>,
+}
+
+impl From<LegacyJournalEntryV1> for JournalEntry {
+    fn from(entry: LegacyJournalEntryV1) -> Self {
+        Self {
+            id: entry.id,
+            op_type: entry.op_type,
+            status: entry.status,
+            timestamp_ms: entry.timestamp_ms,
+            sources: entry.sources,
+            destination: entry.destination,
+            trash_id: entry.trash_id,
+            old_name: entry.old_name,
+            conflict_policy: entry.conflict_policy,
+            bytes_processed: entry.bytes_processed,
+            total_bytes: entry.total_bytes,
+            error: entry.error,
+            replaced_backup: None,
+        }
     }
 }
 
@@ -152,7 +194,7 @@ impl Journal {
         let version = u32::from_le_bytes([header[0], header[1], header[2], header[3]]);
         let entry_count = u32::from_le_bytes([header[4], header[5], header[6], header[7]]);
 
-        if version != JOURNAL_VERSION {
+        if version != 1 && version != JOURNAL_VERSION {
             return Err(OpError::Journal(JournalError::Corruption(format!(
                 "unsupported journal version: {}",
                 version
@@ -174,8 +216,16 @@ impl Journal {
                 .read_exact(&mut buf)
                 .map_err(|e| OpError::Journal(JournalError::Io(e.to_string())))?;
 
-            let entry: JournalEntry = bincode::deserialize(&buf)
-                .map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?;
+            let entry: JournalEntry = if version == 1 {
+                // v1 entries predate `replaced_backup`; keep reading them so
+                // existing journals stay usable (RISKS/MIGRATION data policy).
+                let legacy: LegacyJournalEntryV1 = bincode::deserialize(&buf)
+                    .map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?;
+                legacy.into()
+            } else {
+                bincode::deserialize(&buf)
+                    .map_err(|e| OpError::Journal(JournalError::Corruption(e.to_string())))?
+            };
             entries.push_back(entry);
         }
 
@@ -289,6 +339,33 @@ impl Journal {
         Ok(())
     }
 
+    /// Records the actual copy outcome (resolved destination and any retained
+    /// replaced-original backup) before the entry is committed.
+    pub fn record_copy_outcome(
+        &self,
+        id: &str,
+        destination: Option<PathBuf>,
+        replaced_backup: Option<PathBuf>,
+    ) -> OpResult<()> {
+        let mut updated = false;
+        {
+            let mut entries = self.entries.lock().unwrap();
+            for entry in entries.iter_mut() {
+                if entry.id == id {
+                    entry.destination = destination;
+                    entry.replaced_backup = replaced_backup;
+                    updated = true;
+                    break;
+                }
+            }
+        }
+        if updated {
+            *self.dirty.lock().unwrap() = true;
+            self.persist()?;
+        }
+        Ok(())
+    }
+
     /// Marks an entry as committed (successful).
     pub fn commit(&self, id: &str) -> OpResult<()> {
         self.update(id, OpStatus::Committed, 0, None)
@@ -327,6 +404,13 @@ impl Journal {
                             | OpType::Rename
                             | OpType::Mkdir
                     )
+                    // A hard delete is only undoable when a trash entry was
+                    // recorded for it; delete() itself leaves trash_id empty
+                    // and is therefore not offered as undoable (BUG-5).
+                    && (e.op_type != OpType::Delete || e.trash_id.is_some())
+                    // A copy skipped by a conflict policy copied nothing, so
+                    // there is no destination to remove on undo.
+                    && !(e.op_type == OpType::Copy && e.destination.is_none())
             })
             .cloned())
     }
@@ -392,24 +476,89 @@ impl Journal {
     }
 }
 
+/// One source→destination mapping for a multi-source copy/move into a directory.
+/// Additive helper type: existing `JournalEntry` still stores a single
+/// `destination` for backwards-compatible journal v1/v2 persistence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DestinationMapping {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+}
+
+/// Builds safe per-source destinations for copying/moving multiple sources
+/// into `destination_dir` (each source keeps its own file name). Rejects empty
+/// source lists, duplicate destination names, missing/invalid names, and
+/// copying a directory into itself or one of its descendants.
+pub fn map_sources_into_directory(
+    sources: &[PathBuf],
+    destination_dir: &Path,
+) -> OpResult<Vec<DestinationMapping>> {
+    if sources.is_empty() {
+        return Err(OpError::InvalidState(
+            "multi-source operation requires at least one source".into(),
+        ));
+    }
+    let mut seen = HashSet::new();
+    let mut mappings = Vec::with_capacity(sources.len());
+    for source in sources {
+        let name = source.file_name().ok_or_else(|| {
+            OpError::InvalidName(format!("source has no file name: {}", source.display()))
+        })?;
+        crate::conflict::validate_name(name)
+            .map_err(|_| OpError::InvalidName(name.to_string_lossy().into_owned()))?;
+        let destination = destination_dir.join(name);
+        if source == &destination {
+            return Err(OpError::InvalidState(format!(
+                "source and destination are identical: {}",
+                source.display()
+            )));
+        }
+        if !seen.insert(destination.clone()) {
+            return Err(OpError::Conflict(ConflictError::FileExists {
+                path: destination,
+            }));
+        }
+        let source_is_dir = fs::symlink_metadata(source)
+            .map(|m| m.is_dir())
+            .unwrap_or(false);
+        if source_is_dir && (destination.starts_with(source) || destination_dir.starts_with(source))
+        {
+            return Err(OpError::InvalidState(
+                "cannot copy or move a directory into itself".into(),
+            ));
+        }
+        mappings.push(DestinationMapping {
+            source: source.clone(),
+            destination,
+        });
+    }
+    Ok(mappings)
+}
+
 /// Creates an undo action from a journal entry.
 pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
     match entry.op_type {
         OpType::Copy => {
-            // Undo copy = delete the destination
-            Ok(UndoAction::Delete {
-                paths: vec![
-                    entry
-                        .destination
-                        .as_ref()
-                        .ok_or_else(|| {
-                            OpError::Journal(JournalError::InvalidState(
-                                "copy has no destination".into(),
-                            ))
-                        })?
-                        .clone(),
-                ],
-            })
+            let destination = entry
+                .destination
+                .as_ref()
+                .ok_or_else(|| {
+                    OpError::Journal(JournalError::InvalidState("copy has no destination".into()))
+                })?
+                .clone();
+            if let Some(backup) = entry.replaced_backup.clone() {
+                // Undo copy-with-replace = remove the new copy and put the
+                // overwritten original back in place (DL-2).
+                Ok(UndoAction::UndoCopyReplace {
+                    destination,
+                    backup,
+                })
+            } else {
+                // Undo copy into a new destination = delete the destination.
+                Ok(UndoAction::Delete {
+                    paths: vec![destination],
+                })
+            }
         }
         OpType::Move => {
             // Undo move = move back from destination to source
@@ -433,11 +582,17 @@ pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
             })
         }
         OpType::Delete => {
-            // Undo delete = restore from trash (need trash ID)
+            // A hard delete cannot be undone from the journal: it has no trash
+            // entry to restore from. Report that explicitly instead of failing
+            // with a misleading "delete has no trash ID" (BUG-5). (If a future
+            // caller records a trash_id for a reversible delete, honour it.)
+            let trash_id = entry.trash_id.clone().ok_or_else(|| {
+                OpError::Journal(JournalError::InvalidState(
+                    "hard delete is not undoable (no trash ID)".into(),
+                ))
+            })?;
             Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| {
-                    OpError::Journal(JournalError::InvalidState("delete has no trash ID".into()))
-                })?,
+                trash_id,
                 original_path: entry
                     .sources
                     .first()
@@ -561,6 +716,12 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
 pub enum UndoAction {
     Delete {
         paths: Vec<PathBuf>,
+    },
+    /// Undo of a copy that replaced an existing destination: remove the copied
+    /// destination and restore the retained original from `backup`.
+    UndoCopyReplace {
+        destination: PathBuf,
+        backup: PathBuf,
     },
     MoveBack {
         from: PathBuf,
@@ -693,6 +854,39 @@ mod tests {
     }
 
     #[test]
+    fn test_journal_reads_v1_entries_without_replaced_backup() {
+        let dir = tempdir().unwrap();
+        let legacy = LegacyJournalEntryV1 {
+            id: "legacy-1".into(),
+            op_type: OpType::Copy,
+            status: OpStatus::Committed,
+            timestamp_ms: 123,
+            sources: vec![PathBuf::from("/src/a.txt")],
+            destination: Some(PathBuf::from("/dst/a.txt")),
+            trash_id: None,
+            old_name: None,
+            conflict_policy: Some("Replace".into()),
+            bytes_processed: 5,
+            total_bytes: 5,
+            error: None,
+        };
+        let data = bincode::serialize(&legacy).unwrap();
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&1u32.to_le_bytes());
+        raw.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&data);
+        fs::write(dir.path().join(JOURNAL_FILE), raw).unwrap();
+
+        let journal = Journal::new(dir.path()).unwrap();
+        let entries = journal.list().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].id, "legacy-1");
+        assert_eq!(entries[0].status, OpStatus::Committed);
+        assert!(entries[0].replaced_backup.is_none());
+    }
+
+    #[test]
     fn test_undo_action_creation() {
         let entry = JournalEntry::new(
             OpType::Copy,
@@ -701,6 +895,19 @@ mod tests {
         );
         let action = create_undo_action(&entry).unwrap();
         assert!(matches!(action, UndoAction::Delete { .. }));
+
+        let mut replaced = JournalEntry::new(
+            OpType::Copy,
+            vec![PathBuf::from("/src/file.txt")],
+            Some(PathBuf::from("/dst/file.txt")),
+        );
+        replaced.replaced_backup = Some(PathBuf::from("/dst/.rfa-backup-1"));
+        let action = create_undo_action(&replaced).unwrap();
+        assert!(matches!(
+            action,
+            UndoAction::UndoCopyReplace { backup, .. }
+                if backup == Path::new("/dst/.rfa-backup-1")
+        ));
 
         let entry = JournalEntry::new(
             OpType::Move,
@@ -715,5 +922,32 @@ mod tests {
         entry.trash_id = Some("trash-123".into());
         let action = create_undo_action(&entry).unwrap();
         assert!(matches!(action, UndoAction::RestoreFromTrash { .. }));
+    }
+
+    #[test]
+    fn test_map_sources_into_directory_rejects_self_copy_and_duplicates() {
+        let dir = tempdir().unwrap();
+        let src_dir = dir.path().join("folder");
+        fs::create_dir(&src_dir).unwrap();
+        let file = src_dir.join("a.txt");
+        fs::write(&file, b"x").unwrap();
+        let dest_dir = dir.path().join("dest");
+        fs::create_dir(&dest_dir).unwrap();
+
+        let mappings = map_sources_into_directory(std::slice::from_ref(&file), &dest_dir).unwrap();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].destination, dest_dir.join("a.txt"));
+
+        // Copying a folder into itself or its descendant is rejected.
+        assert!(map_sources_into_directory(std::slice::from_ref(&src_dir), &src_dir).is_err());
+        let nested = src_dir.join("nested");
+        assert!(map_sources_into_directory(std::slice::from_ref(&src_dir), &nested).is_err());
+
+        // Duplicate base names conflict instead of silently overwriting.
+        let other_dir = dir.path().join("other");
+        fs::create_dir(&other_dir).unwrap();
+        let other_file = other_dir.join("a.txt");
+        fs::write(&other_file, b"y").unwrap();
+        assert!(map_sources_into_directory(&[file, other_file], &dest_dir).is_err());
     }
 }

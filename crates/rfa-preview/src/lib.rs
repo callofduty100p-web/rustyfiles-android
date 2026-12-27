@@ -11,6 +11,7 @@ pub mod encoding;
 pub mod highlight;
 pub mod image_view;
 pub mod text;
+pub mod viewer;
 
 use rfa_api::FsError;
 use std::path::Path;
@@ -24,6 +25,7 @@ pub use image_view::{
 pub use text::{
     DEFAULT_TEXT_CAP_BYTES, MAX_TEXT_CAP_BYTES, PreviewLine, TextPreview, load_text_window,
 };
+pub use viewer::{ViewerKind, detect as detect_viewer};
 
 /// Errors returned by preview loaders.
 #[derive(Debug, Error)]

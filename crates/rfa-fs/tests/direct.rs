@@ -302,6 +302,30 @@ fn typed_errors_for_common_failures_and_invalid_names() {
 }
 
 #[test]
+fn cancelled_large_metadata_pass_does_not_deadlock() {
+    // > METADATA_CHUNK (256) * channel capacity (4) entries: without dropping
+    // the receiver before joining the worker, a worker blocked on `tx.send`
+    // would deadlock `thread::scope` (BUG-2).
+    let dir = TempDir::new("cancel-large");
+    for i in 0..1600 {
+        fs::write(dir.join(format!("f{i:04}.txt")), b"x").unwrap();
+    }
+    let backend = DirectFs::new(BACKEND).with_batch_size(64);
+    let token = CancelToken::new();
+    let mut sink = RecordingSink::with_metadata_cancel(token.clone());
+    let path = dir.path().to_path_buf();
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = backend.list(&loc(&path), &mut sink, &token);
+        let _ = done_tx.send(result);
+    });
+    let result = done_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("cancelled metadata pass deadlocked (BUG-2 regression)");
+    assert_eq!(result, Err(FsError::Cancelled));
+}
+
+#[test]
 fn pre_cancelled_and_mid_listing_cancellation_return_promptly() {
     let dir = TempDir::new("cancel");
     for i in 0..300 {

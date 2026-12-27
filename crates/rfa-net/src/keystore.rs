@@ -1,100 +1,195 @@
 //! Keystore implementations for credential storage.
 //!
+//! - `InMemoryKeystore`: Pure Rust in-memory implementation that does not
+//!   require the `rfa-android` dependency. Works in host tests, headless CI,
+//!   or when the Android JNI bridge is unavailable.
+//! - `FakeKeystore`: Legacy in-memory implementation (kept for backward
+//!   compatibility; consider migrating to `InMemoryKeystore`).
 //! - `AndroidKeystore`: Uses the WP-8 JNI bridge to store credentials in
-//!   Android Keystore (hardware-backed when available).
-//! - `FakeKeystore`: In-memory implementation for host tests.
+//!   Android Keystore (hardware-backed when available). Requires `rfa-android`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use crate::credentials::{AuthMethod, CredentialHandle, Keystore, SecretCredentials};
+use crate::credentials::{
+    AuthMethod, CredentialHandle, Keystore as FullKeystore, KeystoreError, KeystoreNoAndroid,
+    SecretCredentials,
+};
 
-#[cfg(feature = "net")]
-use rfa_android::bridge::AndroidBridge;
-#[cfg(feature = "net")]
-use rfa_android::native::NativeBackend;
-
-/// Android Keystore implementation using WP-8 JNI bridge.
-///
-/// This wraps the `AndroidBridge` to store/retrieve credentials via the
-/// Java `Bridge` class which uses `AndroidKeyStore` provider.
-#[cfg(feature = "net")]
-pub struct AndroidKeystore<B: NativeBackend> {
-    _bridge: AndroidBridge<B>,
+/// One stored entry of [`InMemoryKeystore`].
+#[derive(Clone)]
+pub struct InMemoryStoredCredential {
+    handle: CredentialHandle,
+    password: Option<String>,
+    private_key_pem: Option<String>,
+    private_key_passphrase: Option<String>,
 }
 
-#[cfg(feature = "net")]
-impl<B: NativeBackend> AndroidKeystore<B> {
-    /// Create a new AndroidKeystore from a native backend.
-    pub fn new(backend: B) -> Self {
-        Self {
-            _bridge: AndroidBridge::new(backend),
+/// Pure Rust in-memory keystore that does not require `rfa-android`.
+///
+/// Implements both the full `Keystore` trait (for backward compatibility
+/// when `rfa-android` is available) and the lighter `KeystoreNoAndroid`
+/// trait (for use without `rfa-android`).
+#[derive(Clone, Default)]
+pub struct InMemoryKeystore {
+    inner: Arc<Mutex<HashMap<String, InMemoryStoredCredential>>>,
+}
+
+impl InMemoryKeystore {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create a keystore pre-populated with test credentials.
+    pub fn with_credentials(creds: Vec<(CredentialHandle, SecretCredentials)>) -> Self {
+        let inner = Arc::new(Mutex::new(HashMap::new()));
+        for (handle, secret) in creds {
+            inner.lock().unwrap().insert(
+                handle.id.clone(),
+                InMemoryStoredCredential {
+                    handle: handle.clone(),
+                    password: secret.get_password().map(ToString::to_string),
+                    private_key_pem: secret.get_private_key_pem().map(ToString::to_string),
+                    private_key_passphrase: secret
+                        .get_private_key_passphrase()
+                        .map(ToString::to_string),
+                },
+            );
         }
+        Self { inner }
+    }
+
+    /// Get the inner map for inspection (tests only).
+    pub fn inner_map(&self) -> std::collections::HashMap<String, InMemoryStoredCredential> {
+        self.inner.lock().unwrap().clone()
     }
 }
 
-#[cfg(feature = "net")]
-impl<B: NativeBackend> Keystore for AndroidKeystore<B> {
+impl FullKeystore for InMemoryKeystore {
     fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
-        // Delegate to Java Bridge.storeNetworkCredential via AndroidBridge.
-        // The Java side uses AndroidKeyStore to encrypt and store.
-        self._bridge
-            .keystore_store(
-                &handle.id,
-                &handle.label,
-                &handle.username,
-                secret.get_password().map(|s| s as &str),
-                secret.get_private_key_pem(),
-                secret.get_private_key_passphrase(),
-            )
-            .map_err(|e| e.to_string())
+        self.inner.lock().unwrap().insert(
+            handle.id.clone(),
+            InMemoryStoredCredential {
+                handle: handle.clone(),
+                password: secret.get_password().map(ToString::to_string),
+                private_key_pem: secret.get_private_key_pem().map(ToString::to_string),
+                private_key_passphrase: secret
+                    .get_private_key_passphrase()
+                    .map(ToString::to_string),
+            },
+        );
+        Ok(())
     }
 
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
-        let (password, private_key_pem, private_key_passphrase) = self
-            ._bridge
-            .keystore_retrieve(id)
-            .map_err(|e| e.to_string())?;
-        if let Some(pwd) = password {
-            Ok(SecretCredentials::new_password(pwd))
-        } else if let Some(pem) = private_key_pem {
-            Ok(SecretCredentials::new_public_key(
-                pem,
-                private_key_passphrase,
-            ))
-        } else {
-            Err("keystore retrieve: empty credential".into())
-        }
+        let map = self.inner.lock().unwrap();
+        map.get(id)
+            .map(|sc| {
+                if let Some(pwd) = &sc.password {
+                    SecretCredentials::new_password(pwd.clone())
+                } else if let Some(pem) = &sc.private_key_pem {
+                    SecretCredentials::new_public_key(
+                        pem.clone(),
+                        sc.private_key_passphrase.clone(),
+                    )
+                } else {
+                    SecretCredentials::new_password("".into())
+                }
+            })
+            .ok_or_else(|| format!("credential not found: {id}").to_string())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
-        self._bridge.keystore_delete(id).map_err(|e| e.to_string())
+        let mut map = self.inner.lock().unwrap();
+        map.remove(id)
+            .ok_or_else(|| format!("credential not found: {id}"))?;
+        Ok(())
     }
 
     fn list(&self) -> Result<Vec<CredentialHandle>, String> {
-        let entries = self._bridge.keystore_list().map_err(|e| e.to_string())?;
-        Ok(entries
-            .into_iter()
-            .map(|(id, label, username)| CredentialHandle {
-                id,
-                label,
-                username,
-                auth_method: AuthMethod::Password,
-                host: String::new(),
-                port: 0,
-            })
-            .collect())
+        let map = self.inner.lock().unwrap();
+        Ok(map.values().map(|sc| sc.handle.clone()).collect())
     }
 
     fn exists(&self, id: &str) -> Result<bool, String> {
-        self._bridge.keystore_exists(id).map_err(|e| e.to_string())
+        let map = self.inner.lock().unwrap();
+        Ok(map.contains_key(id))
     }
 }
 
-/// In-memory fake keystore for host tests.
-///
-/// All operations are in-memory with no persistence. Secrets are zeroized
-/// when entries are removed or the keystore is dropped.
+impl KeystoreNoAndroid for InMemoryKeystore {
+    fn store(
+        &self,
+        handle: &CredentialHandle,
+        secret: &SecretCredentials,
+    ) -> Result<(), KeystoreError> {
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        map.insert(
+            handle.id.clone(),
+            InMemoryStoredCredential {
+                handle: handle.clone(),
+                password: secret.get_password().map(ToString::to_string),
+                private_key_pem: secret.get_private_key_pem().map(ToString::to_string),
+                private_key_passphrase: secret
+                    .get_private_key_passphrase()
+                    .map(ToString::to_string),
+            },
+        );
+        Ok(())
+    }
+
+    fn retrieve(&self, id: &str) -> Result<SecretCredentials, KeystoreError> {
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        map.get(id)
+            .map(|sc| {
+                if let Some(pwd) = &sc.password {
+                    SecretCredentials::new_password(pwd.clone())
+                } else if let Some(pem) = &sc.private_key_pem {
+                    SecretCredentials::new_public_key(
+                        pem.clone(),
+                        sc.private_key_passphrase.clone(),
+                    )
+                } else {
+                    SecretCredentials::new_password("".into())
+                }
+            })
+            .ok_or_else(|| KeystoreError(format!("credential not found: {id}")))
+    }
+
+    fn delete(&self, id: &str) -> Result<(), KeystoreError> {
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        map.remove(id)
+            .ok_or_else(|| KeystoreError(format!("credential not found: {id}")))?;
+        Ok(())
+    }
+
+    fn list(&self) -> Result<Vec<CredentialHandle>, KeystoreError> {
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        Ok(map.values().map(|sc| sc.handle.clone()).collect())
+    }
+
+    fn exists(&self, id: &str) -> Result<bool, KeystoreError> {
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        Ok(map.contains_key(id))
+    }
+}
+
+/// Legacy in-memory fake keystore for host tests (kept for backward compatibility).
 #[derive(Clone, Default)]
 pub struct FakeKeystore {
     inner: Arc<Mutex<HashMap<String, FakeStoredCredential>>>,
@@ -125,7 +220,7 @@ impl FakeKeystore {
     }
 }
 
-impl Keystore for FakeKeystore {
+impl FullKeystore for FakeKeystore {
     fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
         let mut map = self.inner.lock().unwrap();
         map.insert(
@@ -154,11 +249,10 @@ impl Keystore for FakeKeystore {
                         sc.private_key_passphrase.clone(),
                     )
                 } else {
-                    // Should not happen if store was called correctly
                     SecretCredentials::new_password("".into())
                 }
             })
-            .ok_or_else(|| format!("credential not found: {id}"))
+            .ok_or_else(|| format!("credential not found: {id}").to_string())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {

@@ -28,6 +28,12 @@ pub const MIME_NONE: u8 = u8::MAX;
 pub const MAX_MIME_TABLE: usize = 255;
 /// Maximum distinct extensions interned (indices 0..=65534).
 pub const MAX_EXT_TABLE: usize = u16::MAX as usize;
+/// Sentinel returned by infallible [`EntryArena::push_str`]/[`EntryArena::push_raw`]
+/// when the arena can no longer accept an entry (entry-id or name-byte capacity
+/// exhausted). No valid arena id ever equals this value; callers that need to
+/// detect rejection should use [`EntryArena::try_push_str`] or
+/// [`EntryArena::try_push_raw`].
+pub const ENTRY_NONE: u32 = u32::MAX;
 
 fn encode_kind(kind: Kind) -> u8 {
     match kind {
@@ -137,7 +143,7 @@ pub fn extension_of(name: &str) -> &str {
 }
 
 /// Compact struct-of-arrays listing store.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct EntryArena {
     names: Vec<u8>,
     name_off: Vec<u32>,
@@ -156,6 +162,33 @@ pub struct EntryArena {
     /// Sort permutation: `perm[rank] = arena id`. Always a permutation of
     /// `0..len()` (insertion order until sorted).
     perm: Vec<u32>,
+    /// Capacity limits (normally `u32::MAX`). Keeping them as fields lets tests
+    /// exercise exhaustion without allocating 4 GiB.
+    max_name_bytes: usize,
+    max_entries: usize,
+}
+
+impl Default for EntryArena {
+    fn default() -> Self {
+        Self {
+            names: Vec::new(),
+            name_off: Vec::new(),
+            name_len: Vec::new(),
+            kind_flags: Vec::new(),
+            ext_ids: Vec::new(),
+            ext_table: Vec::new(),
+            sizes: Vec::new(),
+            modified: I48Vec::default(),
+            created: I48Vec::default(),
+            attrs: Vec::new(),
+            attrs_overflow: Vec::new(),
+            mime_ids: Vec::new(),
+            mime_table: Vec::new(),
+            perm: Vec::new(),
+            max_name_bytes: u32::MAX as usize,
+            max_entries: u32::MAX as usize,
+        }
+    }
 }
 
 impl EntryArena {
@@ -179,7 +212,17 @@ impl EntryArena {
             mime_ids: Vec::with_capacity(entries),
             mime_table: Vec::new(),
             perm: Vec::with_capacity(entries),
+            max_name_bytes: u32::MAX as usize,
+            max_entries: u32::MAX as usize,
         }
+    }
+
+    /// Test-only hook to lower capacity limits so exhaustion is reachable in a
+    /// small unit test without allocating gigabytes.
+    #[cfg(test)]
+    pub(crate) fn set_limits_for_tests(&mut self, max_entries: usize, max_name_bytes: usize) {
+        self.max_entries = max_entries;
+        self.max_name_bytes = max_name_bytes;
     }
 
     /// Number of entries currently stored.
@@ -301,8 +344,15 @@ impl EntryArena {
     }
 
     /// Append one entry from a borrowed `OsStr` name (no allocation for valid
-    /// UTF-8 names). Returns its arena id.
+    /// UTF-8 names). Returns its arena id, or [`ENTRY_NONE`] if the arena is
+    /// full (`try_push_raw` reports the failure explicitly).
     pub fn push_raw(&mut self, name: &OsStr, kind: Kind) -> u32 {
+        self.try_push_raw(name, kind).unwrap_or(ENTRY_NONE)
+    }
+
+    /// Fallible variant of [`push_raw`](Self::push_raw): returns `None` when the
+    /// entry-id or name-byte capacity would overflow instead of panicking.
+    pub fn try_push_raw(&mut self, name: &OsStr, kind: Kind) -> Option<u32> {
         match name.to_str() {
             Some(valid) => self.push_str_internal(valid, kind, false),
             None => {
@@ -312,24 +362,34 @@ impl EntryArena {
         }
     }
 
-    /// Append one entry from a UTF-8 name. Returns its arena id.
+    /// Append one entry from a UTF-8 name. Returns its arena id, or
+    /// [`ENTRY_NONE`] if the arena is full (`try_push_str` reports the failure
+    /// explicitly).
     pub fn push_str(&mut self, name: &str, kind: Kind) -> u32 {
+        self.try_push_str(name, kind).unwrap_or(ENTRY_NONE)
+    }
+
+    /// Fallible variant of [`push_str`](Self::push_str): returns `None` when the
+    /// entry-id or name-byte capacity would overflow instead of panicking.
+    pub fn try_push_str(&mut self, name: &str, kind: Kind) -> Option<u32> {
         self.push_str_internal(name, kind, false)
     }
 
     /// Append with an explicit lossy-name flag (snapshot/sink round-trip).
-    pub(crate) fn push_str_internal(&mut self, name: &str, kind: Kind, lossy: bool) -> u32 {
+    /// Returns `None` (leaving every column untouched) when the arena limits
+    /// would be exceeded.
+    pub(crate) fn push_str_internal(&mut self, name: &str, kind: Kind, lossy: bool) -> Option<u32> {
         let len = name.len();
-        let next_end = self
-            .names
-            .len()
-            .checked_add(len)
-            .expect("name arena overflow");
-        assert!(
-            next_end <= u32::MAX as usize,
-            "name arena exceeds u32 offsets"
-        );
-        assert!(len <= u32::MAX as usize, "name exceeds u32 length");
+        if self.name_off.len() >= self.max_entries {
+            return None;
+        }
+        let next_end = self.names.len().checked_add(len)?;
+        if next_end > self.max_name_bytes || next_end > u32::MAX as usize {
+            return None;
+        }
+        if len > u32::MAX as usize {
+            return None;
+        }
         let ext_id = self.intern_ext(name);
         let index = self.name_off.len() as u32;
         let offset = self.names.len() as u32;
@@ -348,7 +408,7 @@ impl EntryArena {
         self.attrs.push(0);
         self.mime_ids.push(MIME_NONE);
         self.perm.push(index);
-        index
+        Some(index)
     }
 
     /// Fill (or replace) metadata for arena id `index`. Returns `false` when the
@@ -780,5 +840,34 @@ mod tests {
         arena.release();
         assert!(arena.is_empty());
         assert_eq!(arena.approx_heap_bytes(), 0);
+    }
+
+    #[test]
+    fn arena_capacity_exhaustion_is_graceful() {
+        let mut arena = EntryArena::new();
+        arena.set_limits_for_tests(1, 100);
+        assert_eq!(arena.try_push_str("first", Kind::File), Some(0));
+        assert_eq!(arena.try_push_str("second", Kind::File), None);
+        assert_eq!(arena.push_str("third", Kind::File), ENTRY_NONE);
+        assert_eq!(arena.len(), 1);
+        assert!(!arena.set_meta(
+            ENTRY_NONE,
+            &Meta {
+                kind: Kind::File,
+                size: 1,
+                modified_ms: 0,
+                created_ms: 0,
+                attributes: 0,
+                mime: None,
+            }
+        ));
+
+        let mut arena = EntryArena::new();
+        arena.set_limits_for_tests(100, 4);
+        assert_eq!(arena.try_push_str("abcd", Kind::File), Some(0));
+        assert_eq!(arena.try_push_str("e", Kind::File), None);
+        assert_eq!(arena.push_raw(OsStr::new("x"), Kind::File), ENTRY_NONE);
+        assert_eq!(arena.len(), 1);
+        assert_eq!(arena.view(0).name(), "abcd");
     }
 }

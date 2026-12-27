@@ -3,6 +3,7 @@
 use crate::cache_disk::{DiskCache, DiskCacheConfig};
 use crate::cache_mem::{MemCache, MemCacheConfig, ThumbRequestKey};
 use crate::decode::{DecodeConfig, DecodeError, decode_image_from_path};
+use crate::lock::lock_unpoisoned;
 use crate::low_memory::LowMemoryRegistry;
 use crate::media_bridge::get_media_thumbnail;
 use crate::placeholder::{PlaceholderKind, generate_placeholder};
@@ -31,16 +32,30 @@ pub struct WorkerPoolConfig {
     pub media_bridge: Option<Arc<dyn MediaBridge>>,
 }
 
-impl Default for WorkerPoolConfig {
-    fn default() -> Self {
+impl WorkerPoolConfig {
+    /// Shared default construction with an explicit disk-cache config. If the
+    /// disk cache cannot be opened, construction degrades to a disabled disk
+    /// cache (memory cache still works) instead of panicking.
+    fn default_with_disk_config(disk_config: DiskCacheConfig) -> Self {
+        let disk_cache = DiskCache::new(disk_config.clone())
+            .unwrap_or_else(|_| DiskCache::disabled(disk_config));
         Self {
             thread_count: 2,
             max_thumb_px: 256,
             mem_cache: Arc::new(MemCache::new(MemCacheConfig::default())),
-            disk_cache: Arc::new(DiskCache::new(DiskCacheConfig::default()).unwrap()),
+            disk_cache: Arc::new(disk_cache),
             low_memory_registry: Arc::new(LowMemoryRegistry::new()),
             media_bridge: None,
         }
+    }
+}
+
+impl Default for WorkerPoolConfig {
+    /// Default worker-pool configuration. Disk cache failures fall back to a
+    /// disabled (memory-only) cache; use [`ThumbnailService::new`](crate::ThumbnailService::new)
+    /// when a hard error on disk-cache setup is required.
+    fn default() -> Self {
+        Self::default_with_disk_config(DiskCacheConfig::default())
     }
 }
 
@@ -115,7 +130,7 @@ impl WorkerPool {
 
     /// Updates the MediaBridge used by workers.
     pub fn set_media_bridge(&self, bridge: Arc<dyn MediaBridge>) {
-        *self.media_bridge.lock().unwrap() = Some(bridge);
+        *lock_unpoisoned(&self.media_bridge) = Some(bridge);
     }
 
     /// Submits a thumbnail request to the worker pool.
@@ -203,7 +218,7 @@ fn worker_loop(
             recv(request_rx) -> msg => {
                 match msg {
                     Ok(request) => {
-                        let bridge = media_bridge.lock().unwrap().clone();
+                        let bridge = lock_unpoisoned(&media_bridge).clone();
                         process_request(
                             request,
                             &in_flight,
@@ -238,7 +253,7 @@ fn process_request(
 
     // Check in-flight requests for coalescing
     {
-        let mut in_flight_map = in_flight.lock().unwrap();
+        let mut in_flight_map = lock_unpoisoned(in_flight);
         if let Some(existing) = in_flight_map.get_mut(&key_hash) {
             // Request already in flight - add as waiter
             existing.add_waiter(request.response_tx);
@@ -269,7 +284,7 @@ fn process_request(
 
     // Notify all waiters and remove from in-flight
     {
-        let mut in_flight_map = in_flight.lock().unwrap();
+        let mut in_flight_map = lock_unpoisoned(in_flight);
         if let Some(in_flight_req) = in_flight_map.remove(&key_hash) {
             in_flight_req.notify_all(response);
         }
@@ -441,7 +456,7 @@ fn compute_key_hash(key: &ThumbRequestKey) -> u64 {
 /// Generates a synthetic thumbnail for testing.
 fn generate_synthetic_thumbnail(seed: u64, max_dimension: u32) -> super::DecodedThumbnail {
     use image::{ImageBuffer, Rgba};
-    let size = max_dimension.min(64); // Cap placeholder size
+    let size = max_dimension.clamp(1, 64); // Cap placeholder size
     let mut img = ImageBuffer::new(size, size);
     let seed = seed as u32;
 
@@ -455,7 +470,8 @@ fn generate_synthetic_thumbnail(seed: u64, max_dimension: u32) -> super::Decoded
     }
 
     let pixels = img.into_raw();
-    let bitmap = Bitmap::new_rgba8(size, size, pixels).unwrap();
+    let bitmap = Bitmap::new_rgba8(size, size, pixels)
+        .unwrap_or_else(|| generate_placeholder(PlaceholderKind::Unknown, 1));
     super::DecodedThumbnail {
         bitmap,
         original_width: size,
@@ -671,6 +687,85 @@ mod tests {
         let _ = rx_high.recv_timeout(Duration::from_secs(2)).unwrap();
         let _ = rx_low.recv_timeout(Duration::from_secs(2)).unwrap();
 
+        pool.shutdown();
+    }
+
+    fn poison_mutex<T>(mutex: &Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = mutex.lock().unwrap();
+            panic!("intentional test poison");
+        }));
+    }
+
+    #[test]
+    fn worker_pool_recovers_from_poisoned_locks() {
+        let dir = tempdir().unwrap();
+        let config = WorkerPoolConfig {
+            thread_count: 1,
+            max_thumb_px: 64,
+            mem_cache: Arc::new(MemCache::new(MemCacheConfig {
+                max_bytes: 1024 * 1024,
+            })),
+            disk_cache: Arc::new(
+                DiskCache::new(DiskCacheConfig {
+                    root_dir: dir.path().to_path_buf(),
+                    max_bytes: 1024 * 1024,
+                })
+                .unwrap(),
+            ),
+            low_memory_registry: Arc::new(LowMemoryRegistry::new()),
+            media_bridge: None,
+        };
+        let pool = WorkerPool::new(config).unwrap();
+        poison_mutex(&pool.in_flight);
+        poison_mutex(&pool.media_bridge);
+        pool.set_media_bridge(Arc::new(crate::media_bridge::FakeMediaBridgeExt::new()));
+
+        let handle = pool.handle();
+        let key = ThumbRequestKey::new("poison.jpg", 1000, 100, 64);
+        let (tx, rx) = bounded(1);
+        handle.submit(ThumbRequest {
+            key,
+            source: ThumbSource::Synthetic { seed: 7 },
+            priority: Priority::Normal,
+            cancel: CancelToken::new(),
+            response_tx: tx,
+        });
+        let response = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        let bitmap = response
+            .bitmap
+            .expect("worker must still answer after poison");
+        assert_eq!(bitmap.width(), 64);
+        pool.shutdown();
+    }
+
+    #[test]
+    fn worker_config_falls_back_when_disk_cache_unavailable() {
+        let dir = tempdir().unwrap();
+        let blocker = dir.path().join("not_a_directory");
+        std::fs::write(&blocker, b"blocker").unwrap();
+        let disk_config = DiskCacheConfig {
+            root_dir: blocker.join("thumb_cache"),
+            max_bytes: 1024 * 1024,
+        };
+        assert!(DiskCache::new(disk_config.clone()).is_err());
+
+        let config = WorkerPoolConfig::default_with_disk_config(disk_config);
+        assert!(config.disk_cache.is_disabled());
+        let pool = WorkerPool::new(config).unwrap();
+        let handle = pool.handle();
+        let key = ThumbRequestKey::new("fallback.jpg", 1000, 100, 64);
+        let (tx, rx) = bounded(1);
+        handle.submit(ThumbRequest {
+            key,
+            source: ThumbSource::Synthetic { seed: 3 },
+            priority: Priority::Normal,
+            cancel: CancelToken::new(),
+            response_tx: tx,
+        });
+        let response = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(response.bitmap.is_some());
+        assert!(response.error.is_none());
         pool.shutdown();
     }
 }

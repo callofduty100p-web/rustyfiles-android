@@ -81,9 +81,9 @@ fn take_java_exception(env: &mut JNIEnv<'_>) -> FsError {
 
 /// Runs one JNI closure; Java exceptions are cleared and mapped, other JNI
 /// errors become `FsError::Other`.
-fn jni_call<R>(
-    env: &mut JNIEnv<'_>,
-    f: impl FnOnce(&mut JNIEnv<'_>) -> jni::errors::Result<R>,
+fn jni_call<'local, R>(
+    env: &mut JNIEnv<'local>,
+    f: impl FnOnce(&mut JNIEnv<'local>) -> jni::errors::Result<R>,
 ) -> Result<R, FsError> {
     match f(env) {
         Ok(value) => Ok(value),
@@ -451,39 +451,202 @@ impl ShellBackend for JniBackend {
 }
 
 // ---------------------------------------------------------------------------
-// Native exports
+// Platform helpers used by the app layer (rfa-app / rfa-ui)
 // ---------------------------------------------------------------------------
 
-/// Called by the JVM when `System.loadLibrary("rfa_android")` runs. Caches the
-/// `JavaVM`; the class global ref is taken in `nativeInit` from the actual
-/// `Bridge` class (avoiding class-loader lookup issues in `JNI_OnLoad`).
+/// App-private files directory (`Context.getFilesDir()`), for trash/journal.
+pub fn files_dir() -> Option<String> {
+    call_string("filesDir", "()Ljava/lang/String;", &[])
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+/// App-private cache directory (`Context.getCacheDir()`).
+pub fn cache_dir() -> Option<String> {
+    call_string("cacheDir", "()Ljava/lang/String;", &[])
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+/// Primary external-storage root (`/storage/emulated/0`).
+pub fn external_storage_dir() -> Option<String> {
+    call_string("externalStorageDir", "()Ljava/lang/String;", &[])
+        .ok()
+        .filter(|s| !s.is_empty())
+}
+
+/// Whether `MANAGE_EXTERNAL_STORAGE` (or legacy storage permission) is granted.
+pub fn all_files_access() -> bool {
+    call_bool("allFilesAccess", "()Z", &[]).unwrap_or(false)
+}
+
+/// Opens the system "All files access" settings screen for this app.
+pub fn open_all_files_settings() {
+    let _ = call_static_raw("openAllFilesSettings", "()V", &[], |_, _| Ok(()));
+}
+
+/// Keeps the `#[no_mangle]` JNI exports in `librfa_ui.so` when `rfa-android` is
+/// linked as an rlib into another cdylib. Call once from `android_main`.
+pub fn link_jni_exports() {
+    let anchors = [
+        JNI_OnLoad as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeInit as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeShutdown as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeGlobalRefs as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeOnLowMemory as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeOnTreePicked as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeOnTreeRevoked as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeOnTextCommitted as *const () as usize,
+        Java_dev_rustyfiles_android_Bridge_nativeSelfTest as *const () as usize,
+    ];
+    std::hint::black_box(anchors);
+}
+
+// ---------------------------------------------------------------------------
+// Native exports
+// ---------------------------------------------------------------------------
+// Every `extern "system"` export runs its body through `guard_export`: a Rust
+// panic must never unwind across the JNI boundary into the JVM (BUG-6). The
+// Android release build keeps `panic = "unwind"` so this guard is effective.
+
+/// Runs a JNI export body and contains any panic, returning `default` instead
+/// of unwinding into the JVM.
+#[inline]
+fn guard_export<T>(default: T, f: impl FnOnce() -> T) -> T {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(value) => value,
+        Err(_) => default,
+    }
+}
+
+/// Called by the JVM when `System.loadLibrary("rfa_ui"/"rfa_android")` runs.
+/// Caches the `JavaVM`; the class global ref is taken in `nativeInit` from the
+/// actual `Bridge` class (avoiding class-loader lookup issues in `JNI_OnLoad`).
 #[unsafe(no_mangle)]
 pub extern "system" fn JNI_OnLoad(vm: JavaVM, _reserved: *mut c_void) -> jint {
-    let _ = VM.set(vm);
-    JNI_VERSION_1_6
+    guard_export(-1, || {
+        let _ = VM.set(vm);
+        JNI_VERSION_1_6
+    })
+}
+
+/// Bootstrap for a native-activity host (Slint's `android_main`) that links
+/// `rfa-android` statically and therefore may never see `JNI_OnLoad` before
+/// `android_main` needs the bridge. Stores the `JavaVM`, attaches `activity` to
+/// the Java `Bridge` shim, and grabs the tracked `Bridge.class` global ref.
+///
+/// # Safety
+/// `vm` and `activity` must be valid JNI pointers for the calling process and
+/// the caller must hold a local reference frame for `activity` (as
+/// `AndroidApp::vm_as_ptr`/`activity_as_ptr` guarantee inside `android_main`).
+pub unsafe fn init_from_android(vm: *mut c_void, activity: *mut c_void) -> Result<(), FsError> {
+    if vm.is_null() || activity.is_null() {
+        return Err(FsError::Other(
+            "android bootstrap received a null JNI pointer".into(),
+        ));
+    }
+    // SAFETY: the caller passes the process JavaVM pointer obtained from the
+    // Android runtime (android-activity's `AndroidApp::vm_as_ptr`).
+    let java_vm = unsafe { JavaVM::from_raw(vm.cast()) }
+        .map_err(|e| FsError::Other(format!("JavaVM::from_raw failed: {e}").into()))?;
+    let _ = VM.set(java_vm);
+    let vm = VM.get().ok_or(FsError::Unsupported)?;
+    let mut env = vm
+        .attach_current_thread()
+        .map_err(|e| FsError::Other(format!("jni attach failed: {e}").into()))?;
+
+    // SAFETY: `activity` is a valid local jobject reference for the duration of
+    // this call (the caller's local frame), and we only borrow it here.
+    let activity_obj = unsafe { JObject::from_raw(activity.cast()) };
+
+    // Resolve `Bridge` through the Activity's class loader: FindClass() from a
+    // native-activity thread does not see application classes.
+    let class_loader = jni_call(&mut env, |env| {
+        env.call_method(
+            &activity_obj,
+            "getClassLoader",
+            "()Ljava/lang/ClassLoader;",
+            &[],
+        )?
+        .l()
+    })?;
+    let class_name = jni_call(&mut env, |env| {
+        env.new_string("dev.rustyfiles.android.Bridge")
+            .map(JObject::from)
+    })?;
+    let bridge_class = jni_call(&mut env, |env| {
+        env.call_method(
+            &class_loader,
+            "loadClass",
+            "(Ljava/lang/String;)Ljava/lang/Class;",
+            &[JValue::Object(&class_name)],
+        )?
+        .l()
+    });
+    let bridge_class = match bridge_class {
+        Ok(class) if !class.is_null() => class,
+        _ => {
+            let _ = env.exception_clear();
+            return Err(FsError::NotFound);
+        }
+    };
+
+    // Track the global ref before handing the Activity to the Java shim.
+    {
+        let class_ref = jni_call(&mut env, |env| env.new_global_ref(&bridge_class))?;
+        let tracked = TrackedGlobalRef::from_global_ref(class_ref);
+        class_slot()
+            .lock()
+            .map_err(|_| FsError::Other("bridge class cache poisoned".into()))?
+            .replace(tracked);
+    }
+
+    // Attach the Activity: sets `Bridge.activity` and calls `nativeInit()`
+    // (which normally also caches the class ref; idempotent).
+    let bridge_ref: &JClass<'_> = (&bridge_class).into();
+    jni_call(&mut env, |env| {
+        env.call_static_method(
+            bridge_ref,
+            "attach",
+            "(Landroid/app/Activity;)V",
+            &[JValue::Object(&activity_obj)],
+        )
+        .map(|_| ())
+    })?;
+    Ok(())
+}
+
+/// Cheap JVM health probe for diagnostics (`android_main` logs the result).
+pub fn jvm_attached() -> bool {
+    let Some(vm) = VM.get() else {
+        return false;
+    };
+    vm.attach_current_thread().is_ok() && bridge_class().is_ok()
 }
 
 /// Caches/replaces the single tracked global reference to `Bridge.class`.
-/// Returns 0 on success, -1 if the JVM refused the reference.
+/// Returns 0 on success, -1 if the JVM refused the reference (or panicked).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeInit(
     env: JNIEnv<'_>,
     class: JClass<'_>,
 ) -> jint {
-    let tracked = match TrackedGlobalRef::new(&env, &class) {
-        Ok(tracked) => tracked,
-        Err(_) => {
-            let _ = env.exception_clear();
-            return -1;
+    guard_export(-1, || {
+        let tracked = match TrackedGlobalRef::new(&env, &class) {
+            Ok(tracked) => tracked,
+            Err(_) => {
+                let _ = env.exception_clear();
+                return -1;
+            }
+        };
+        match class_slot().lock() {
+            Ok(mut guard) => {
+                *guard = Some(tracked); // drops (and releases) any previous class ref
+                0
+            }
+            Err(_) => -1,
         }
-    };
-    match class_slot().lock() {
-        Ok(mut guard) => {
-            *guard = Some(tracked); // drops (and releases) any previous class ref
-            0
-        }
-        Err(_) => -1,
-    }
+    })
 }
 
 /// Releases the cached class reference (used by tests/tools; the app keeps it
@@ -493,9 +656,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeShutdown(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) {
-    if let Ok(mut guard) = class_slot().lock() {
-        *guard = None;
-    }
+    guard_export((), || {
+        if let Ok(mut guard) = class_slot().lock() {
+            *guard = None;
+        }
+    })
 }
 
 /// Live JNI global references held by this crate (audit hook).
@@ -504,7 +669,7 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeGlobalRefs(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jint {
-    GLOBAL_REFS.live() as jint
+    guard_export(-1, || GLOBAL_REFS.live() as jint)
 }
 
 /// Runs every registered low-memory callback (called from
@@ -514,7 +679,7 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnLowMemory(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jint {
-    callbacks::dispatch_low_memory() as jint
+    guard_export(-1, || callbacks::dispatch_low_memory() as jint)
 }
 
 fn jstring_arg(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Option<String> {
@@ -534,9 +699,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnTreePicked(
     _class: JClass<'_>,
     uri: JString<'_>,
 ) {
-    if let Some(uri) = jstring_arg(&mut env, &uri) {
-        global_events().emit(ShellEvent::TreePicked(uri));
-    }
+    guard_export((), || {
+        if let Some(uri) = jstring_arg(&mut env, &uri) {
+            global_events().emit(ShellEvent::TreePicked(uri));
+        }
+    })
 }
 
 /// A persisted tree grant was released or detected as revoked.
@@ -546,9 +713,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnTreeRevoked(
     _class: JClass<'_>,
     uri: JString<'_>,
 ) {
-    if let Some(uri) = jstring_arg(&mut env, &uri) {
-        global_events().emit(ShellEvent::TreeRevoked(uri));
-    }
+    guard_export((), || {
+        if let Some(uri) = jstring_arg(&mut env, &uri) {
+            global_events().emit(ShellEvent::TreeRevoked(uri));
+        }
+    })
 }
 
 /// Text committed by the soft keyboard / input method.
@@ -558,9 +727,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnTextCommitted(
     _class: JClass<'_>,
     text: JString<'_>,
 ) {
-    if let Some(text) = jstring_arg(&mut env, &text) {
-        global_events().emit(ShellEvent::TextCommitted(text));
-    }
+    guard_export((), || {
+        if let Some(text) = jstring_arg(&mut env, &text) {
+            global_events().emit(ShellEvent::TextCommitted(text));
+        }
+    })
 }
 
 fn self_test_report() -> String {
@@ -599,19 +770,37 @@ fn self_test_report() -> String {
     out
 }
 
-/// Minimal on-device harness shown by `MainActivity` (no device available in
-/// WP-8; compiled and link-checked only).
+/// Minimal on-device harness shown by `MainActivity`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeSelfTest(
     env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jstring {
-    let report = self_test_report();
-    match env.new_string(report) {
-        Ok(text) => text.into_raw(),
-        Err(_) => {
-            let _ = env.exception_clear();
-            std::ptr::null_mut()
+    guard_export(std::ptr::null_mut(), || {
+        let report = self_test_report();
+        match env.new_string(report) {
+            Ok(text) => text.into_raw(),
+            Err(_) => {
+                let _ = env.exception_clear();
+                std::ptr::null_mut()
+            }
         }
+    })
+}
+
+#[cfg(test)]
+mod export_guard_tests {
+    use super::guard_export;
+
+    #[test]
+    fn panic_in_export_body_is_contained_and_returns_default() {
+        let result = guard_export(42, || -> i32 { panic!("simulated JNI panic") });
+        assert_eq!(result, 42);
+        let ok = guard_export(7, || 9);
+        assert_eq!(ok, 9);
+        let null_ptr: *mut std::ffi::c_void = guard_export(std::ptr::null_mut(), || {
+            panic!("simulated null-returning export panic")
+        });
+        assert!(null_ptr.is_null());
     }
 }

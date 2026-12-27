@@ -27,6 +27,8 @@ pub mod app;
 pub mod logic;
 pub mod model;
 pub mod ops;
+pub mod real_mode;
+pub mod search;
 pub mod seed;
 pub mod store;
 pub mod vm;
@@ -38,6 +40,50 @@ pub mod vm;
 #[allow(unsafe_code, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
 pub extern "C" fn android_main(app: slint::android::AndroidApp) {
+    // Keep the linked rfa-android JNI exports alive in librfa_ui.so.
+    rfa_android::link_jni_exports();
+    let vm = app.vm_as_ptr();
+    let activity = app.activity_as_ptr();
+    // SAFETY: `vm` and `activity` are valid JNI pointers supplied by
+    // android-activity's AndroidApp for the lifetime of this function (the
+    // Activity reference outlives android_main's bootstrap call).
+    if let Err(error) = unsafe { rfa_android::init_from_android(vm, activity) } {
+        eprintln!("rfa-ui: Android JNI bootstrap failed: {error}");
+    }
     slint::android::init(app).expect("slint::android::init failed");
     app::run_app().expect("Slint event loop failed");
+}
+
+#[cfg(test)]
+mod ui_guard_tests {
+    #[test]
+    fn ui_has_no_unexpanded_slint_placeholders() {
+        for (name, src) in [
+            ("browser.slint", include_str!("../ui/browser.slint")),
+            ("preview.slint", include_str!("../ui/preview.slint")),
+            ("sidebar.slint", include_str!("../ui/sidebar.slint")),
+            ("home.slint", include_str!("../ui/home.slint")),
+            ("collections.slint", include_str!("../ui/collections.slint")),
+            ("settings.slint", include_str!("../ui/settings.slint")),
+            ("ferry.slint", include_str!("../ui/ferry.slint")),
+        ] {
+            for marker in ["\"{pane.", "\"{node.", "\"{root.", "\"{self."] {
+                assert!(
+                    !src.contains(marker),
+                    "{name} contains unexpanded Slint placeholder {marker}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn icons_include_operations_icons_referenced_by_vm() {
+        let icons = include_str!("../ui/icons.slint");
+        for name in ["layers", "history"] {
+            assert!(
+                icons.contains(&format!("name == \"{name}\"")),
+                "missing icon {name}"
+            );
+        }
+    }
 }

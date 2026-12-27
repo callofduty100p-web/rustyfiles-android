@@ -1,0 +1,18 @@
+[package]
+name = "rfa-docs"
+description = "Streaming document readers over zip and quick-xml for RustyFiles for Android (P8)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rfa-api = { path = "../rfa-api", default-features = false }
+zip = { version = "9.3", default-features = false, features = ["deflate-flate2-zlib-rs", "deflate64"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+quick-xml = { version = "0.41", default-features = false, features = ["encoding"] }
+encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
+crc32fast = "1.5"
+
+[dev-dependencies]
+tempfile = "3"

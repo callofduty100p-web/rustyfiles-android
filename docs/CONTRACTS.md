@@ -1,149 +1,34 @@
-# Proposed contracts — `rfa-api`
+# Contracts — `rfa-api` (summary)
 
-*Status: PROPOSAL for WP-0 to finalize and freeze. Do not start Wave 1 code until WP-0 lands the
-frozen crate. Any change after freeze requires a CR in `docs/cr/`.*
+**Frozen source of truth:** `crates/rfa-api/src/` (no external deps, `#![forbid(unsafe_code)]`). This file is a reading aid, not the API. After freeze, changing types or traits requires an approved change request (`docs/cr/`); record deviations in `docs/wp/WP-0.md`.
 
-The goal is a tiny platform-neutral boundary shared by `rfa-core`, `rfa-fs`, `rfa-ops`,
-`rfa-archive`, `rfa-thumb`, `rfa-index`, `rfa-ui` and the Android bridge. Keep it minimal; avoid
-types owned by one backend unless necessary.
+## Boundary in one paragraph
 
-## 1. Shared types (shape)
+`rfa-api` is the small platform-neutral boundary shared by `rfa-core`, `rfa-fs`, `rfa-ops`, `rfa-archive`, `rfa-thumb`, `rfa-index`, `rfa-preview`, `rfa-app`, `rfa-ui`, `rfa-android` and `rfa-mock`. Keep it minimal; do not add backend-owned types unless unavoidable.
 
-```rust
-pub struct BackendId(pub u16); // stable id assigned by the router: direct, saf tree, archive, mock, ...
+## Shared types (`types.rs`, `error.rs`, `cancel.rs`, `io.rs`)
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Location {
-    pub backend: BackendId,
-    /// SAF URIs / archive paths are stored as text in `path`.
-    pub path: OsString,
-}
+- `BackendId(u16)` — stable router id (direct, SAF tree, archive, mock…); `Location { backend, path: OsString }` with SAF/archive paths as text.
+- `Kind { File, Dir, Symlink, Other }`; `Meta` (Copy) = kind, `size`, `modified_ms`, `created_ms`, `attributes` bitflags (`attrs::*`), optional inline `SmallText` MIME (bounded, no per-row heap); `SmallText` with `SMALL_TEXT_CAPACITY`.
+- `FsError`: `NotFound`, `PermissionDenied`, `AlreadyExists`, `NotADirectory`, `IsADirectory`, `OutOfSpace`, `ReadOnly`, `Unsupported`, `Cancelled`, `Io(i32)`, `Other(Box<str>)`; maps from `std::io::Error`.
+- `CancelToken`: cheap clone, shared cancellation flag.
+- `ReadAt` / `WriteAt`: positional I/O traits for parallel copy/archive chunks; `WriteAt::flush`/`finish`.
 
-pub enum Kind { File, Dir, Symlink, Other }
+## Backend (`backend.rs`)
 
-pub struct Meta {
-    pub kind: Kind,
-    pub size: u64,
-    pub modified_ms: i64,
-    pub created_ms: i64,
-    pub attributes: u32, // backend-neutral bits; adapter maps SAF/direct flags
-    pub mime: Option<SmallText>, // optional to avoid heap per row mentally; final type WP-0 decides
-}
+- `RawEntry<'a>` — name + file type first; metadata may follow later.
+- `ListingSink::batch(&[RawEntry])`, `metadata(index, &Meta)`.
+- `FsBackend: Send + Sync` — `list`, `stat`, `open_read`, `create`, `rename`, `remove`, `copy` (optional fast-path hook). `list` must be cancellable between batches and must not allocate per-row metadata.
+- `remove` is a hard remove; trash is an `rfa-ops` concept (move to trash folder).
 
-pub enum FsError {
-    NotFound,
-    PermissionDenied,
-    AlreadyExists,
-    NotADirectory,
-    IsADirectory,
-    OutOfSpace,
-    ReadOnly,
-    Unsupported,
-    Cancelled,
-    Io(i32),          // errno / mapped platform code
-    Other(Box<str>),
-}
+## Android bridge traits (`bridge.rs`)
 
-pub struct CancelToken { /* generation id: cancelled when newer navigation starts */ }
-impl CancelToken {
-    pub fn cancel(&self);
-    pub fn is_cancelled(&self) -> bool;
-}
+Implemented in Java over JNI and faked for host tests: `VolumeProvider` (`Volume`, `VolumeKind`), `SafBridge` (list tree children, open URI fd in `Mode` → `OwnedFd`), `MediaBridge::thumbnail` (`Bitmap`, `MAX_BITMAP_BYTES`), `JobHost` (started/progress/finished), `Platform` (`on_low_memory`, `multicast_lock`).
 
-pub trait ReadAt: Send {
-    fn read_at(&mut self, offset: u64, buf: &mut [u8]) -> Result<usize, FsError>;
-}
-pub trait WriteAt: Send {
-    fn write_at(&mut self, offset: u64, buf: &[u8]) -> Result<usize, FsError>;
-    fn flush(&mut self) -> Result<(), FsError>;
-    fn finish(self: Box<Self>) -> Result<(), FsError>;
-}
-```
+## Engine ↔ UI protocol (`protocol.rs`)
 
-## 2. Backend contract
-
-```rust
-pub struct RawEntry { /* name + file type first; metadata filled later by a separate batch */ }
-
-pub trait ListingSink {
-    /// Names and file type first; metadata may be filled incrementally later.
-    fn batch(&mut self, raw: &[RawEntry]);
-    fn metadata(&mut self, index: u32, meta: &Meta);
-}
-
-pub trait FsBackend: Send + Sync {
-    fn list(&self, at: &Location, sink: &mut dyn ListingSink, cancel: &CancelToken) -> Result<(), FsError>;
-    fn stat(&self, at: &Location) -> Result<Meta, FsError>;
-    fn open_read(&self, at: &Location) -> Result<Box<dyn ReadAt>, FsError>;
-    fn create(&self, at: &Location, kind: Kind) -> Result<Box<dyn WriteAt>, FsError>;
-    fn rename(&self, from: &Location, to: &Location) -> Result<(), FsError>;
-    fn remove(&self, at: &Location) -> Result<(), FsError>;
-    /// Optional copy hook (SAF / direct-IO fast path); default is read+write.
-    fn copy(&self, from: &Location, to: &Location, cancel: &CancelToken) -> Result<u64, FsError> { /* default */ }
-}
-```
-
-Notes:
-
-- `open_read` returning `ReadAt` (positional) is preferred over `Read` because `rfa-ops` and
-  `rfa-archive` copy in parallel chunks; if `ReadAt` is awkward for SAF streams, add `Read`
-  fallback in WP-0 and document it.
-- `create` returns a writable handle plus caller knows the location; WP-0 finalizes whether
-  `create` also returns the created `Location`.
-- `remove` is a hard remove; trash is an `rfa-ops` concept (move into trash folder).
-- `list` must be cancellable between batches; it must not allocate per-row metadata unless known.
-
-## 3. Android bridge traits (implemented in Kotlin over JNI by WP-8, faked for host tests)
-
-```rust
-pub struct Volume { pub id: String, pub label: String, pub kind: VolumeKind }
-pub enum VolumeKind { Internal, SdCard, Usb, Other }
-pub struct OwnedFd(pub i32); // Rust owns and must close it
-pub enum Mode { Read, WriteTruncate, WriteAppend, ReadWrite }
-pub struct Bitmap { /* raw RGBA or encoded bytes + dimensions; WP-0 finalizes, bounded bytes */ }
-pub struct JobId(pub u64);
-
-pub trait VolumeProvider: Send + Sync {
-    fn volumes(&self) -> Vec<Volume>;
-}
-
-pub trait SafBridge: Send + Sync {
-    fn list_children(&self, tree: &str, doc: &str, sink: &mut dyn ListingSink) -> Result<(), FsError>;
-    fn open_fd(&self, uri: &str, mode: Mode) -> Result<OwnedFd, FsError>;
-    // WP-0 may add create/rename/delete/stat if rfa-fs needs them for SAF; keep minimal.
-}
-
-pub trait MediaBridge: Send + Sync {
-    fn thumbnail(&self, uri: &str, max_px: u32) -> Option<Bitmap>;
-}
-
-pub trait JobHost: Send + Sync {
-    fn job_started(&self, id: JobId, title: &str);
-    fn job_progress(&self, id: JobId, done: u64, total: u64);
-    fn job_finished(&self, id: JobId);
-}
-
-pub trait Platform: Send + Sync {
-    fn on_low_memory(&self, f: Box<dyn Fn() + Send + Sync>);
-    fn multicast_lock(&self, held: bool);
-}
-```
-
-## 4. Engine ↔ UI protocol
-
-- **Commands (UI → engine, bounded channel):** `Navigate { tab, location, generation }`,
-  `Sort { tab, spec }`, `Select { tab, ids }`, `Open`, `StartJob`, `CancelJob`, `Rename`,
-  `Create`, `Delete`, `Trash`, `Restore`, `Search`, `SetView`, `CloseTab`, `OpenTab`, `LowMemory`.
-- **Events (engine → UI, bounded channel):** `ListingBatch { tab, generation, range }`,
-  `ListingMetadata`, `ListingDone { tab, generation }`, `ListingError`, `JobProgress`,
-  `JobDone`, `UndoChanged`, `IndexStatus`, `ThumbReady`, `Notice`.
-- **Entry view:** UI holds an `EntryView` handle into the `rfa-core` arena (read-only). No copying
-  of names per row. A batch event carries arena ids/ranges, not vectors of names.
-- **Cancellation:** each new navigation bumps generation; old `CancelToken` is cancelled; a
-  cancelled listing may emit one final `ListingDone{cancelled:true}` at most.
-
-## 5. Freeze rule
-
-WP-0 must publish the real Rust code in `crates/rfa-api` and a short `docs/wp/WP-0.md` stating any
-deviation from this proposal. After freeze, only CRs approved per §8 of `AGENT_GUIDANCE.md` change
-these types or traits.
+- Bounded channels: `command_channel`, `event_channel`, `DEFAULT_COMMAND_CHANNEL_CAPACITY = 256`, `DEFAULT_EVENT_CHANNEL_CAPACITY = 1024`; `CommandSender`/`Receiver`, `EventSender`/`Receiver`.
+- Commands (`Command`): navigate/sort/open/close tabs, view mode, selection, jobs, file ops, search, low-memory, etc. Events (`Event`): listing batch/metadata/done/error, job progress/done, undo change, index status, thumbnail ready, notice.
+- Identifiers: `TabId(u32)`, `GenerationId(u64)`, `EntryId(u32)` (arena id/handle). Batch events carry arena ids/ranges, never vectors of names.
+- `SortKey`, `SortDir`, `SortSpec`, `ViewMode`, `JobKind`, `IndexStatus`, `NoticeLevel`.
+- Cancellation: each navigation bumps the generation and cancels the old `CancelToken`; a cancelled listing may emit at most one final `ListingDone { cancelled: true }`. Drop events from old generations.

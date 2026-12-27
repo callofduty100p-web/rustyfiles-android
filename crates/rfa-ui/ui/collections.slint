@@ -1,4 +1,5 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, NodeVm } from "types.slint";
 import { RfButton, RfTextField, FileChip } from "widgets.slint";
@@ -13,7 +14,7 @@ component EmptyMessage inherits Rectangle {
     Text {
         text: root.text;
         font-size: 14px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -33,7 +34,7 @@ component ListTitle inherits Rectangle {
         y: 1px;
         font-size: 22px;
         font-weight: 600;
-        color: #111827;
+        color: Theme.ink();
     }
 
     if root.detail != "" : Text {
@@ -43,7 +44,7 @@ component ListTitle inherits Rectangle {
         width: parent.width;
         horizontal-alignment: right;
         font-size: 12px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         overflow: elide;
     }
 }
@@ -57,7 +58,7 @@ component NodeRow inherits Rectangle {
 
     width: 100%;
     height: 60px;
-    background: root.selected ? #E0E7FF : transparent;
+    background: root.selected ? Theme.selectionFill() : transparent;
 
     if root.show-check : Rectangle {
         x: 12px;
@@ -65,16 +66,16 @@ component NodeRow inherits Rectangle {
         width: 22px;
         height: 22px;
         border-radius: 6px;
-        background: root.selected ? #3B82F6 : #FFFFFF;
+        background: root.selected ? Theme.accent() : Theme.surfaceRaised();
         border-width: 1px;
-        border-color: root.selected ? #3B82F6 : #C2BCC7;
+        border-color: root.selected ? Theme.accent() : Theme.outlineStrong();
 
         if root.selected : AppIcon {
             name: "check";
             size: 14px;
             x: 4px;
             y: 4px;
-            color: #FFFFFF;
+            color: Theme.onAccent();
         }
     }
 
@@ -96,14 +97,14 @@ component NodeRow inherits Rectangle {
             text: root.node.name;
             font-size: 14px;
             font-weight: 500;
-            color: #111827;
+            color: Theme.ink();
             overflow: elide;
         }
 
         Text {
             text: root.node.detail-label;
             font-size: 12px;
-            color: #6B7280;
+            color: Theme.inkMuted();
             overflow: elide;
         }
     }
@@ -113,7 +114,7 @@ component NodeRow inherits Rectangle {
         y: parent.height - 1px;
         width: parent.width - (root.show-check ? 88px : 60px);
         height: 1px;
-        background: #E5E7EB;
+        background: Theme.divider();
     }
 
     TouchArea {
@@ -124,409 +125,327 @@ component NodeRow inherits Rectangle {
     }
 }
 
-export component FavoritesView inherits Rectangle {
-    background: #F5F5F5;
-    width: 100%;
-    height: 100%;
+// Virtualized node list: only visible rows are instantiated (ListView).
+component VirtualNodeList inherits Rectangle {
+    in property <[NodeVm]> items: [];
+    in property <bool> selectable: false;
+    callback activate(string);
 
-    ScrollView {
+    border-radius: 12px;
+    background: Theme.surfaceRaised();
+    border-width: 1px;
+    border-color: Theme.outline();
+    clip: true;
+
+    ListView {
         width: 100%;
         height: 100%;
 
-        VerticalLayout {
+        for item[i] in root.items : NodeRow {
+            node: item;
+            selected: root.selectable ? item.selected : false;
+            show-check: root.selectable;
+            show-divider: i < root.items.length - 1;
+            clicked => { root.activate(item.id); }
+        }
+    }
+}
+
+export component FavoritesView inherits Rectangle {
+    background: Theme.surface();
+    width: 100%;
+    height: 100%;
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+        padding: 16px;
+        spacing: 12px;
+
+        ListTitle {
+            title: "Favorites";
+            detail: VmStore.vm.favorites.count-label;
+        }
+
+        if VmStore.vm.favorites.empty : EmptyMessage {
+            text: "No favorites yet";
+        }
+
+        if !VmStore.vm.favorites.empty : VirtualNodeList {
+            vertical-stretch: 1;
             width: 100%;
-            padding: 16px;
-            spacing: 12px;
-
-            ListTitle {
-                title: "Favorites";
-                detail: VmStore.vm.favorites.count-label;
-            }
-
-            if VmStore.vm.favorites.empty : EmptyMessage {
-                text: "No favorites yet";
-            }
-
-            if !VmStore.vm.favorites.empty : Rectangle {
-                width: 100%;
-                height: 60px * VmStore.vm.favorites.items.length;
-                border-radius: 12px;
-                background: #FFFFFF;
-                border-width: 1px;
-                border-color: #E5E7EB;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-
-                    for item[i] in VmStore.vm.favorites.items : NodeRow {
-                        node: item;
-                        show-divider: i < VmStore.vm.favorites.items.length - 1;
-                        clicked => { AppActions.action("open", item.id, "", false); }
-                    }
-                }
-            }
+            items: VmStore.vm.favorites.items;
+            activate(id) => { AppActions.action("open", id, "", false); }
         }
     }
 }
 
 export component BigFilesView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
-    ScrollView {
+    VerticalLayout {
         width: 100%;
         height: 100%;
+        padding: 16px;
+        spacing: 12px;
 
-        VerticalLayout {
+        ListTitle {
+            title: "Big files";
+            detail: VmStore.vm.bigfiles.count-label + " · " + VmStore.vm.bigfiles.total-label;
+        }
+
+        Text {
+            text: VmStore.vm.bigfiles.summary-detail;
+            font-size: 12px;
+            color: Theme.inkMuted();
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
             width: 100%;
-            padding: 16px;
-            spacing: 12px;
+            height: 38px;
+            spacing: 8px;
 
-            ListTitle {
-                title: "Big files";
-                detail: VmStore.vm.bigfiles.count-label + " · " + VmStore.vm.bigfiles.total-label;
-            }
-
-            Text {
-                text: VmStore.vm.bigfiles.summary-detail;
-                font-size: 12px;
-                color: #6B7280;
-                wrap: word-wrap;
-            }
-
-            HorizontalLayout {
-                width: 100%;
+            for th[i] in VmStore.vm.bigfiles.thresholds : Rectangle {
+                horizontal-stretch: 1;
                 height: 38px;
-                spacing: 8px;
-
-                for th[i] in VmStore.vm.bigfiles.thresholds : Rectangle {
-                    horizontal-stretch: 1;
-                    height: 38px;
-                    border-radius: 8px;
-                    background: th.active ? #3B82F6 : #FFFFFF;
-                    border-width: 1px;
-                    border-color: th.active ? #3B82F6 : #E5E7EB;
-                    clip: true;
-
-                    Text {
-                        text: th.label;
-                        font-size: 12px;
-                        font-weight: 500;
-                        color: th.active ? #FFFFFF : #111827;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    TouchArea {
-                        width: 100%;
-                        height: 100%;
-                        mouse-cursor: pointer;
-                        clicked => { AppActions.action("bigfiles-threshold", th.id, "", false); }
-                    }
-                }
-            }
-
-            if VmStore.vm.bigfiles.empty : EmptyMessage {
-                text: "No files above this size";
-            }
-
-            if !VmStore.vm.bigfiles.empty : Rectangle {
-                width: 100%;
-                height: 60px * VmStore.vm.bigfiles.files.length;
-                border-radius: 12px;
-                background: #FFFFFF;
+                border-radius: 8px;
+                background: th.active ? Theme.accent() : Theme.surfaceRaised();
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: th.active ? Theme.accent() : Theme.outline();
                 clip: true;
 
-                VerticalLayout {
+                Text {
+                    text: th.label;
+                    font-size: 12px;
+                    font-weight: 500;
+                    color: th.active ? Theme.onAccent() : Theme.ink();
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                TouchArea {
                     width: 100%;
                     height: 100%;
-
-                    for item[i] in VmStore.vm.bigfiles.files : NodeRow {
-                        node: item;
-                        show-divider: i < VmStore.vm.bigfiles.files.length - 1;
-                        clicked => { AppActions.action("open", item.id, "", false); }
-                    }
+                    mouse-cursor: pointer;
+                    clicked => { AppActions.action("bigfiles-threshold", th.id, "", false); }
                 }
             }
+        }
+
+        if VmStore.vm.bigfiles.empty : EmptyMessage {
+            text: "No files above this size";
+        }
+
+        if !VmStore.vm.bigfiles.empty : VirtualNodeList {
+            vertical-stretch: 1;
+            width: 100%;
+            items: VmStore.vm.bigfiles.files;
+            activate(id) => { AppActions.action("open", id, "", false); }
         }
     }
 }
 
 export component SearchView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
-    ScrollView {
+    VerticalLayout {
         width: 100%;
         height: 100%;
+        padding: 16px;
+        spacing: 12px;
 
-        VerticalLayout {
+        ListTitle {
+            title: "Search";
+            detail: VmStore.vm.search.indexed-label;
+        }
+
+        RfTextField {
+            text: VmStore.vm.search.query;
+            placeholder: "Search files, folders, or extensions";
+            icon: "search";
+            clearable: true;
             width: 100%;
-            padding: 16px;
-            spacing: 12px;
+            edited(v) => { AppActions.action("search-set-query", v, "", false); }
+            cleared => { AppActions.action("search-set-query", "", "", false); }
+        }
 
-            ListTitle {
-                title: "Search";
-                detail: VmStore.vm.search.indexed-label;
-            }
+        HorizontalLayout {
+            width: 100%;
+            height: 30px;
+            spacing: 4px;
 
-            RfTextField {
-                text: VmStore.vm.search.query;
-                placeholder: "Search files, folders, or extensions";
-                icon: "search";
-                clearable: true;
-                width: 100%;
-                edited(v) => { AppActions.action("search-set-query", v, "", false); }
-                cleared => { AppActions.action("search-set-query", "", "", false); }
-            }
-
-            HorizontalLayout {
-                width: 100%;
+            for f[i] in VmStore.vm.search.filters : Rectangle {
+                horizontal-stretch: 1;
                 height: 30px;
-                spacing: 4px;
-
-                for f[i] in VmStore.vm.search.filters : Rectangle {
-                    horizontal-stretch: 1;
-                    height: 30px;
-                    border-radius: 8px;
-                    background: f.active ? #3B82F6 : #FFFFFF;
-                    border-width: 1px;
-                    border-color: f.active ? #3B82F6 : #E5E7EB;
-                    clip: true;
-
-                    Text {
-                        text: f.label;
-                        font-size: 10px;
-                        font-weight: 500;
-                        color: f.active ? #FFFFFF : #111827;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    TouchArea {
-                        width: 100%;
-                        height: 100%;
-                        mouse-cursor: pointer;
-                        clicked => { AppActions.action("search-set-filter", f.id, "", false); }
-                    }
-                }
-            }
-
-            if !VmStore.vm.search.has-query : EmptyMessage {
-                text: VmStore.vm.search.hint-label;
-            }
-
-            if VmStore.vm.search.has-query && VmStore.vm.search.empty : EmptyMessage {
-                text: "No matching files";
-            }
-
-            if VmStore.vm.search.has-query && !VmStore.vm.search.empty : Rectangle {
-                width: 100%;
-                height: 60px * VmStore.vm.search.results.length;
-                border-radius: 12px;
-                background: #FFFFFF;
                 border-width: 1px;
-                border-color: #E5E7EB;
+                border-color: f.active ? Theme.accent() : Theme.outline();
                 clip: true;
 
-                VerticalLayout {
+                Text {
+                    text: f.label;
+                    font-size: 10px;
+                    font-weight: 500;
+                    color: f.active ? Theme.onAccent() : Theme.ink();
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                TouchArea {
                     width: 100%;
                     height: 100%;
-
-                    for item[i] in VmStore.vm.search.results : NodeRow {
-                        node: item;
-                        show-divider: i < VmStore.vm.search.results.length - 1;
-                        clicked => { AppActions.action("open", item.id, "", false); }
-                    }
+                    mouse-cursor: pointer;
+                    clicked => { AppActions.action("search-set-filter", f.id, "", false); }
                 }
             }
+        }
+
+        if !VmStore.vm.search.has-query : EmptyMessage {
+            text: VmStore.vm.search.hint-label;
+        }
+
+        if VmStore.vm.search.has-query && VmStore.vm.search.empty : EmptyMessage {
+            text: VmStore.vm.search.empty-label;
+        }
+
+        if VmStore.vm.search.has-query && !VmStore.vm.search.empty : VirtualNodeList {
+            vertical-stretch: 1;
+            width: 100%;
+            items: VmStore.vm.search.results;
+            activate(id) => { AppActions.action("open", id, "", false); }
         }
     }
 }
 
 export component TrashView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
-    ScrollView {
+    VerticalLayout {
         width: 100%;
         height: 100%;
+        padding: 16px;
+        spacing: 12px;
 
-        VerticalLayout {
+        ListTitle {
+            title: "Trash";
+            detail: VmStore.vm.trash.selected-label;
+        }
+
+        Text {
+            text: VmStore.vm.trash.count-label + " · " + VmStore.vm.trash.total-label + " · " + VmStore.vm.trash.retention-label;
+            font-size: 12px;
+            color: Theme.inkMuted();
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
             width: 100%;
-            padding: 16px;
-            spacing: 12px;
+            spacing: 8px;
 
-            ListTitle {
-                title: "Trash";
-                detail: VmStore.vm.trash.selected-label;
+            RfButton {
+                text: "Restore";
+                kind: "tonal";
+                compact: true;
+                horizontal-stretch: 1;
+                enabled: VmStore.vm.trash.selected-count > 0;
+                clicked => { AppActions.action("trash-restore-selected", "", "", false); }
             }
 
-            Text {
-                text: VmStore.vm.trash.count-label + " · " + VmStore.vm.trash.total-label + " · " + VmStore.vm.trash.retention-label;
-                font-size: 12px;
-                color: #6B7280;
-                wrap: word-wrap;
+            RfButton {
+                text: "Delete";
+                kind: "danger";
+                compact: true;
+                horizontal-stretch: 1;
+                enabled: VmStore.vm.trash.selected-count > 0;
+                clicked => { AppActions.action("trash-delete-selected", "", "", false); }
             }
 
-            HorizontalLayout {
-                width: 100%;
-                spacing: 8px;
-
-                RfButton {
-                    text: "Restore";
-                    kind: "tonal";
-                    compact: true;
-                    enabled: VmStore.vm.trash.selected-count > 0;
-                    clicked => { AppActions.action("trash-restore-selected", "", "", false); }
-                }
-
-                RfButton {
-                    text: "Delete";
-                    kind: "danger";
-                    compact: true;
-                    enabled: VmStore.vm.trash.selected-count > 0;
-                    clicked => { AppActions.action("trash-delete-selected", "", "", false); }
-                }
-
-                RfButton {
-                    text: "Empty";
-                    kind: "danger-tonal";
-                    compact: true;
-                    enabled: !VmStore.vm.trash.empty;
-                    clicked => { AppActions.action("trash-empty", "", "", false); }
-                }
+            RfButton {
+                text: "Empty";
+                kind: "danger-tonal";
+                compact: true;
+                horizontal-stretch: 1;
+                enabled: !VmStore.vm.trash.empty;
+                clicked => { AppActions.action("trash-empty", "", "", false); }
             }
+        }
 
-            if VmStore.vm.trash.empty : EmptyMessage {
-                text: "Trash is empty";
-            }
+        if VmStore.vm.trash.empty : EmptyMessage {
+            text: "Trash is empty";
+        }
 
-            if !VmStore.vm.trash.empty : Rectangle {
-                width: 100%;
-                height: 60px * VmStore.vm.trash.items.length;
-                border-radius: 12px;
-                background: #FFFFFF;
-                border-width: 1px;
-                border-color: #E5E7EB;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-
-                    for item[i] in VmStore.vm.trash.items : NodeRow {
-                        node: item;
-                        selected: item.selected;
-                        show-check: true;
-                        show-divider: i < VmStore.vm.trash.items.length - 1;
-                        clicked => { AppActions.action("select", item.id, "", false); }
-                    }
-                }
-            }
+        if !VmStore.vm.trash.empty : VirtualNodeList {
+            vertical-stretch: 1;
+            width: 100%;
+            items: VmStore.vm.trash.items;
+            selectable: true;
+            activate(id) => { AppActions.action("select", id, "", false); }
         }
     }
 }
 
 export component ArchivesView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
-    ScrollView {
+    VerticalLayout {
         width: 100%;
         height: 100%;
+        padding: 16px;
+        spacing: 12px;
 
-        VerticalLayout {
+        ListTitle {
+            title: "Archives";
+            detail: VmStore.vm.archives.count-label;
+        }
+
+        if VmStore.vm.archives.empty : EmptyMessage {
+            text: "No archives found";
+        }
+
+        if !VmStore.vm.archives.empty : VirtualNodeList {
+            vertical-stretch: 1;
             width: 100%;
-            padding: 16px;
-            spacing: 12px;
-
-            ListTitle {
-                title: "Archives";
-                detail: VmStore.vm.archives.count-label;
-            }
-
-            if VmStore.vm.archives.empty : EmptyMessage {
-                text: "No archives found";
-            }
-
-            if !VmStore.vm.archives.empty : Rectangle {
-                width: 100%;
-                height: 60px * VmStore.vm.archives.items.length;
-                border-radius: 12px;
-                background: #FFFFFF;
-                border-width: 1px;
-                border-color: #E5E7EB;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-
-                    for item[i] in VmStore.vm.archives.items : NodeRow {
-                        node: item;
-                        show-divider: i < VmStore.vm.archives.items.length - 1;
-                        clicked => { AppActions.action("open", item.id, "", false); }
-                    }
-                }
-            }
+            items: VmStore.vm.archives.items;
+            activate(id) => { AppActions.action("open", id, "", false); }
         }
     }
 }
 
 export component RecentView inherits Rectangle {
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
-    ScrollView {
+    VerticalLayout {
         width: 100%;
         height: 100%;
+        padding: 16px;
+        spacing: 12px;
 
-        VerticalLayout {
+        ListTitle {
+            title: "Recent";
+            detail: VmStore.vm.recent.count-label;
+        }
+
+        if VmStore.vm.recent.empty : EmptyMessage {
+            text: "No recent files";
+        }
+
+        if !VmStore.vm.recent.empty : VirtualNodeList {
+            vertical-stretch: 1;
             width: 100%;
-            padding: 16px;
-            spacing: 12px;
-
-            ListTitle {
-                title: "Recent";
-                detail: VmStore.vm.recent.count-label;
-            }
-
-            if VmStore.vm.recent.empty : EmptyMessage {
-                text: "No recent files";
-            }
-
-            if !VmStore.vm.recent.empty : Rectangle {
-                width: 100%;
-                height: 60px * VmStore.vm.recent.items.length;
-                border-radius: 12px;
-                background: #FFFFFF;
-                border-width: 1px;
-                border-color: #E5E7EB;
-                clip: true;
-
-                VerticalLayout {
-                    width: 100%;
-                    height: 100%;
-
-                    for item[i] in VmStore.vm.recent.items : NodeRow {
-                        node: item;
-                        show-divider: i < VmStore.vm.recent.items.length - 1;
-                        clicked => { AppActions.action("open", item.id, "", false); }
-                    }
-                }
-            }
+            items: VmStore.vm.recent.items;
+            activate(id) => { AppActions.action("open", id, "", false); }
         }
     }
 }
@@ -538,7 +457,7 @@ export component SimpleCollectionView inherits Rectangle {
     in property <string> empty-text: "No items";
     in property <bool> empty: false;
     in property <bool> is-desktop: root.width >= 768px;
-    background: #F5F5F5;
+    background: Theme.surface();
     width: 100%;
     height: 100%;
 
