@@ -118,20 +118,18 @@ impl SearchFilter {
     }
 
     pub fn validate(&self) -> Result<(), QueryError> {
-        if let (Some(min), Some(max)) = (self.min_size, self.max_size) {
-            if min > max {
-                return Err(QueryError::InvalidSizeRange { min, max });
-            }
-        }
-        if let (Some(after_ms), Some(before_ms)) =
-            (self.modified_after_ms, self.modified_before_ms)
+        if let (Some(min), Some(max)) = (self.min_size, self.max_size)
+            && min > max
         {
-            if after_ms > before_ms {
-                return Err(QueryError::InvalidDateRange {
-                    after_ms,
-                    before_ms,
-                });
-            }
+            return Err(QueryError::InvalidSizeRange { min, max });
+        }
+        if let (Some(after_ms), Some(before_ms)) = (self.modified_after_ms, self.modified_before_ms)
+            && after_ms > before_ms
+        {
+            return Err(QueryError::InvalidDateRange {
+                after_ms,
+                before_ms,
+            });
         }
         Ok(())
     }
@@ -274,10 +272,7 @@ impl SearchQuery {
             if clause.pattern.is_empty() || clause.pattern.trim().is_empty() {
                 return Err(QueryError::EmptyPattern);
             }
-            clauses.push(CompiledClause::compile(
-                clause,
-                self.case_sensitive,
-            )?);
+            clauses.push(CompiledClause::compile(clause, self.case_sensitive)?);
         }
         Ok(CompiledQuery {
             clauses,
@@ -421,7 +416,9 @@ impl CompiledClause {
             }
             Self::Exact { .. } => 1000,
             Self::Wildcard { tokens, fold } => {
-                let has_magic = tokens.iter().any(|t| !matches!(t, WildcardToken::Literal(_)));
+                let has_magic = tokens
+                    .iter()
+                    .any(|t| !matches!(t, WildcardToken::Literal(_)));
                 if has_magic {
                     350
                 } else {
@@ -447,10 +444,7 @@ impl CompiledClause {
     }
 }
 
-fn resolve_mode<'a>(
-    mode: NameMatchMode,
-    pattern: &'a str,
-) -> Result<(NameMatchMode, &'a str), QueryError> {
+fn resolve_mode(mode: NameMatchMode, pattern: &str) -> Result<(NameMatchMode, &str), QueryError> {
     if mode != NameMatchMode::Auto {
         return Ok((mode, pattern));
     }
@@ -501,9 +495,7 @@ fn parse_wildcard(pattern: &str) -> Result<Vec<WildcardToken>, QueryError> {
                 }
                 let class = &chars[start..j];
                 if class.is_empty() {
-                    return Err(QueryError::InvalidWildcard(
-                        "empty character class".into(),
-                    ));
+                    return Err(QueryError::InvalidWildcard("empty character class".into()));
                 }
                 let mut ranges = Vec::new();
                 let mut k = 0;
@@ -660,34 +652,34 @@ impl CompiledQuery {
                 _ => return false,
             }
         }
-        if let Some(e) = &ext {
-            if f.exclude_extensions.iter().any(|skip| skip == e) {
-                return false;
-            }
+        if let Some(e) = &ext
+            && f.exclude_extensions.iter().any(|skip| skip == e)
+        {
+            return false;
         }
-        if let Some(min) = f.min_size {
-            if item.size < min {
-                return false;
-            }
+        if let Some(min) = f.min_size
+            && item.size < min
+        {
+            return false;
         }
-        if let Some(max) = f.max_size {
-            if item.size > max {
-                return false;
-            }
+        if let Some(max) = f.max_size
+            && item.size > max
+        {
+            return false;
         }
         if f.modified_after_ms.is_some() || f.modified_before_ms.is_some() {
             let Some(ms) = item.modified_ms else {
                 return false;
             };
-            if let Some(after_ms) = f.modified_after_ms {
-                if ms < after_ms {
-                    return false;
-                }
+            if let Some(after_ms) = f.modified_after_ms
+                && ms < after_ms
+            {
+                return false;
             }
-            if let Some(before_ms) = f.modified_before_ms {
-                if ms > before_ms {
-                    return false;
-                }
+            if let Some(before_ms) = f.modified_before_ms
+                && ms > before_ms
+            {
+                return false;
             }
         }
         true
@@ -724,7 +716,9 @@ impl CompiledQuery {
         };
         let name_len = item.name.chars().count().min(100) as i64;
         let depth = item.path.matches('/').count();
-        let depth_bonus = 50i64.saturating_sub((depth as i64).saturating_mul(5)).max(0);
+        let depth_bonus = 50i64
+            .saturating_sub((depth as i64).saturating_mul(5))
+            .max(0);
         Some(base + (100 - name_len) + depth_bonus)
     }
 
@@ -827,7 +821,10 @@ mod tests {
             include_hidden: false,
             include_empty: true,
         };
-        let q = SearchQuery::substring("a").with_filter(filter).compile().unwrap();
+        let q = SearchQuery::substring("a")
+            .with_filter(filter)
+            .compile()
+            .unwrap();
         let mut good = SearchCandidate::file("a.txt", "p/a.txt", 50).with_modified(1_500);
         assert!(q.matches(&good));
         assert!(!q.filter_matches(&SearchCandidate::dir("a", "p/a")));
@@ -853,7 +850,12 @@ mod tests {
     #[test]
     fn include_hidden_and_empty_options() {
         let hidden = f(".secret");
-        assert!(!SearchQuery::substring("secret").compile().unwrap().matches(&hidden));
+        assert!(
+            !SearchQuery::substring("secret")
+                .compile()
+                .unwrap()
+                .matches(&hidden)
+        );
         let qh = SearchQuery::substring("secret")
             .with_filter(SearchFilter {
                 include_hidden: true,
@@ -863,7 +865,12 @@ mod tests {
             .unwrap();
         assert!(qh.matches(&hidden));
         let empty_file = SearchCandidate::file("zero.txt", "zero.txt", 0);
-        assert!(SearchQuery::substring("zero").compile().unwrap().matches(&empty_file));
+        assert!(
+            SearchQuery::substring("zero")
+                .compile()
+                .unwrap()
+                .matches(&empty_file)
+        );
         let qe = SearchQuery::substring("zero")
             .with_filter(SearchFilter {
                 include_empty: false,
@@ -913,7 +920,7 @@ mod tests {
     #[test]
     fn ranking_prefers_exact_prefix_then_shorter() {
         let q = SearchQuery::substring("foo").compile().unwrap();
-        let items = vec![
+        let items = [
             SearchCandidate::file("barfoo.txt", "very/deep/dir/barfoo.txt", 1),
             SearchCandidate::file("foobar.txt", "foo/foobar.txt", 1),
             SearchCandidate::file("foo.txt", "foo.txt", 1),

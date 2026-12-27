@@ -399,7 +399,7 @@ fn dir_fingerprint(dir: &Path) -> Option<u64> {
         if let Some(mm) = *mtime {
             h = h.wrapping_mul(0x9e3779b9).wrapping_add(mm as u64);
         }
-        h = h.wrapping_mul(0x9e3779b9).wrapping_add(*size as u64);
+        h = h.wrapping_mul(0x9e3779b9).wrapping_add(*size);
     }
     Some(h)
 }
@@ -644,7 +644,7 @@ impl ScanState<'_> {
 
     fn maybe_progress(&mut self, path: &Path, force: bool) {
         let every = self.config.progress_every;
-        if !force && (every == 0 || self.entries_scanned % every != 0) {
+        if !force && (every == 0 || !self.entries_scanned.is_multiple_of(every)) {
             return;
         }
         let progress = AnalysisProgress {
@@ -784,10 +784,10 @@ impl Analyzer {
                 None
             };
             let before_cache_hits = state.cache_hits;
-            if self.config.follow_symlinks {
-                if let Ok(canon) = fs::canonicalize(root) {
-                    state.visited_dirs.insert(canon);
-                }
+            if self.config.follow_symlinks
+                && let Ok(canon) = fs::canonicalize(root)
+            {
+                state.visited_dirs.insert(canon);
             }
             let subtree = self.scan_dir(root, &root_meta, 0, &exclusions, &mut state);
             if cancel.is_cancelled() {
@@ -889,16 +889,16 @@ impl Analyzer {
         }
 
         let current_fingerprint = dir_fingerprint(dir);
-        if let Some(cache) = &self.cache {
-            if let Some(cached) = cache.load(dir) {
-                if cached.complete
-                    && cached.path.as_path() == dir
-                    && cached.dir_fingerprint == current_fingerprint
-                {
-                    state.cache_hits = state.cache_hits.saturating_add(1);
-                    state.bytes_scanned = state.bytes_scanned.saturating_add(cached.size_bytes);
-                    return SubtreeStats::from_cached(cached);
-                }
+        if let Some(cache) = &self.cache
+            && let Some(cached) = cache.load(dir)
+        {
+            if cached.complete
+                && cached.path.as_path() == dir
+                && cached.dir_fingerprint == current_fingerprint
+            {
+                state.cache_hits = state.cache_hits.saturating_add(1);
+                state.bytes_scanned = state.bytes_scanned.saturating_add(cached.size_bytes);
+                return SubtreeStats::from_cached(cached);
             }
         }
 
@@ -924,12 +924,12 @@ impl Analyzer {
                 stats.complete = false;
                 break;
             }
-            if let Some(limit) = self.config.max_entries {
-                if state.entries_scanned >= limit {
-                    state.truncated = true;
-                    stats.complete = false;
-                    break;
-                }
+            if let Some(limit) = self.config.max_entries
+                && state.entries_scanned >= limit
+            {
+                state.truncated = true;
+                stats.complete = false;
+                break;
             }
             let entry = match entry_res {
                 Ok(e) => e,

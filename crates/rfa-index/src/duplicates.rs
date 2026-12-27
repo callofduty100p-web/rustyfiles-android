@@ -188,7 +188,7 @@ impl FindState<'_> {
 
     fn maybe_emit(&mut self, path: &Path, force: bool) {
         let every = self.config.progress_every;
-        if force || (every > 0 && self.files_seen % every == 0) {
+        if force || (every > 0 && self.files_seen.is_multiple_of(every)) {
             self.emit(Some(path));
         }
     }
@@ -283,16 +283,10 @@ impl DuplicateFinder {
         // (the BTreeMap iterates in key‑order, i.e. by size).  Excess entries
         // are silently dropped so memory remains bounded.
         if self.config.max_size_buckets > 0 && by_size.len() > self.config.max_size_buckets {
-            let mut new_map: BTreeMap<u64, SizeBucket> = BTreeMap::new();
-            let mut count = 0;
-            for (sz, b) in by_size {
-                if count >= self.config.max_size_buckets {
-                    break;
-                }
-                new_map.insert(sz, b);
-                count += 1;
-            }
-            by_size = new_map;
+            by_size = by_size
+                .into_iter()
+                .take(self.config.max_size_buckets)
+                .collect();
         }
 
         // Sort duplicate-size candidate groups deterministically.
@@ -492,11 +486,11 @@ impl DuplicateFinder {
                 state.cancelled = true;
                 return;
             }
-            if let Some(limit) = self.config.max_entries {
-                if state.entries_seen >= limit {
-                    state.truncated = true;
-                    return;
-                }
+            if let Some(limit) = self.config.max_entries
+                && state.entries_seen >= limit
+            {
+                state.truncated = true;
+                return;
             }
             let entry = match entry_res {
                 Ok(e) => e,
@@ -531,10 +525,10 @@ impl DuplicateFinder {
                 if size < self.config.min_file_size {
                     continue;
                 }
-                if let Some(max) = self.config.max_file_size {
-                    if size > max {
-                        continue;
-                    }
+                if let Some(max) = self.config.max_file_size
+                    && size > max
+                {
+                    continue;
                 }
                 if size == 0 && !self.config.include_empty {
                     continue;
@@ -696,6 +690,7 @@ pub struct ImageSimilarityReport {
 ///   3. Take the 8×8 top‑left low‑frequency coefficients (64 values).
 ///   4. Compute the mean of those 64 coefficients.
 ///   5. Hash each coefficient: bit i is 1 iff coeff[i] > mean.
+///
 /// The result is an ImageHash labelled Similar (not Exact).
 ///
 /// Bounded pixel decode: we only ever decode/resize to 32×32, and we
@@ -708,25 +703,25 @@ fn dct2_32(f: &[[f64; 32]; 32]) -> [[f64; 32]; 32] {
     let c0: f64 = 1.0 / n.sqrt();
     let ck: f64 = (2.0 / n).sqrt();
     const N: f64 = 32.0;
-    let mut F = [[0.0; 32]; 32];
-    for u in 0..32 {
-        for v in 0..32 {
+    let mut freq = [[0.0; 32]; 32];
+    for (u, freq_row) in freq.iter_mut().enumerate() {
+        for (v, coeff) in freq_row.iter_mut().enumerate() {
             let mut sum = 0.0;
-            for x in 0..32 {
-                for y in 0..32 {
-                    let fx = (2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / (2.0 * N);
+            for (x, f_row) in f.iter().enumerate() {
+                let fx = (2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / (2.0 * N);
+                let cosx = fx.cos();
+                for (y, &value) in f_row.iter().enumerate() {
                     let fy = (2 * y + 1) as f64 * v as f64 * std::f64::consts::PI / (2.0 * N);
-                    let cosx = fx.cos();
                     let cosy = fy.cos();
-                    sum += f[x][y] * cosx * cosy;
+                    sum += value * cosx * cosy;
                 }
             }
             let cu = if u == 0 { c0 } else { ck };
             let cv = if v == 0 { c0 } else { ck };
-            F[u][v] = (cu * cv / N) * sum;
+            *coeff = (cu * cv / N) * sum;
         }
     }
-    F
+    freq
 }
 
 pub fn compute_image_phash(
@@ -757,20 +752,19 @@ pub fn compute_image_phash(
     let small = image::imageops::resize(&gray, 32, 32, FilterType::Triangle);
     // Build a 32×32 f64 matrix from the resized grayscale pixels (0..255).
     let mut pixels_f64: [[f64; 32]; 32] = [[0.0; 32]; 32];
-    for x in 0..32 {
-        for y in 0..32 {
-            let p = small.get_pixel(x as u32, y as u32)[0] as f64;
-            pixels_f64[x][y] = p;
+    for (x, row) in pixels_f64.iter_mut().enumerate() {
+        for (y, cell) in row.iter_mut().enumerate() {
+            *cell = small.get_pixel(x as u32, y as u32)[0] as f64;
         }
     }
     // Apply 2D DCT.
-    let F = dct2_32(&pixels_f64);
+    let freq = dct2_32(&pixels_f64);
     // Take the 8×8 top‑left low‑frequency coefficients (64 values).
     // Flatten in row‑major order.
     let mut coeffs: [f64; 64] = [0.0; 64];
     for i in 0..8 {
         for j in 0..8 {
-            coeffs[i * 8 + j] = F[i][j];
+            coeffs[i * 8 + j] = freq[i][j];
         }
     }
     // Compute mean of the 64 coefficients.

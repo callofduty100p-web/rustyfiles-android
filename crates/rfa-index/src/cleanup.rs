@@ -297,7 +297,7 @@ impl CleanupState<'_> {
 
     fn maybe_emit(&mut self, current: &Path) {
         let every = self.scanner.config.progress_every;
-        if every > 0 && self.report.scanned_entries % every == 0 {
+        if every > 0 && self.report.scanned_entries.is_multiple_of(every) {
             self.emit(Some(current), false);
         }
     }
@@ -536,12 +536,12 @@ impl CleanupScanner {
                 state.stopped = true;
                 return;
             }
-            if let Some(limit) = self.config.max_entries {
-                if state.report.scanned_entries >= limit {
-                    state.report.truncated = true;
-                    state.stopped = true;
-                    return;
-                }
+            if let Some(limit) = self.config.max_entries
+                && state.report.scanned_entries >= limit
+            {
+                state.report.truncated = true;
+                state.stopped = true;
+                return;
             }
             let entry = match entry_res {
                 Ok(e) => e,
@@ -643,10 +643,10 @@ impl CleanupScanner {
         let size = meta.len();
         let modified_ms = metadata_modified_ms(meta);
         let ext = file_extension_lower(name);
-        if let Some(e) = &ext {
-            if self.excluded_extensions.contains(e) {
-                return;
-            }
+        if let Some(e) = &ext
+            && self.excluded_extensions.contains(e)
+        {
+            return;
         }
         let ext_lower = ext.as_deref().unwrap_or("");
         let is_download = rel
@@ -833,8 +833,8 @@ mod tests {
     fn build_tree() -> tempfile::TempDir {
         let dir = tempdir().unwrap();
         let root = dir.path();
-        write(&root.join("big.mkv"), &vec![0u8; 64]);
-        write(&root.join("big.bin"), &vec![0u8; 32]);
+        write(&root.join("big.mkv"), &[0u8; 64]);
+        write(&root.join("big.bin"), &[0u8; 32]);
         write(&root.join("empty.txt"), b"");
         write(&root.join("junk.tmp"), b"tmp");
         write(&root.join("Download/old-download.pdf"), b"download");
