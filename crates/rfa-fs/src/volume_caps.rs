@@ -6,7 +6,7 @@
 //! [`rfa_api::VolumeProvider`].
 
 use crate::Volumes;
-use rfa_api::{Volume, VolumeKind, VolumeProvider};
+use rfa_api::{Volume, VolumeKind};
 use std::path::PathBuf;
 use std::sync::Arc;
 
