@@ -54,15 +54,15 @@ impl Host {
         {
             if let Ok(root) = std::env::var("RFA_UI_REAL_ROOT") {
                 let root = PathBuf::from(root);
-                if let Ok(fs) = RealFs::new(&root) {
-                    if let Ok(service) = RealService::spawn(fs) {
-                        return Host {
-                            state: RefCell::new(AppState::real(root, true)),
-                            service: Some(service),
-                            android: false,
-                            ticks: Cell::new(0),
-                        };
-                    }
+                if let Ok(fs) = RealFs::new(&root)
+                    && let Ok(service) = RealService::spawn(fs)
+                {
+                    return Host {
+                        state: RefCell::new(AppState::real(root, true)),
+                        service: Some(service),
+                        android: false,
+                        ticks: Cell::new(0),
+                    };
                 }
                 let mut state = AppState::seeded();
                 state.show_snack(
@@ -99,12 +99,12 @@ impl Host {
         let want_stats: bool;
         {
             let mut state = self.state.borrow_mut();
-            let list_ids: Vec<String> = state.pending_list_ids.drain(..).collect();
+            let list_ids: Vec<String> = std::mem::take(&mut state.pending_list_ids);
             lists = list_ids
                 .into_iter()
                 .filter_map(|id| state.real_paths.get(&id).map(|path| (id, path.clone())))
                 .collect();
-            let preview_ids: Vec<String> = state.pending_preview_ids.drain(..).collect();
+            let preview_ids: Vec<String> = std::mem::take(&mut state.pending_preview_ids);
             previews = preview_ids
                 .into_iter()
                 .filter_map(|id| state.real_paths.get(&id).map(|path| (id, path.clone())))
@@ -175,7 +175,7 @@ impl Host {
         if gated && self.android {
             let tick = self.ticks.get().wrapping_add(1);
             self.ticks.set(tick);
-            if tick % 25 == 0 {
+            if tick.is_multiple_of(25) {
                 #[cfg(target_os = "android")]
                 if rfa_android::all_files_access() {
                     let mut state = self.state.borrow_mut();

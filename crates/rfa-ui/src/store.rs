@@ -1175,10 +1175,8 @@ impl AppState {
                     // Already at the storage root.
                 }
             }
-            "browser-crumb" => {
-                if !arg.starts_with("archive:") {
-                    self.navigate_pane(pane_id, arg, "");
-                }
+            "browser-crumb" if !arg.starts_with("archive:") => {
+                self.navigate_pane(pane_id, arg, "");
             }
             _ => {}
         }

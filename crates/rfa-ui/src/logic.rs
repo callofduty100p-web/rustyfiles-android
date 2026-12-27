@@ -1714,10 +1714,12 @@ mod tests {
     #[test]
     fn bulk_rename_reports_invalid_regex_instead_of_falling_back() {
         let nodes = vec![test_node("n1", "report.txt")];
-        let mut opts = BulkRenameOptions::default();
-        opts.find = "(unclosed".into();
-        opts.use_regex = true;
-        opts.replace = "x".into();
+        let opts = BulkRenameOptions {
+            find: "(unclosed".into(),
+            use_regex: true,
+            replace: "x".into(),
+            ..Default::default()
+        };
         let preview = bulk_rename_preview(&nodes, &opts, &[]);
         assert!(
             preview.regex_error.is_some(),
@@ -1732,9 +1734,11 @@ mod tests {
             test_node("n1", "İstanbul X.txt"),
             test_node("n2", "Straße x.txt"),
         ];
-        let mut opts = BulkRenameOptions::default();
-        opts.find = "x".into();
-        opts.replace = "y".into();
+        let opts = BulkRenameOptions {
+            find: "x".into(),
+            replace: "y".into(),
+            ..Default::default()
+        };
         let preview = bulk_rename_preview(&nodes, &opts, &[]);
         assert!(preview.regex_error.is_none());
         assert!(preview.rows.iter().all(|r| r.error.is_none()));
@@ -1745,11 +1749,13 @@ mod tests {
     #[test]
     fn bulk_rename_numbering_does_not_overflow() {
         let nodes = vec![test_node("n1", "a.txt"), test_node("n2", "b.txt")];
-        let mut opts = BulkRenameOptions::default();
-        opts.enable_numbering = true;
-        opts.number_start = u32::MAX;
-        opts.number_step = 10;
-        opts.number_position = NumberPosition::Prefix;
+        let opts = BulkRenameOptions {
+            enable_numbering: true,
+            number_start: u32::MAX,
+            number_step: 10,
+            number_position: NumberPosition::Prefix,
+            ..Default::default()
+        };
         let preview = bulk_rename_preview(&nodes, &opts, &[]);
         assert_eq!(preview.rows.len(), 2);
         assert!(preview.rows[0].new_name.contains(&u32::MAX.to_string()));
