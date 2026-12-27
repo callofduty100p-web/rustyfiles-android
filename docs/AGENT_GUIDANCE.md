@@ -33,6 +33,7 @@ Read `AGENTS.md` and `docs/refactoring/MASTER_PROMPT.md` first. This file is the
 - **Providers:** every storage provider implements `FsBackend` and reports capabilities (rename, random read, watch). Hide actions the provider cannot do. SAF/document URIs are text `Location`s — never assume a file path.
 - **Threads and memory:** one small shared worker pool sized to the phone; no per-feature pools. Network runtimes start on first use and stop after. Every cache is byte-bounded and droppable on low-memory; decode images at display size; stream files in chunks.
 - **Viewer registry:** format detection lives in one `detect(name, first_bytes, mime) -> ViewerKind`; new formats do not touch the explorer.
+- **Smooth scrolling (explicit feature):** long lists render through Slint `ListView` / arena-backed virtual models (only visible rows), with kinetic touch fling and fixed row heights; no UI-thread I/O, no per-row allocations, throttled/cancelled thumbnail work during fast scroll, scroll position kept per tab/folder; 60 FPS and < 1% janky frames target.
 - **JNI/packaging:** `rfa-ui` statically links `rfa-android` (single `librfa_ui.so`); `link_jni_exports()` keeps JNI symbols. No panic across FFI; `catch_unwind` requires `panic = "unwind"`. `unsafe` lives in `rfa-fs` and `rfa-android`, each block with a `// SAFETY:` comment; the only exception is the documented `AndroidApp` pointer bootstrap in `rfa-ui::android_main` (`#[allow(unsafe_code)]`).
 - Detailed low-RAM/build requirements and targets are in `MASTER_PROMPT.md` §4 and §7.
 

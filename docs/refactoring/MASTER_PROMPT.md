@@ -79,6 +79,14 @@ rfa-android (JNI) <-> small Java adapters
 
 ### Low RAM and CPU requirements
 
+### Smooth scrolling (explicit feature)
+
+- **Virtualized lists everywhere:** file/folder lists, search results and collections render through Slint `ListView` or an arena-backed virtual model; only visible rows plus a small buffer are instantiated. Never build thousands of row elements inside a `ScrollView`/`VerticalLayout`.
+- **Touch feel:** kinetic fling with stable fixed row heights, no layout thrash, no jank when scrolling while thumbnails/listing events arrive; cancel or throttle thumbnail/preview work during fast flicks.
+- **No UI-thread I/O:** scrolling never touches disk, network, hashing or decoding; row data is precomputed in the view-model and only redrawn on real changes.
+- **State and accessibility:** keep scroll position per tab/folder; expose a real Smooth scrolling setting only if it has an observable effect; honour the system reduced-motion preference; keep 48 dp touch targets.
+- **Target:** 60 FPS with < 1% janky frames on a mid-range phone for a 10,000+ entry folder (measure with Perfetto frame timing in P0/P1/P3/release).
+
 - Load nothing until used: no document, archive, network, transfer or index code runs at start.
 - No background service, timer or polling while idle; indexing/scans only when the user allows.
 - Free buffers when a viewer/screen closes; video and PDF screens release memory on exit.
@@ -116,7 +124,7 @@ Merge the repair branch (Q1); run all tests. Add release settings and a real rel
 ### P1 — Connect screens to engines (§1, §25, §36) — first
 Create `rfa-engine`; move file access from `rfa-ui/src/storage.rs` to worker threads; split `store.rs` into one module per feature; replace `seed.rs` screen by screen (keep it only for host screenshots). Add `RfaActivity extends NativeActivity` to receive activity results. Onboarding with a visible "Grant access" button, denied state, and SAF folder picker with persisted permission (the `repair/android-audit` branch already adds a read-only real-storage permission gate; SAF picker, `RfaActivity` results and real mutations remain to be wired). Volumes (internal, SD, USB OTG, SSD/HDD): detect, mount state, capacity, free space, filesystem if known, "safe eject" via system storage settings. MediaStore/document provider/content URIs. Clear message for restricted folders.
 
-**Accept:** real internal/SD folders list in batches; a 100,000-file folder scrolls; leaving a folder cancels its listing.
+**Accept:** real internal/SD folders list in batches; a 100,000-file folder scrolls smoothly at 60 FPS using virtualized rows (only visible rows instantiated); leaving a folder cancels its listing.
 
 ### P2 — File operations, trash, operation centre (§2, §29, §32)
 - **Operations:** create file (any extension), folder, nested folders; rename; copy, cut, paste, move, duplicate; permanent delete; trash, restore; share; open with; open containing folder; copy name/path/URI; in-app drag and drop; change extension with warning; keep modification time where possible.
@@ -128,7 +136,7 @@ Create `rfa-engine`; move file access from `rfa-ui/src/storage.rs` to worker thr
 - **Accept:** killing the app during a move loses no file; disk-full and SD-removal tests pass; undo works.
 
 ### P3 — Explorer (§3)
-Breadcrumbs, editable address bar, back/forward/up, history, jump to path. Tabs: open, open folder in new tab, reorder, close, restore session, keep scroll position. Folder tree, sidebar, favourites, bookmarks, pinned, recent files/folders, frequent folders, home-screen shortcuts (`ShortcutManager`), A–Z fast scroll. Dual pane: side by side or stacked, own tabs/history, copy/move/drag between panes, synced navigation, compare, resize, landscape, tablet, foldable. Views: detailed/compact list, small/large grid, gallery, tree, columns, media timeline, table; column count, icon/thumbnail size, per-folder memory. Sort by name, natural number, extension, MIME, size, modified/created/accessed where available, ascending/descending, folders/files first; group by date, type, size, extension.
+Breadcrumbs, editable address bar, back/forward/up, history, jump to path. Tabs: open, open folder in new tab, reorder, close, restore session, keep scroll position. Folder tree, sidebar, favourites, bookmarks, pinned, recent files/folders, frequent folders, home-screen shortcuts (`ShortcutManager`), A–Z fast scroll. Dual pane: side by side or stacked, own tabs/history, copy/move/drag between panes, synced navigation, compare, resize, landscape, tablet, foldable. Views: detailed/compact list, small/large grid, gallery, tree, columns, media timeline, table; column count, icon/thumbnail size, per-folder memory. All long list/grid views use virtualized rendering (Slint `ListView` or arena-backed virtual model) for smooth 60 FPS scrolling; sort by name, natural number, extension, MIME, size, modified/created/accessed where available, ascending/descending, folders/files first; group by date, type, size, extension.
 
 **How:** `rfa-core` (`TabSet`, sorting, snapshots). Background tabs keep only path, scroll and selection. Draw only visible rows.
 
@@ -215,7 +223,7 @@ Create `rfa-docs`: streaming readers over `zip` and `quick-xml`, returning pages
 
 ### P14 — UI, settings, performance, release (§33–§35)
 - **Home:** storage cards, chart, categories (Images, Videos, Docs, Music, APKs, Bluetooth/downloads, Archives, More), recents, favourites, shortcuts to analyzer, cleanup, network, trash, operations; sections can be rearranged.
-- **Design:** follow `docs/design/` and `ui-design` skill; light/dark/AMOLED/system and accent colours; consistent icons, transitions, touch/haptic feedback, animated selection, action bar, floating button, menus, bottom sheets, collapsing bar, edge to edge, gesture navigation, landscape, tablet, foldable, font size, touch targets, screen reader, keyboard, reduced motion. Bottom tabs: Home, Files, Analyze, Tools, More.
+- **Design:** follow `docs/design/` and `ui-design` skill; light/dark/AMOLED/system and accent colours; consistent icons, transitions, touch/haptic feedback, animated selection, action bar, floating button, menus, bottom sheets, collapsing bar, edge to edge, gesture navigation, landscape, tablet, foldable, font size, touch targets, screen reader, keyboard, reduced motion, smooth virtualized scrolling. Bottom tabs: Home, Files, Analyze, Tools, More.
 - **Settings:** default screen, layout, sort; per-folder choices; hidden files; extensions; thumbnails/quality; size units; date/time format; theme, accent, font, animation, haptics; archive format/level; trash retention; cache/thumbnail limits; index; background/network use; storage access; default viewers/players; language; export, import, reset. Add each setting in the package that needs it; P14 completes the screen.
 
 ## 6. Order and parallel work
@@ -237,7 +245,7 @@ P5, P6, P7 and P9 may run in parallel (at most 4 agents) only after P1 splits th
 |---|---|
 | Cold start | under 1 s |
 | Cached folder | under 100 ms |
-| Scrolling | 60 FPS |
+| Scrolling | 60 FPS; < 1% janky frames; virtualized rows only |
 | Large folder | 100,000+ entries, no freeze |
 | Memory with 100,000 files | 60 MB or less |
 | Idle memory | 35 MB or less |

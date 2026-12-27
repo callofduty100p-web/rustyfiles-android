@@ -24,6 +24,15 @@ opt-level = 2
 [profile.dev.package.rfa-mock]
 opt-level = 2
 
+# P0 release profile from MASTER_PROMPT §4: speed/RAM first, size warning only.
+# The Android APK workflow does not override these with env vars.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind"
+
 [profile.test.package.rfa-api]
 opt-level = 2
 

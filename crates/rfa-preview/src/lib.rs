@@ -11,6 +11,7 @@ pub mod encoding;
 pub mod highlight;
 pub mod image_view;
 pub mod text;
+pub mod viewer;
 
 use rfa_api::FsError;
 use std::path::Path;
@@ -18,6 +19,7 @@ use thiserror::Error;
 
 pub use encoding::{DetectedEncoding, decode_bytes, detect_encoding, looks_binary};
 pub use highlight::{Language, Token, TokenKind, tokenize_line};
+pub use viewer::{ViewerKind, detect as detect_viewer};
 pub use image_view::{
     DEFAULT_MAX_EDGE, ImagePreview, ImageViewport, MAX_ENCODED_IMAGE_BYTES, decode_image_preview,
 };
