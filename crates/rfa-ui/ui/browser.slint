@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppIcon } from "icons.slint";
 import { VmStore, AppActions, Assets, BrowserPaneVm, NodeVm } from "types.slint";
@@ -820,12 +820,9 @@ export component BrowserPaneView inherits Rectangle {
                         clicked => { AppActions.action("browser-new-folder", pane.pane-id, "", false); }
                     }
                 }
-                if !(pane.empty) && pane.view-mode == "list" : ScrollView {
+                if !(pane.empty) && pane.view-mode == "list" : ListView {
                     width: 100%;
                     height: 100%;
-                    VerticalLayout {
-                        width: 100%;
-                        spacing: 0;
 
                         for node[i] in pane.items : Rectangle {
                             width: 100%;
@@ -918,7 +915,6 @@ export component BrowserPaneView inherits Rectangle {
                                 }
                             }
                         }
-                    }
                 }
                 if !(pane.empty) && !(pane.view-mode == "list") : ScrollView {
                     // Grid view on phone - simple vertical list of tiles (2 per row)
@@ -1473,13 +1469,10 @@ export component BrowserPaneView inherits Rectangle {
                     }
                 }
 
-                // List rows
-                ScrollView {
+                // List rows (virtualized: only visible rows are instantiated)
+                ListView {
                     width: 100%;
                     height: 100%;
-                    VerticalLayout {
-                        width: 100%;
-                        spacing: 0;
 
                         for node[i] in pane.items : ListRow {
                             node: node;
@@ -1499,7 +1492,6 @@ export component BrowserPaneView inherits Rectangle {
                             on-extract(id) => { AppActions.action("node-extract", id, "", false); }
                             on-rename(id) => { AppActions.action("sel-rename", id, "", false); }
                         }
-                    }
                 }
             }
             if !(pane.empty) && !(pane.view-mode == "list") : ScrollView {

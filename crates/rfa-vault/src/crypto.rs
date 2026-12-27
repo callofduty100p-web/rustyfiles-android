@@ -253,8 +253,9 @@ pub fn hkdf_sha256(
 ) -> Result<[u8; KEY_LEN], VaultError> {
     let hk_salt = hkdf::Salt::new(hkdf::HKDF_SHA256, salt);
     let prk = hk_salt.extract(ikm);
+    let info_parts: [&[u8]; 1] = [info];
     let okm = prk
-        .expand(&[info], KeyLen32)
+        .expand(&info_parts, KeyLen32)
         .map_err(|_| VaultError::Crypto)?;
     let mut out = [0u8; KEY_LEN];
     okm.fill(&mut out).map_err(|_| VaultError::Crypto)?;

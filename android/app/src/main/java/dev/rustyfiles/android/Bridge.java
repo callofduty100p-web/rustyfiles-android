@@ -30,6 +30,8 @@ public final class Bridge {
         catch (UnsatisfiedLinkError e) { System.loadLibrary("rfa_android"); }
     }
     private static volatile Activity activity;
+    private static volatile String pendingIntentUri;
+    private static volatile String pendingIntentMime;
     private static EditText capture;
     private static boolean forwarding;
     private static android.net.wifi.WifiManager.MulticastLock multicast;
@@ -43,7 +45,35 @@ public final class Bridge {
     public static native int nativeGlobalRefs();
     public static native String nativeSelfTest();
     public static void attach(Activity a) { activity = a; nativeInit(); }
+    static void detach(Activity a) { if (activity == a) activity = null; }
     static Activity activityOrNull() { return activity; }
+    /** Records VIEW/SEND URIs for the Rust UI to consume via takePendingIntent*. */
+    static void onIncomingIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(action)) {
+            uri = intent.getData();
+        } else if (Intent.ACTION_SEND.equals(action)) {
+            try { uri = intent.getParcelableExtra(Intent.EXTRA_STREAM); }
+            catch (RuntimeException ignored) { }
+        }
+        if (uri != null) {
+            pendingIntentUri = uri.toString();
+            String mime = intent.getType();
+            pendingIntentMime = mime == null ? "*/*" : mime;
+        }
+    }
+    public static String takePendingIntentUri() {
+        String uri = pendingIntentUri;
+        pendingIntentUri = null;
+        return uri == null ? "" : uri;
+    }
+    public static String takePendingIntentMime() {
+        String mime = pendingIntentMime;
+        pendingIntentMime = null;
+        return mime == null ? "" : mime;
+    }
     /** App-private files directory (trash/journal/caches). */
     public static String filesDir() { Activity a = activity; return a == null ? "" : a.getFilesDir().getAbsolutePath(); }
     /** App-private cache directory (shared temp files). */

@@ -1219,7 +1219,7 @@ fn encrypt_reader_to_temp<R: Read>(
             expected: plaintext_len,
         });
     }
-    let mut file = writer.finish()?;
+    let file = writer.finish()?;
     file.sync_all()?;
     Ok(hex_encode(hasher.finish().as_ref()))
 }

@@ -23,6 +23,7 @@
 
 use crate::atomic::{commit_new_file, create_temp_file, replace_file_atomic, write_atomic};
 use crate::crypto::{hex_decode, hex_encode};
+use crate::error::VaultError;
 use crate::glob::PatternSet;
 use crate::settings::{BackupKind, BackupProfile, SyncMode};
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,8 @@ pub enum BackupError {
     Io(#[from] std::io::Error),
     #[error("JSON error: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("vault error: {0}")]
+    Vault(#[from] VaultError),
     #[error("invalid backup profile: {0}")]
     InvalidProfile(String),
     #[error("invalid backup settings: {0}")]
