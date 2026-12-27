@@ -262,8 +262,8 @@ fn one_way_backup_incremental_manifest_and_verified_restore() {
     );
     assert_eq!(plan.manifest.entries["dir/b.bin"].sha256, sha256_hex(&big));
     assert_eq!(plan.manifest.entries["empty.dat"].sha256, sha256_hex(b""));
-    assert!(plan.manifest.entries.get("skip.tmp").is_none());
-    assert!(plan.manifest.entries.get("excluded/secret.txt").is_none());
+    assert!(!plan.manifest.entries.contains_key("skip.tmp"));
+    assert!(!plan.manifest.entries.contains_key("excluded/secret.txt"));
 
     // Apply copies only included files.
     let report = engine.apply(&p, &plan).expect("apply");

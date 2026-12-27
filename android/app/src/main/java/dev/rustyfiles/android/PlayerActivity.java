@@ -28,6 +28,7 @@ public class PlayerActivity extends Activity
     private AudioManager audioManager;
     private AudioFocusRequest focusRequest;
     private Uri pendingUri;
+    private boolean prepared;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -64,6 +65,7 @@ public class PlayerActivity extends Activity
             return;
         }
         try {
+            prepared = false;
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -99,7 +101,7 @@ public class PlayerActivity extends Activity
                         if (player.isPlaying()) {
                             player.pause();
                         }
-                    } else if (state == AudioManager.AUDIOFOCUS_GAIN && player.isPrepared()) {
+                    } else if (state == AudioManager.AUDIOFOCUS_GAIN && prepared) {
                         player.start();
                     }
                 })
@@ -108,6 +110,7 @@ public class PlayerActivity extends Activity
     }
 
     private void releasePlayer() {
+        prepared = false;
         if (player != null) {
             try {
                 player.release();
@@ -123,6 +126,7 @@ public class PlayerActivity extends Activity
 
     @Override
     public void onPrepared(MediaPlayer mp) {
+        prepared = true;
         mp.start();
     }
 

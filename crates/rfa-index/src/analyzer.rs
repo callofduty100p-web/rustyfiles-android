@@ -891,15 +891,13 @@ impl Analyzer {
         let current_fingerprint = dir_fingerprint(dir);
         if let Some(cache) = &self.cache
             && let Some(cached) = cache.load(dir)
+            && cached.complete
+            && cached.path.as_path() == dir
+            && cached.dir_fingerprint == current_fingerprint
         {
-            if cached.complete
-                && cached.path.as_path() == dir
-                && cached.dir_fingerprint == current_fingerprint
-            {
-                state.cache_hits = state.cache_hits.saturating_add(1);
-                state.bytes_scanned = state.bytes_scanned.saturating_add(cached.size_bytes);
-                return SubtreeStats::from_cached(cached);
-            }
+            state.cache_hits = state.cache_hits.saturating_add(1);
+            state.bytes_scanned = state.bytes_scanned.saturating_add(cached.size_bytes);
+            return SubtreeStats::from_cached(cached);
         }
 
         let mut stats = SubtreeStats {

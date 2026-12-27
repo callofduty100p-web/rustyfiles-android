@@ -64,7 +64,7 @@ public class PlayerService extends Service {
         }
 
         // API 34+ (Upside Down Cakes) requires explicit foreground service type in startForeground
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKES) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                     NOTIFICATION_ID,
                     buildNotification(),
