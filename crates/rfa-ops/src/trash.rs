@@ -1026,13 +1026,9 @@ mod tests {
         fs::write(&file_a, vec![b'a'; 100]).unwrap();
         fs::write(&file_b, vec![b'b'; 100]).unwrap();
         let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
-        let _entry_a = trash.trash(&file_a, None).unwrap();
-        let _entry_b = trash.trash(&file_b, None).unwrap();
+        trash.trash(&file_a, None).unwrap();
+        trash.trash(&file_b, None).unwrap();
 
-        // Make sure decimal timestamps are distinct so a is older than b.
-        if entry_b.deleted_at <= entry_a.deleted_at {
-            // Fall back to size-only expectation if clock granularity collides.
-        }
         let policy = TrashPolicy {
             max_age: std::time::Duration::from_secs(3600),
             max_size: 150,

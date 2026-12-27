@@ -1631,7 +1631,6 @@ mod tests {
 
     #[test]
     fn test_queue_admission_on_cancel_and_complete() {
-        let center = OperationCenter::new();
         let config = OperationCenterConfig {
             max_concurrent: 1,
             ..OperationCenterConfig::default()
