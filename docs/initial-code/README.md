@@ -21,7 +21,7 @@ an error report for the next agent to fix. No refactoring phases from §9 are st
 | `rfa-archive` P6 completion | `feat/init-archive` | `rustyfiles-wt/init-archive` | subagent running |
 | Android platform adapters (P1/P8/P9/P11/P13) | `feat/init-android-platform` | `rustyfiles-wt/init-android` | subagent running |
 | `rfa-net` + transfer receiver (P12) | `feat/init-net-transfer` | `rustyfiles-wt/init-net` | done & pushed @ `765cc9b` (not yet verified) |
-| `rfa-vault` vault/backup/sync (P13) | `feat/init-vault-backup` | `rustyfiles-wt/init-vault` | subagent running |
+| `rfa-vault` vault/backup/sync (P13) | `feat/init-vault-backup` | `rustyfiles-wt/init-vault` | done & pushed @ `990e0bd` (not yet verified) |
 | Real search UI wiring (existing PR #3) | `feat/rfa-ui-real-search` | `rustyfiles-wt/ui-search` | subagent fixing 2 failing tests |
 
 > Retry note: subagents hitting the plan's concurrent-request limit are relaunched on
