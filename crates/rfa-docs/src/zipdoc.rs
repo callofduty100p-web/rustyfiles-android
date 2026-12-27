@@ -356,19 +356,18 @@ pub(crate) fn load_rels(
         };
         if let crate::xml::XmlEvent::Start { name, attrs }
         | crate::xml::XmlEvent::Empty { name, attrs } = event
+            && crate::xml::local(&name) == "Relationship"
         {
-            if crate::xml::local(&name) == "Relationship" {
-                let id = crate::xml::attr(&attrs, "Id");
-                let target = crate::xml::attr(&attrs, "Target");
-                if let (Some(id), Some(target)) = (id, target) {
-                    let external = crate::xml::attr(&attrs, "TargetMode")
-                        .is_some_and(|mode| mode.eq_ignore_ascii_case("External"));
-                    if !external {
-                        if map.len() as u64 >= ctx.limits.max_entries {
-                            return Err(DocsError::limit("entries", ctx.limits.max_entries));
-                        }
-                        map.insert(id.to_string(), target.to_string());
+            let id = crate::xml::attr(&attrs, "Id");
+            let target = crate::xml::attr(&attrs, "Target");
+            if let (Some(id), Some(target)) = (id, target) {
+                let external = crate::xml::attr(&attrs, "TargetMode")
+                    .is_some_and(|mode| mode.eq_ignore_ascii_case("External"));
+                if !external {
+                    if map.len() as u64 >= ctx.limits.max_entries {
+                        return Err(DocsError::limit("entries", ctx.limits.max_entries));
                     }
+                    map.insert(id.to_string(), target.to_string());
                 }
             }
         }
