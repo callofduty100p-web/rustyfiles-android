@@ -5202,6 +5202,7 @@ version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
 dependencies = [
+ "encoding_rs",
  "memchr",
 ]
 
@@ -5654,6 +5655,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rfa-docs"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "flate2",
+ "quick-xml",
+ "rfa-api",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "rfa-fs"
 version = "0.1.0"
 dependencies = [
@@ -5666,9 +5679,12 @@ dependencies = [
 name = "rfa-index"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "crossbeam-channel",
+ "image",
  "parking_lot",
  "proptest",
+ "regex",
  "rfa-api",
  "rfa-fs",
  "rfa-mock",
@@ -5787,6 +5803,18 @@ dependencies = [
  "rfa-app",
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "rfa-vault"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 1.0.69",
+ "zeroize",
 ]
 
 [[package]]
