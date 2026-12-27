@@ -4,7 +4,7 @@
 
 ## Current status
 
-- **Branch:** `repair/android-audit` @ `96786b8`, pushed to origin; draft PR #2 against `main` (`https://github.com/callofduty100p-web/rustyfiles-android/pull/2`). `main` is still `4008522`.
+- **Branch:** `repair/android-audit` @ `ec5494e`, pushed to origin; draft PR #2 against `main` (`https://github.com/callofduty100p-web/rustyfiles-android/pull/2`). `main` is still `4008522`.
 - **Working tree:** clean; repair docs update being committed as docs-only.
 - **Mode:** cloud-only builds/tests (GitHub Actions) and cloud coding subagents (DeepSeek) per owner request on 28 Dec to avoid phone heating. No local `cargo` builds/tests; `rfa-ui` cannot build locally anyway (no Android SDK/Java).
 - **Device:** physical phone offline; MIUI restrictions remain for install/input. Emulator smoke runs via `android-ui-smoke.yml` are manual `workflow_dispatch` using an APK workflow `run_id`.
@@ -24,9 +24,9 @@
 ## Cloud CI status
 
 - `Android Build Check`: green on `ca06f53` (`52147055298`), `ec5ca8e` (`52147906474`) and `b39eb50` (`52145567406`).
-- `Host Tests`: failed on `ca06f53` (`52147051009`) at Unicode bulk-rename (fixed `ec5ca8e`); failed on `00f9a39` (`52148457324`) because `rfa-ui` did not match the new `Response::Searched` variant (placeholder match arm added in `13b7924`; clippy/tests had passed); re-run `52149182079` queued for `13b7924`.
-- `Android APK`: `ec5ca8e` run (`52147901128`) failed in "Check native libraries" because a cached `librfa_android.so` was copied alongside `librfa_ui.so`; `13b7924` deletes non-`librfa_ui.so` libraries from `jniLibs` before the symbol check; re-run `52149184442` queued.
-- No APK for the merged branch smoke-tested yet; run `android-ui-smoke.yml` once an APK run is green.
+- `Host Tests`: green on `ec5494e` (`52150486459`) — clippy, workspace tests, net tests, bench, `cargo deny check`, fmt all passed. (Earlier failures, now fixed: Unicode bulk-rename on `ca06f53` → `ec5ca8e`; `rfa-ui` missing `Response::Searched` arm on `00f9a39` → `13b7924`; zbus advisory RUSTSEC-2026-0724 on `fe740a1` → documented ignore in `deny.toml`, `ec5494e`.)
+- `Android APK`: green on `fe740a1` (`52149449460`) — single-library packaging verified, only `librfa_ui.so` per ABI, 45 exported symbols, all 10 required JNI symbols OK. (Earlier `ec5ca8e` run failed on a cached `librfa_android.so`; fixed by deleting non-`librfa_ui.so` libraries from `jniLibs` in `13b7924`.)
+- Emulator smoke: dispatched `android-ui-smoke.yml` run `52151732702` (ref `repair/android-audit`) with APK run `52149449460`; results/screenshots pending.
 
 ## Active cloud subagents (DeepSeek coding)
 

@@ -1,6 +1,6 @@
 # RustyFiles Android — Repair Final Report (living draft)
 
-**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `96786b8`, draft PR #2 to `main`).
+**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `ec5494e`, draft PR #2 to `main`).
 
 ## Scope and environment
 
@@ -47,15 +47,18 @@ Refactor-audit bugs (SEC-1, DL-1, DL-2, BUG-1..10) are tracked in `docs/refactor
 
 ### Cloud CI (GitHub Actions)
 
-- **Latest merged state:** `repair/android-audit` @ `96786b8` (draft PR #2: `https://github.com/callofduty100p-web/rustyfiles-android/pull/2`); includes DL-2 merge `53d0357`, BUG-10 merge `96786b8`, the `rfa-ui` `Response::Searched` compile fix, the APK stale-library cleanup, and docs updates. Subsequent cloud CI for this merge/push pending at update time.
-- **Known green at update time:** `Android Build Check` on `ca06f53` (`52147055298`), earlier `Android Build Check` on `b39eb50` (`52145567406`).
-- **`Host Tests` on `00f9a39` (`52148457324`):** clippy/tests passed, then failed to compile `rfa-ui` because its `Response` match did not cover the new `Response::Searched` variant; fixed on `repair/android-audit` before the next push (`Response::Searched { .. }` placeholder arm until the UI wiring lands). `Host Tests` on `ca06f53` (`52147051009`) had failed on the Unicode bulk-rename test, fixed in `ec5ca8e` (standalone rustc check passed).
-- **`Android APK` after JNI symbol-check update:** the earlier `ec5ca8e` run (`52147901128`) failed in "Check native libraries" before symbol inspection because a cached `librfa_android.so` was copied alongside `librfa_ui.so`; the build step now deletes any non-`librfa_ui.so` library from `jniLibs` (single-library packaging), then checks exports (per-symbol OK/MISSING for `android_main`, `JNI_OnLoad` and the 8 `Java_dev_rustyfiles_android_Bridge_*` exports). Re-run pending.
+- **Latest merged state:** `repair/android-audit` @ `ec5494e` (draft PR #2: `https://github.com/callofduty100p-web/rustyfiles-android/pull/2`); includes DL-2 merge `53d0357`, BUG-10 merge `96786b8`, the `rfa-ui` `Response::Searched` compile fix, the APK stale-library cleanup, and the `deny.toml` zbus advisory ignore (`ec5494e`).
+- **Green cloud checks:**
+  - `Host Tests` on `ec5494e` (`52150486459`): clippy, workspace tests, net tests, release bench, `cargo deny check` (with documented `zbus` RUSTSEC-2026-0724 ignore — host Linux accessibility only, not in APK), and fmt all passed.
+  - `Android APK` on `fe740a1` (`52149449460`): success; single-library packaging verified (only `librfa_ui.so` per ABI: arm64-v8a 22,829,520 B, x86_64 24,229,040 B), 45 exported symbols, all 10 required JNI symbols OK (`android_main`, `JNI_OnLoad`, 8 `Java_dev_rustyfiles_android_Bridge_*`).
+  - `Android Build Check` on `ec5ca8e` (`52147906474`): success.
+- **Emulator smoke:** dispatched `android-ui-smoke.yml` run `52151732702` (ref `repair/android-audit`) with the green APK run `52149449460`; results/screenshots pending.
+- **Earlier failures (fixed):** `Host Tests` on `00f9a39` (`52148457324`) failed to compile `rfa-ui` because its `Response` match did not cover `Response::Searched` (fixed by placeholder arm in `13b7924`); `Host Tests` on `fe740a1` (`52149449065`) failed only `cargo deny check` on RUSTSEC-2026-0724 (fixed by `deny.toml` ignore in `ec5494e`); `Android APK` on `ec5ca8e` (`52147901128`) failed in "Check native libraries" because a cached `librfa_android.so` was copied alongside `librfa_ui.so` (fixed by deleting non-`librfa_ui.so` libraries from `jniLibs` before the check in `13b7924`); `Host Tests` on `ca06f53` (`52147051009`) failed on the Unicode bulk-rename test (fixed in `ec5ca8e`).
 - `rfa-app` search: subagent ran `cargo fmt --check`, `cargo clippy -p rfa-app --all-targets -- -D warnings`, `cargo test -p rfa-app` (14 passed) on Termux before the cloud-only switch; merged and cloud-verified in the next run.
 
 ### Emulator smoke
 
-- `android-ui-smoke.yml` is manual `workflow_dispatch` taking the APK workflow `run_id`. Last inspected smoke was `51940905934` on `4008522` (old baseline: browser clean, preview readable, selection bar partially clipped — since fixed on branch). Smoke on the new APK is pending CI green.
+- `android-ui-smoke.yml` is manual `workflow_dispatch` taking the APK workflow `run_id`. Last inspected smoke was `51940905934` on `4008522` (old baseline: browser clean, preview readable, selection bar partially clipped — since fixed on branch). Smoke run `52151732702` for APK build `52149449460` (`fe740a1`) is running; screenshots pending inspection.
 
 ### Physical device
 
@@ -72,7 +75,7 @@ Refactor-audit bugs (SEC-1, DL-1, DL-2, BUG-1..10) are tracked in `docs/refactor
 
 - Real-mode mutations (copy/move/rename/new folder/delete/trash/compress/extract), SAF folder picker (`RfaActivity` results), conflict handling, persisted journal/undo still unwired; real mode is read-only.
 - `RealService` uses unbounded `std::sync::mpsc` and a dedicated worker thread (not yet bounded channels/shared pool); real search UI wiring and smoke pending.
-- BUG-1 SAF URI/ID contract mismatch, BUG-8, BUG-10 pending subagent, DL-2 pending subagent, RFA-009 theme verification, RFA-011/remote smoke, virtualization/incremental VM updates.
+- BUG-1 SAF URI/ID contract mismatch, BUG-8, RFA-009 theme verification, RFA-011/remote smoke, virtualization/incremental VM updates. DL-2 and BUG-10 fixes merged (`53d0357`, `96786b8`); known DL-2 follow-ups: hardcoded `BackendId(1)` in undo/redo, move-with-replace undo, crash window mid-swap, multi-source copy destination/backup.
 - Physical-device install/input needs MIUI Developer Options toggles (see `issue-tracker.md` RFA-012); phone offline and build/test offloaded to cloud due to heating.
 - No persistence across app restarts for demo/UI state; real-mode UI state is re-derived from disk.
 - Final merge to `main` requires cloud CI green and merge of pending subagent branches.
