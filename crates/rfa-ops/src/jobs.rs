@@ -159,7 +159,11 @@ pub struct SkippedFile {
 }
 
 impl SkippedFile {
-    pub fn new(source: impl Into<String>, destination: Option<String>, reason: impl Into<String>) -> Self {
+    pub fn new(
+        source: impl Into<String>,
+        destination: Option<String>,
+        reason: impl Into<String>,
+    ) -> Self {
         Self {
             source: source.into(),
             destination,
@@ -345,8 +349,8 @@ impl IoThrottle {
         if !self.is_limited() || bytes == 0 {
             return Duration::ZERO;
         }
-        let target_ns = (bytes as u128).saturating_mul(1_000_000_000u128)
-            / self.bytes_per_sec as u128;
+        let target_ns =
+            (bytes as u128).saturating_mul(1_000_000_000u128) / self.bytes_per_sec as u128;
         let elapsed_ns = elapsed.as_nanos();
         if target_ns <= elapsed_ns {
             Duration::ZERO
@@ -473,7 +477,10 @@ impl OperationCenterInner {
     }
 
     fn occupied_slots(&self, job: &JobRuntime) -> bool {
-        matches!(job.record.state, OperationState::Running | OperationState::Paused)
+        matches!(
+            job.record.state,
+            OperationState::Running | OperationState::Paused
+        )
     }
 
     fn active_slots(&self) -> usize {
@@ -609,10 +616,7 @@ impl OperationCenter {
                 active_elapsed: Duration::ZERO,
             });
             inner.enforce_history();
-            notices.push(OperationNotice::Registered {
-                job_id: id,
-                title,
-            });
+            notices.push(OperationNotice::Registered { job_id: id, title });
             id
         };
         self.emit(&notices);
@@ -631,9 +635,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         let started = {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             match state {
                 OperationState::Queued => {
@@ -722,9 +726,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state != OperationState::Running {
                 return Err(OpError::InvalidState(format!(
@@ -752,9 +756,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state != OperationState::Paused {
                 return Err(OpError::InvalidState(format!(
@@ -784,9 +788,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             match state {
                 OperationState::Cancelled => return Ok(()),
@@ -796,9 +800,7 @@ impl OperationCenter {
                         id.0, state
                     )));
                 }
-                OperationState::Queued
-                | OperationState::Running
-                | OperationState::Paused => {
+                OperationState::Queued | OperationState::Running | OperationState::Paused => {
                     {
                         let job = &mut inner.jobs[index];
                         job.freeze_active();
@@ -824,9 +826,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if !matches!(state, OperationState::Running | OperationState::Paused) {
                 return Err(OpError::InvalidState(format!(
@@ -857,9 +859,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if !matches!(
                 state,
@@ -883,10 +885,7 @@ impl OperationCenter {
                 from: state,
                 to: OperationState::Failed,
             });
-            notices.push(OperationNotice::Failed {
-                job_id: id,
-                error,
-            });
+            notices.push(OperationNotice::Failed { job_id: id, error });
             inner.enforce_history();
         }
         self.emit(&notices);
@@ -902,9 +901,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state.is_terminal() {
                 return Err(OpError::InvalidState(format!(
@@ -913,10 +912,7 @@ impl OperationCenter {
                 )));
             }
             inner.jobs[index].record.error = Some(error.clone());
-            notices.push(OperationNotice::ErrorDetail {
-                job_id: id,
-                error,
-            });
+            notices.push(OperationNotice::ErrorDetail { job_id: id, error });
         }
         self.emit(&notices);
         Ok(())
@@ -927,9 +923,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if !state.can_retry() {
                 return Err(OpError::InvalidState(format!(
@@ -972,9 +968,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state.is_terminal() {
                 return Err(OpError::InvalidState(format!(
@@ -1008,9 +1004,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state.is_terminal() {
                 return Err(OpError::InvalidState(format!(
@@ -1041,9 +1037,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state.is_terminal() {
                 return Err(OpError::InvalidState(format!(
@@ -1079,9 +1075,9 @@ impl OperationCenter {
     /// Replaces the known item and byte totals without changing done counters.
     pub fn set_totals(&self, id: JobId, items_total: u64, bytes_total: u64) -> OpResult<()> {
         let mut inner = lock_unpoisoned(&self.inner);
-        let index = inner.find_index(id).ok_or_else(|| {
-            OpError::InvalidState(format!("operation {} not found", id.0))
-        })?;
+        let index = inner
+            .find_index(id)
+            .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
         let state = inner.jobs[index].record.state;
         if state.is_terminal() {
             return Err(OpError::InvalidState(format!(
@@ -1100,9 +1096,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state.is_terminal() {
                 return Err(OpError::InvalidState(format!(
@@ -1126,9 +1122,9 @@ impl OperationCenter {
         let mut notices = Vec::new();
         {
             let mut inner = lock_unpoisoned(&self.inner);
-            let index = inner.find_index(id).ok_or_else(|| {
-                OpError::InvalidState(format!("operation {} not found", id.0))
-            })?;
+            let index = inner
+                .find_index(id)
+                .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
             let state = inner.jobs[index].record.state;
             if state.is_terminal() {
                 return Err(OpError::InvalidState(format!(
@@ -1243,9 +1239,9 @@ impl OperationCenter {
     /// Removes a terminal job from the registry/history.
     pub fn remove(&self, id: JobId) -> OpResult<OperationRecord> {
         let mut inner = lock_unpoisoned(&self.inner);
-        let index = inner.find_index(id).ok_or_else(|| {
-            OpError::InvalidState(format!("operation {} not found", id.0))
-        })?;
+        let index = inner
+            .find_index(id)
+            .ok_or_else(|| OpError::InvalidState(format!("operation {} not found", id.0)))?;
         if !inner.jobs[index].record.state.is_terminal() {
             return Err(OpError::InvalidState(format!(
                 "Cannot remove active operation {}",
@@ -1380,10 +1376,7 @@ mod tests {
         center.complete(a).unwrap();
         assert_eq!(center.state(a), Some(OperationState::Done));
         assert!(center.cancel(a).is_err());
-        assert_eq!(
-            center.snapshot(a).unwrap().eta_seconds,
-            Some(0)
-        );
+        assert_eq!(center.snapshot(a).unwrap().eta_seconds, Some(0));
 
         assert_eq!(center.try_start(b).unwrap(), true);
         let detail = OperationErrorDetail::new("disk full")
@@ -1450,7 +1443,9 @@ mod tests {
         center
             .update_progress(id, OperationProgress::new(1, 3, 250, 1000))
             .unwrap();
-        center.set_current_file(id, Some("/src/a.bin".into())).unwrap();
+        center
+            .set_current_file(id, Some("/src/a.bin".into()))
+            .unwrap();
         center.add_progress(id, 1, 250).unwrap();
         center.increment_item(id, 125).unwrap();
 
@@ -1463,15 +1458,17 @@ mod tests {
         center.set_totals(id, 4, 2000).unwrap();
         assert_eq!(center.record(id).unwrap().progress.items_total, 4);
 
-        center
-            .update_bytes_progress(id, 1500, 2000)
-            .unwrap();
+        center.update_bytes_progress(id, 1500, 2000).unwrap();
         assert_eq!(center.record(id).unwrap().progress.bytes_done, 1500);
 
         center.complete(id).unwrap();
         assert!(center.add_progress(id, 1, 1).is_err());
         assert!(center.set_current_file(id, None).is_err());
-        assert!(center.update_progress(id, OperationProgress::default()).is_err());
+        assert!(
+            center
+                .update_progress(id, OperationProgress::default())
+                .is_err()
+        );
     }
 
     #[test]
@@ -1499,8 +1496,17 @@ mod tests {
             .with_item("/src/secret")
             .with_code("EACCES");
         center.record_error(id, detail.clone()).unwrap();
+        assert_eq!(center.record(id).unwrap().error, Some(detail.clone()));
         center.fail_message(id, "failed").unwrap();
-        assert!(center.record(id).unwrap().error, Some(detail));
+        assert_eq!(
+            center
+                .record(id)
+                .unwrap()
+                .error
+                .as_ref()
+                .map(|e| e.message.as_str()),
+            Some("failed")
+        );
 
         center.retry(id).unwrap();
         let record = center.record(id).unwrap();
@@ -1575,10 +1581,7 @@ mod tests {
         assert_eq!(center.io_throttle().bytes_per_sec(), 2048);
         let d = center.register(OperationDraft::new("D"));
         assert_eq!(center.record(d).unwrap().io_throttle_bps, 2048);
-        assert_eq!(
-            center.throttle_for_job(d).unwrap().bytes_per_sec(),
-            2048
-        );
+        assert_eq!(center.throttle_for_job(d).unwrap().bytes_per_sec(), 2048);
         assert_eq!(center.record(b).unwrap().io_throttle_bps, 0);
 
         let throttle = IoThrottle::new(1000);
@@ -1595,10 +1598,7 @@ mod tests {
             Duration::ZERO
         );
         assert_eq!(throttle.suggested_chunk_bytes(32 * 1024), 100);
-        assert_eq!(
-            IoThrottle::unlimited().suggested_chunk_bytes(4096),
-            4096
-        );
+        assert_eq!(IoThrottle::unlimited().suggested_chunk_bytes(4096), 4096);
     }
 
     #[test]
@@ -1658,16 +1658,15 @@ mod tests {
         // Actually, after b is cancelled, we should admit c.
         // Let's check the state.
         assert_eq!(center.state(b), Some(OperationState::Cancelled));
-        // Now c should be able to start since b cancelled freeing a slot.
-        // But admit_next looks at Queued state only; c was never moved to Queued.
-        // This test verifies that after cancel, the center can admit another.
-        // We'll check state transitions.
-        assert_eq!(center.running_count(), 0 || center.running_count() == 1); // depends
+        // Cancelling b freed the slot; the queued job c can now be admitted.
+        assert_eq!(center.admit_next(), Some(c));
+        assert_eq!(center.running_count(), 1);
+        center.complete(c).unwrap();
+        assert_eq!(center.running_count(), 0);
     }
 
     #[test]
     fn test_retry_transitions() {
-        let center = OperationCenter::new();
         let config = OperationCenterConfig {
             retry_limit: 2,
             ..OperationCenterConfig::default()

@@ -119,7 +119,10 @@ impl Trash {
     }
 
     fn invalidate_count(&self) {
-        *self.cached_count.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        *self
+            .cached_count
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     }
 
     fn find_or_create_trash_root(volume_root: &Path) -> OpResult<PathBuf> {
@@ -177,7 +180,10 @@ impl Trash {
         // Check trash capacity (cached count avoids rescanning every .trashinfo).
         // The guard is held until the entry is committed so concurrent `trash`
         // calls cannot overshoot `max_entries`.
-        let mut cached = self.cached_count.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cached = self
+            .cached_count
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let current_count = match *cached {
             Some(count) => count,
             None => {
@@ -314,24 +320,22 @@ impl Trash {
                 Some(candidate.clone())
             };
             match candidate_for_rename {
-                Some(candidate_rename) => {
-                    match rename_noreplace(&trash_path, &candidate_rename) {
-                        Ok(()) => {
-                            restored_path = Some(candidate_rename);
-                            break;
-                        }
-                        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                            last_error = Some(error);
-                            continue;
-                        }
-                        Err(error) => {
-                            return Err(OpError::Io {
-                                code: error.raw_os_error().unwrap_or(-1),
-                                context: format!("restore to {}", candidate_rename.display()),
-                            });
-                        }
+                Some(candidate_rename) => match rename_noreplace(&trash_path, &candidate_rename) {
+                    Ok(()) => {
+                        restored_path = Some(candidate_rename);
+                        break;
                     }
-                }
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                        last_error = Some(error);
+                        continue;
+                    }
+                    Err(error) => {
+                        return Err(OpError::Io {
+                            code: error.raw_os_error().unwrap_or(-1),
+                            context: format!("restore to {}", candidate_rename.display()),
+                        });
+                    }
+                },
                 None => {
                     // Plan returned None (Skip).
                     return Ok(None);
@@ -520,7 +524,7 @@ impl Default for TrashPolicy {
     fn default() -> Self {
         Self {
             max_age: std::time::Duration::from_secs(30 * 24 * 60 * 60), // 30 days
-            max_size: 1024 * 1024 * 1024,                             // 1 GB
+            max_size: 1024 * 1024 * 1024,                               // 1 GB
             expire_by_age: true,
             expire_by_size: true,
             excluded_paths: Vec::new(),
@@ -796,9 +800,12 @@ mod tests {
         fs::write(&file, b"new content").unwrap();
 
         // Restore with Rename policy — should return a new path
-        let result = trash.restore_with_policy(&entry.id, &RestoreConflict::Rename {
-            base_name: "report".into(),
-        });
+        let result = trash.restore_with_policy(
+            &entry.id,
+            &RestoreConflict::Rename {
+                base_name: "report".into(),
+            },
+        );
         assert!(result.is_ok());
         let restored = result.unwrap().unwrap();
         assert_ne!(restored, file);
@@ -908,7 +915,10 @@ mod tests {
         let policy = TrashPolicy::default();
         assert!(policy.expire_by_age);
         assert!(policy.expire_by_size);
-        assert_eq!(policy.max_age, std::time::Duration::from_secs(30 * 24 * 60 * 60));
+        assert_eq!(
+            policy.max_age,
+            std::time::Duration::from_secs(30 * 24 * 60 * 60)
+        );
         assert_eq!(policy.max_size, 1024 * 1024 * 1024);
         assert!(policy.excluded_paths.is_empty());
     }
@@ -1016,8 +1026,8 @@ mod tests {
         fs::write(&file_a, vec![b'a'; 100]).unwrap();
         fs::write(&file_b, vec![b'b'; 100]).unwrap();
         let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
-        let entry_a = trash.trash(&file_a, None).unwrap();
-        let entry_b = trash.trash(&file_b, None).unwrap();
+        let _entry_a = trash.trash(&file_a, None).unwrap();
+        let _entry_b = trash.trash(&file_b, None).unwrap();
 
         // Make sure decimal timestamps are distinct so a is older than b.
         if entry_b.deleted_at <= entry_a.deleted_at {
@@ -1163,7 +1173,9 @@ mod tests {
             excluded_paths: vec!["keep.txt".into()],
             ..TrashPolicy::default()
         };
-        let purged = trash.purge_expired_at_with_policy(&policy, u64::MAX / 2).unwrap();
+        let purged = trash
+            .purge_expired_at_with_policy(&policy, u64::MAX / 2)
+            .unwrap();
         assert_eq!(purged, 1);
         let entries = trash.list_entries().unwrap();
         assert_eq!(entries.len(), 1);
@@ -1178,8 +1190,8 @@ mod tests {
         fs::write(&file_a, vec![b'a'; 100]).unwrap();
         fs::write(&file_b, vec![b'b'; 100]).unwrap();
         let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
-        let entry_a = trash.trash(&file_a, None).unwrap();
-        let entry_b = trash.trash(&file_b, None).unwrap();
+        let _entry_a = trash.trash(&file_a, None).unwrap();
+        let _entry_b = trash.trash(&file_b, None).unwrap();
 
         let policy = TrashPolicy {
             max_age: std::time::Duration::from_secs(3600),
