@@ -1072,7 +1072,7 @@ impl AppState {
                     return false;
                 }
                 // Run the shared history logic, then queue a listing for the new location.
-                self.dispatch_pane_history(name, arg, _arg2);
+                self.dispatch_pane_history(name, arg, arg2);
                 let loc = self.primary_pane.location_id.clone();
                 if self.route == AppRoute::Browser {
                     self.queue_real_listing(&loc);
