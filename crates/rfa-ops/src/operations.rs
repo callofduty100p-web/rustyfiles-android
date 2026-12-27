@@ -41,6 +41,13 @@ pub struct JobHandle {
     bytes_processed: Arc<AtomicU64>,
     total_bytes: Arc<AtomicU64>,
     last_progress: Arc<Mutex<Instant>>,
+    error: Arc<Mutex<Option<String>>>,
+}
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl JobHandle {
@@ -52,11 +59,12 @@ impl JobHandle {
             bytes_processed: Arc::new(AtomicU64::new(0)),
             total_bytes: Arc::new(AtomicU64::new(0)),
             last_progress: Arc::new(Mutex::new(Instant::now())),
+            error: Arc::new(Mutex::new(None)),
         }
     }
 
     pub fn pause(&self) -> OpResult<()> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock_unpoisoned(&self.state);
         if *state == JobState::Running {
             *state = JobState::Paused;
             Ok(())
@@ -69,7 +77,7 @@ impl JobHandle {
     }
 
     pub fn resume(&self) -> OpResult<()> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock_unpoisoned(&self.state);
         if *state == JobState::Paused {
             *state = JobState::Running;
             Ok(())
@@ -83,15 +91,37 @@ impl JobHandle {
 
     pub fn cancel(&self) {
         self.cancel_token.cancel();
-        *self.state.lock().unwrap() = JobState::Cancelled;
+        let mut state = lock_unpoisoned(&self.state);
+        // Cancelling a finished job is a no-op: do not erase its terminal state.
+        if !matches!(*state, JobState::Completed | JobState::Failed) {
+            *state = JobState::Cancelled;
+        }
     }
 
     pub fn state(&self) -> JobState {
-        *self.state.lock().unwrap()
+        *lock_unpoisoned(&self.state)
     }
 
+    /// Transitions to a terminal state. `Cancelled` is sticky: a job thread
+    /// finishing after cancellation must not overwrite it with Completed/Failed
+    /// (BUG-5).
     pub fn set_state(&self, new_state: JobState) {
-        *self.state.lock().unwrap() = new_state;
+        let mut state = lock_unpoisoned(&self.state);
+        if *state == JobState::Cancelled && new_state != JobState::Cancelled {
+            return;
+        }
+        *state = new_state;
+    }
+
+    /// Records the failure message before transitioning to `Failed`, so
+    /// callers that observe `Failed` can always read the cause (BUG-5).
+    pub fn set_error(&self, message: impl Into<String>) {
+        *lock_unpoisoned(&self.error) = Some(message.into());
+    }
+
+    /// The failure message, if the job failed.
+    pub fn error(&self) -> Option<String> {
+        lock_unpoisoned(&self.error).clone()
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -104,7 +134,7 @@ impl JobHandle {
 
     pub fn add_bytes_processed(&self, bytes: u64) {
         let new_val = self.bytes_processed.fetch_add(bytes, Ordering::Relaxed) + bytes;
-        let mut last_progress = self.last_progress.lock().unwrap();
+        let mut last_progress = lock_unpoisoned(&self.last_progress);
         if last_progress.elapsed() < Duration::from_millis(PROGRESS_THROTTLE_MS) {
             return;
         }
@@ -129,7 +159,7 @@ impl JobHandle {
             if self.is_cancelled() {
                 return;
             }
-            let state = *self.state.lock().unwrap();
+            let state = *lock_unpoisoned(&self.state);
             if state != JobState::Paused {
                 return;
             }

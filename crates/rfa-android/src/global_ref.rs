@@ -78,6 +78,17 @@ impl TrackedGlobalRef {
         })
     }
 
+    /// Adopts an already-created `GlobalRef`, counting it as live. Used by the
+    /// native-activity bootstrap where the global ref is created through
+    /// `JNIEnv::new_global_ref` inside a fallible closure.
+    pub fn from_global_ref(inner: GlobalRef) -> Self {
+        GLOBAL_REFS.on_created();
+        Self {
+            inner,
+            counters: &GLOBAL_REFS,
+        }
+    }
+
     /// Borrows the underlying `GlobalRef` without creating a new JNI ref.
     pub fn inner(&self) -> &GlobalRef {
         &self.inner

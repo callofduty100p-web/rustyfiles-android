@@ -327,6 +327,10 @@ impl Journal {
                             | OpType::Rename
                             | OpType::Mkdir
                     )
+                    // A hard delete is only undoable when a trash entry was
+                    // recorded for it; delete() itself leaves trash_id empty
+                    // and is therefore not offered as undoable (BUG-5).
+                    && (e.op_type != OpType::Delete || e.trash_id.is_some())
             })
             .cloned())
     }
@@ -433,11 +437,17 @@ pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
             })
         }
         OpType::Delete => {
-            // Undo delete = restore from trash (need trash ID)
+            // A hard delete cannot be undone from the journal: it has no trash
+            // entry to restore from. Report that explicitly instead of failing
+            // with a misleading "delete has no trash ID" (BUG-5). (If a future
+            // caller records a trash_id for a reversible delete, honour it.)
+            let trash_id = entry.trash_id.clone().ok_or_else(|| {
+                OpError::Journal(JournalError::InvalidState(
+                    "hard delete is not undoable (no trash ID)".into(),
+                ))
+            })?;
             Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| {
-                    OpError::Journal(JournalError::InvalidState("delete has no trash ID".into()))
-                })?,
+                trash_id,
                 original_path: entry
                     .sources
                     .first()

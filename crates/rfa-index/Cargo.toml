@@ -28,7 +28,3 @@ rfa-mock = { path = "../rfa-mock", default-features = false }
 tempfile = "3"
 # For property tests
 proptest = { version = "1", default-features = false, features = ["std"] }
-
-[features]
-# Enable persistent index save/load (default: on)
-persist = []

@@ -18,15 +18,23 @@ import android.webkit.MimeTypeMap;
 import android.widget.EditText;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 /** Static JNI surface for rfa-android; all logic and UI state live in Rust. */
 public final class Bridge {
-    static { System.loadLibrary("rfa_android"); }
-    private static Activity activity;
+    static {
+        // Single-library packaging: rfa-ui statically links rfa-android, so the
+        // NativeActivity's librfa_ui.so is already mapped. Fall back to the
+        // standalone rfa_android library for the legacy WP-8 harness.
+        try { System.loadLibrary("rfa_ui"); }
+        catch (UnsatisfiedLinkError e) { System.loadLibrary("rfa_android"); }
+    }
+    private static volatile Activity activity;
     private static EditText capture;
     private static boolean forwarding;
     private static android.net.wifi.WifiManager.MulticastLock multicast;
-    private static final Map<Long, Cursor> SESSIONS = new HashMap<>();
-    private static long nextSession = 1;
+    private static final Map<Long, Cursor> SESSIONS = new ConcurrentHashMap<>();
+    private static final AtomicLong nextSession = new AtomicLong(1);
     private static native void nativeInit();
     private static native void nativeOnLowMemory();
     private static native void nativeOnTreePicked(String uri);
@@ -34,7 +42,15 @@ public final class Bridge {
     private static native void nativeOnTextCommitted(String text);
     public static native int nativeGlobalRefs();
     public static native String nativeSelfTest();
-    static void attach(Activity a) { activity = a; nativeInit(); }
+    public static void attach(Activity a) { activity = a; nativeInit(); }
+    static Activity activityOrNull() { return activity; }
+    /** App-private files directory (trash/journal/caches). */
+    public static String filesDir() { Activity a = activity; return a == null ? "" : a.getFilesDir().getAbsolutePath(); }
+    /** App-private cache directory (shared temp files). */
+    public static String cacheDir() { Activity a = activity; return a == null ? "" : a.getCacheDir().getAbsolutePath(); }
+    /** Primary shared-storage root (/storage/emulated/0). */
+    public static String externalStorageDir() { return Environment.getExternalStorageDirectory().getAbsolutePath(); }
+    public static boolean isActivityAttached() { return activity != null; }
     static void lowMemory() { nativeOnLowMemory(); }
     static void onTreeResult(int result, Intent data) {
         if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
@@ -60,25 +76,39 @@ public final class Bridge {
         return out.toString();
     }
     public static long safListOpen(String tree, String doc) {
+        Activity a = activity;
+        if (a == null) throw new IllegalStateException("activity not attached");
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(Uri.parse(tree), doc);
         String[] cols = { DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
-        Cursor c = activity.getContentResolver().query(children, cols, null, null, null);
-        if (c == null) throw new IllegalStateException("query returned null cursor"); SESSIONS.put(nextSession, c); return nextSession++;
+        Cursor c = a.getContentResolver().query(children, cols, null, null, null);
+        if (c == null) throw new IllegalStateException("query returned null cursor");
+        long id = nextSession.getAndIncrement();
+        SESSIONS.put(id, c);
+        return id;
     }
     public static String safListPage(long session, int limit) {
         Cursor c = SESSIONS.get(session);
         if (c == null) throw new IllegalStateException("unknown SAF session");
         StringBuilder out = new StringBuilder();
         int n = 0;
-        while (n++ < limit && c.moveToNext()) {
-            String name = c.isNull(0) ? "" : c.getString(0), mime = c.isNull(1) ? "" : c.getString(1);
-            boolean dir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
-            long size = c.isNull(2) ? 0 : c.getLong(2), modified = c.isNull(3) ? 0 : c.getLong(3);
-            out.append(rec(name, dir ? "d" : "f", Long.toString(size), Long.toString(modified), mime));
+        boolean done;
+        synchronized (c) {
+            while (n++ < limit && c.moveToNext()) {
+                String name = c.isNull(0) ? "" : c.getString(0), mime = c.isNull(1) ? "" : c.getString(1);
+                boolean dir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+                long size = c.isNull(2) ? 0 : c.getLong(2), modified = c.isNull(3) ? 0 : c.getLong(3);
+                out.append(rec(name, dir ? "d" : "f", Long.toString(size), Long.toString(modified), mime));
+            }
+            done = c.getPosition() >= c.getCount() - 1;
         }
-        return (c.getPosition() >= c.getCount() - 1 ? "D\n" : "M\n") + out;
+        return (done ? "D\n" : "M\n") + out;
     }
-    public static void safListClose(long session) { Cursor c = SESSIONS.remove(session); if (c != null) c.close(); }
+    public static void safListClose(long session) {
+        Cursor c = SESSIONS.remove(session);
+        if (c != null) {
+            synchronized (c) { c.close(); }
+        }
+    }
     public static String safStat(String tree, String doc) throws FileNotFoundException {
         Uri uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), doc);
         String[] cols = { DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
@@ -144,11 +174,22 @@ public final class Bridge {
         return false;
     }
     public static boolean releaseTreeGrant(String uri) {
-        try {
-            activity.getContentResolver().releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            nativeOnTreeRevoked(uri);
-            return true;
-        } catch (SecurityException e) { return false; }
+        ContentResolver resolver = activity.getContentResolver();
+        Uri parsed = Uri.parse(uri);
+        int[] modes = {
+            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        };
+        for (int mode : modes) {
+            try {
+                resolver.releasePersistableUriPermission(parsed, mode);
+                nativeOnTreeRevoked(uri);
+                return true;
+            } catch (SecurityException | IllegalArgumentException e) {
+                // Try the read-only flag set next: read-only grants reject read+write.
+            }
+        }
+        return false;
     }
     public static void multicastLock(boolean held) {
         if (multicast == null) {

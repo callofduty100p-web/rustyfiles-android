@@ -29,6 +29,9 @@ pub use bridge::{AndroidBridge, DEFAULT_SAF_PAGE_SIZE};
 pub use callbacks::{dispatch_low_memory, register_low_memory};
 pub use events::{EventBus, ShellEvent};
 pub use global_ref::{GLOBAL_REFS, RefCounters};
-pub use jni_backend::JniBackend;
+pub use jni_backend::{
+    JniBackend, all_files_access, cache_dir, external_storage_dir, files_dir, init_from_android,
+    jvm_attached, link_jni_exports, open_all_files_settings,
+};
 pub use native::{KeystoreCredential, ListPage, ListRecord, NativeBackend};
 pub use shell::{AccessState, Shell, ShellBackend};

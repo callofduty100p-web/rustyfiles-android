@@ -42,6 +42,53 @@ pub struct Trash {
     cached_count: Arc<Mutex<Option<usize>>>,
 }
 
+/// Renames `from` to `to` only if `to` does not already exist. Atomic on Unix
+/// via `renameat2(RENAME_NOREPLACE)` so a concurrent creator can never be
+/// overwritten (BUG-4).
+#[cfg(unix)]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    rustix::fs::renameat_with(
+        rustix::fs::CWD,
+        from,
+        rustix::fs::CWD,
+        to,
+        rustix::fs::RenameFlags::NOREPLACE,
+    )
+    .map_err(|errno| std::io::Error::from_raw_os_error(errno.raw_os_error()))
+}
+
+#[cfg(not(unix))]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    if fs::symlink_metadata(to).is_ok() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "destination exists",
+        ));
+    }
+    fs::rename(from, to)
+}
+
+fn path_exists_nofollow(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
+fn unique_restore_candidate(original: &Path, attempt: u32) -> PathBuf {
+    if attempt == 0 {
+        return original.to_path_buf();
+    }
+    let parent = original.parent().unwrap_or_else(|| Path::new(""));
+    let name = original
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (stem, ext) = match name.rfind('.') {
+        Some(pos) if pos > 0 => (&name[..pos], &name[pos..]),
+        _ => (name.as_str(), ""),
+    };
+    // Preserve the existing conflict-naming convention: first alternative is " (2)".
+    parent.join(format!("{stem} ({}){ext}", attempt + 1))
+}
+
 impl Trash {
     /// Creates a new trash manager for the given volume root.
     /// The trash folder will be at `<volume_root>/.Trash-<uid>/` on Linux/Android
@@ -131,7 +178,7 @@ impl Trash {
 
     /// Moves a file or directory to trash.
     pub fn trash(&self, path: &Path, mime: Option<String>) -> OpResult<TrashEntry> {
-        if !path.exists() {
+        if !path_exists_nofollow(path) {
             return Err(OpError::SourceNotFound(path.display().to_string()));
         }
 
@@ -233,27 +280,13 @@ impl Trash {
             .map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
 
         let trash_path = self.root.join(id);
-        if !trash_path.exists() {
+        if !path_exists_nofollow(&trash_path) {
             return Err(OpError::Trash(TrashError::EntryNotFound { id: id.into() }));
         }
 
         let original_path = &info.entry.original_path;
 
-        // Handle conflicts at restore destination
-        if original_path.exists() {
-            // Generate unique name
-            let restored_path = crate::conflict::generate_unique_name(original_path);
-            fs::rename(&trash_path, &restored_path).map_err(|e| OpError::Io {
-                code: e.raw_os_error().unwrap_or(-1),
-                context: format!("restore to {}", restored_path.display()),
-            })?;
-            // Remove trashinfo
-            fs::remove_file(&info_path).ok();
-            self.invalidate_count();
-            return Ok(restored_path);
-        }
-
-        // Ensure parent directory exists
+        // Ensure parent directory exists before attempting the atomic rename.
         if let Some(parent) = original_path.parent() {
             fs::create_dir_all(parent).map_err(|e| OpError::Io {
                 code: e.raw_os_error().unwrap_or(-1),
@@ -261,16 +294,46 @@ impl Trash {
             })?;
         }
 
-        fs::rename(&trash_path, original_path).map_err(|e| OpError::Io {
-            code: e.raw_os_error().unwrap_or(-1),
-            context: format!("restore to {}", original_path.display()),
-        })?;
+        // Restore with an atomic no-replace rename. If the original path exists
+        // (including a broken symlink) or a concurrent creator wins the race,
+        // pick the next unique candidate and retry. Never overwrite (BUG-4).
+        let mut restored_path = None;
+        let mut last_error = None;
+        for attempt in 0..10_000u32 {
+            let candidate = unique_restore_candidate(original_path, attempt);
+            match rename_noreplace(&trash_path, &candidate) {
+                Ok(()) => {
+                    restored_path = Some(candidate);
+                    break;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                    last_error = Some(error);
+                    continue;
+                }
+                Err(error) => {
+                    return Err(OpError::Io {
+                        code: error.raw_os_error().unwrap_or(-1),
+                        context: format!("restore to {}", candidate.display()),
+                    });
+                }
+            }
+        }
+        let Some(restored_path) = restored_path else {
+            let code = last_error
+                .as_ref()
+                .and_then(|e| e.raw_os_error())
+                .unwrap_or(-1);
+            return Err(OpError::Io {
+                code,
+                context: "restore: no free destination name after 10000 attempts".into(),
+            });
+        };
 
         // Remove trashinfo
         fs::remove_file(&info_path).ok();
         self.invalidate_count();
 
-        Ok(original_path.clone())
+        Ok(restored_path)
     }
 
     /// Permanently deletes a trashed item.
@@ -438,6 +501,41 @@ mod tests {
         assert!(file.exists());
         assert_eq!(fs::read_to_string(&file).unwrap(), "new content");
         assert_eq!(fs::read_to_string(&restored).unwrap(), "original");
+    }
+
+    #[test]
+    fn test_restore_never_overwrites_existing_or_broken_symlink() {
+        let dir = tempfile::tempdir().unwrap();
+        let trash = Trash::with_root(dir.path().join("trash"), 100).unwrap();
+        let target_dir = dir.path().join("files");
+        fs::create_dir_all(&target_dir).unwrap();
+
+        // Existing file at the original path: restore must choose a unique name
+        // and leave the existing file untouched.
+        let file = target_dir.join("report.txt");
+        fs::write(&file, b"old").unwrap();
+        let entry = trash.trash(&file, None).unwrap();
+        fs::write(&file, b"new-content").unwrap();
+        let restored = trash.restore(&entry.id).unwrap();
+        assert_ne!(restored, file);
+        assert_eq!(fs::read(&file).unwrap(), b"new-content");
+        assert_eq!(fs::read(&restored).unwrap(), b"old");
+
+        // Broken symlink at the original path counts as existing (exists()
+        // would follow it and report false); restore must not overwrite it.
+        #[cfg(unix)]
+        {
+            let link_path = target_dir.join("link.txt");
+            fs::write(&link_path, b"linked").unwrap();
+            let entry = trash.trash(&link_path, None).unwrap();
+            let broken = target_dir.join("link.txt");
+            std::os::unix::fs::symlink(target_dir.join("missing"), &broken).unwrap();
+            let restored = trash.restore(&entry.id).unwrap();
+            assert_ne!(restored, broken);
+            assert_eq!(fs::read(&restored).unwrap(), b"linked");
+            let meta = fs::symlink_metadata(&broken).unwrap();
+            assert!(meta.file_type().is_symlink());
+        }
     }
 
     #[test]

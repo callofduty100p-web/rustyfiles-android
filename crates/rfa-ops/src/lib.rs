@@ -126,10 +126,19 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             let result = body(&job);
-            job_state.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            if job_state.is_cancelled() {
+                // Cancellation is sticky and takes precedence over the partial
+                // operation's Ok/Err result (BUG-5).
+                job_state.set_state(JobState::Cancelled);
+                return;
+            }
+            match result {
+                Ok(()) => job_state.set_state(JobState::Completed),
+                Err(error) => {
+                    job_state.set_error(error.to_string());
+                    job_state.set_state(JobState::Failed);
+                }
+            }
         });
 
         Ok(job_for_caller)
