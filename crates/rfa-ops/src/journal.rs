@@ -514,11 +514,14 @@ pub fn map_sources_into_directory(
             )));
         }
         if !seen.insert(destination.clone()) {
-            return Err(OpError::Conflict(ConflictError::FileExists { path: destination }));
+            return Err(OpError::Conflict(ConflictError::FileExists {
+                path: destination,
+            }));
         }
-        let source_is_dir = fs::symlink_metadata(source).map(|m| m.is_dir()).unwrap_or(false);
-        if source_is_dir
-            && (destination.starts_with(source) || destination_dir.starts_with(source))
+        let source_is_dir = fs::symlink_metadata(source)
+            .map(|m| m.is_dir())
+            .unwrap_or(false);
+        if source_is_dir && (destination.starts_with(source) || destination_dir.starts_with(source))
         {
             return Err(OpError::InvalidState(
                 "cannot copy or move a directory into itself".into(),
@@ -931,14 +934,14 @@ mod tests {
         let dest_dir = dir.path().join("dest");
         fs::create_dir(&dest_dir).unwrap();
 
-        let mappings = map_sources_into_directory(&[file.clone()], &dest_dir).unwrap();
+        let mappings = map_sources_into_directory(std::slice::from_ref(&file), &dest_dir).unwrap();
         assert_eq!(mappings.len(), 1);
         assert_eq!(mappings[0].destination, dest_dir.join("a.txt"));
 
         // Copying a folder into itself or its descendant is rejected.
-        assert!(map_sources_into_directory(&[src_dir.clone()], &src_dir).is_err());
+        assert!(map_sources_into_directory(std::slice::from_ref(&src_dir), &src_dir).is_err());
         let nested = src_dir.join("nested");
-        assert!(map_sources_into_directory(&[src_dir.clone()], &nested).is_err());
+        assert!(map_sources_into_directory(std::slice::from_ref(&src_dir), &nested).is_err());
 
         // Duplicate base names conflict instead of silently overwriting.
         let other_dir = dir.path().join("other");

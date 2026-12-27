@@ -1361,9 +1361,9 @@ mod tests {
 
         assert_eq!(center.state(a), Some(OperationState::Queued));
         assert!(center.pause(a).is_err());
-        assert_eq!(center.try_start(a).unwrap(), true);
+        assert!(center.try_start(a).unwrap());
         assert_eq!(center.state(a), Some(OperationState::Running));
-        assert_eq!(center.try_start(b).unwrap(), false);
+        assert!(!center.try_start(b).unwrap());
         assert_eq!(center.queued_count(), 1);
 
         center.pause(a).unwrap();
@@ -1378,7 +1378,7 @@ mod tests {
         assert!(center.cancel(a).is_err());
         assert_eq!(center.snapshot(a).unwrap().eta_seconds, Some(0));
 
-        assert_eq!(center.try_start(b).unwrap(), true);
+        assert!(center.try_start(b).unwrap());
         let detail = OperationErrorDetail::new("disk full")
             .with_item("/dst/big.bin")
             .with_code("ENOSPC")
@@ -1392,7 +1392,7 @@ mod tests {
         center.retry(b).unwrap();
         assert_eq!(center.state(b), Some(OperationState::Queued));
         assert_eq!(center.record(b).unwrap().retries, 1);
-        assert_eq!(center.try_start(b).unwrap(), true);
+        assert!(center.try_start(b).unwrap());
         center.fail_message(b, "still full").unwrap();
         let err = center.retry(b).unwrap_err();
         assert!(matches!(err, OpError::MaxRetriesExceeded(_)));
@@ -1557,9 +1557,9 @@ mod tests {
         let a = center.submit("A");
         let b = center.submit("B");
         let c = center.submit("C");
-        assert_eq!(center.try_start(a).unwrap(), true);
-        assert_eq!(center.try_start(b).unwrap(), true);
-        assert_eq!(center.try_start(c).unwrap(), false);
+        assert!(center.try_start(a).unwrap());
+        assert!(center.try_start(b).unwrap());
+        assert!(!center.try_start(c).unwrap());
         assert_eq!(center.running_count(), 2);
         assert_eq!(center.occupied_slots(), 2);
         assert!(center.start_job(c).is_err());
@@ -1611,7 +1611,7 @@ mod tests {
         assert!(poison.is_err());
         let id = center.submit("After poison");
         assert_eq!(center.state(id), Some(OperationState::Queued));
-        assert_eq!(center.try_start(id).unwrap(), true);
+        assert!(center.try_start(id).unwrap());
         center.complete(id).unwrap();
         assert_eq!(center.state(id), Some(OperationState::Done));
     }
@@ -1642,9 +1642,9 @@ mod tests {
         let b = center.submit("B");
         let c = center.submit("C");
 
-        assert_eq!(center.try_start(a).unwrap(), true);
-        assert_eq!(center.try_start(b).unwrap(), false); // queued
-        assert_eq!(center.try_start(c).unwrap(), false); // queued
+        assert!(center.try_start(a).unwrap());
+        assert!(!center.try_start(b).unwrap()); // queued
+        assert!(!center.try_start(c).unwrap()); // queued
 
         // Complete job A, job B should start next
         center.complete(a).unwrap();
