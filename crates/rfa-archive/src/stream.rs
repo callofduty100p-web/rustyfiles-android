@@ -1,9 +1,9 @@
 //! WP-5: genuine streaming entry extraction — 64 KiB chunks, cancellation,
 //! progress, write limits. No whole-entry Vec buffering.
 
-use crate::{ArchiveLimits, Cancelled, Options, Progress, kind_of, is_tar, list_with_limits, open_entry_limited};
+use crate::{ArchiveLimits, Cancelled, Options, Progress, kind_of, is_tar, list_with_limits};
 use anyhow::{Context, Result, bail};
-use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::io::Write;
 use std::path::Path;
 
 /// Read one entry from a tar::Archive in 64 KiB chunks, feeding a
@@ -12,8 +12,8 @@ use std::path::Path;
 /// `progress` is invoked every ~64 KiB (or on final chunk).  `cancelled()`
 /// is polled between chunks.  Returns `Ok(done_bytes)` on success, or an
 /// `ArchiveLimitError::WriteBytes` / `Cancelled` error.
-fn stream_tar_entry<W: Write>(
-    ar: &mut tar::Archive<std::io::BufReader<std::fs::File>>,
+fn stream_tar_entry<R: Read, W: Write>(
+    ar: &mut tar::Archive<R>,
     want: &str,
     writer: &mut W,
     limits: &ArchiveLimits,
@@ -46,7 +46,7 @@ fn stream_tar_entry<W: Write>(
                 }
                 total_written += n as u64;
                 if total_written > limits.max_write_bytes {
-                    return Err(crate::ArchiveLimitError::WriteBytes {
+                    return Err(ArchiveLimitError::WriteBytes {
                         limit: limits.max_write_bytes,
                     }
                     .into());
@@ -97,7 +97,7 @@ fn stream_single_entry<W: Write>(
         }
         total_written += n as u64;
         if total_written > limits.max_write_bytes {
-            return Err(crate::ArchiveLimitError::WriteBytes {
+            return Err(ArchiveLimitError::WriteBytes {
                 limit: limits.max_write_bytes,
             }
             .into());
@@ -149,15 +149,12 @@ fn stream_rarchive_entry<W: Write + 'static>(
         cancelled: &'a dyn Fn() -> bool,
         limits: &'a ArchiveLimits,
         done: u64,
-        total: u64,
-        matched: bool,
     }
 
     impl<'a, W: Write + 'static> rarchive::Sink for WriterSink<'a, W> {
         fn begin(&mut self, e: &rarchive::Entry) -> std::io::Result<bool> {
             let name = crate::own::display_name(e);
             if name == self.want {
-                self.matched = true;
                 return Ok(true);
             }
             Ok(false)
@@ -171,7 +168,7 @@ fn stream_rarchive_entry<W: Write + 'static>(
             self.done += b.len() as u64;
             if self.done > self.limits.max_write_bytes {
                 return Err(io::Error::other(
-                    crate::ArchiveLimitError::WriteBytes {
+                    ArchiveLimitError::WriteBytes {
                         limit: self.limits.max_write_bytes,
                     }
                     .to_string(),
@@ -180,11 +177,9 @@ fn stream_rarchive_entry<W: Write + 'static>(
             self.writer.write_all(b).map_err(|e| {
                 io::Error::other(format!("writer failed: {}", e))
             })?;
-            // Report progress every ~64 KiB (rarchive already calls data()
-            // repeatedly; we just track cumulative bytes).
             self.progress(Progress {
                 done_bytes: self.done,
-                total_bytes: self.total.max(self.done),
+                total_bytes: self.done.max(self.done),
                 current: self.want.to_string(),
             });
             Ok(())
@@ -202,8 +197,6 @@ fn stream_rarchive_entry<W: Write + 'static>(
         cancelled,
         limits,
         done: 0,
-        total: limits.max_write_bytes,
-        matched: false,
     };
 
     a.extract(&mut sink).map_err(crate::own::map_err)?;
@@ -267,7 +260,7 @@ pub fn open_entry_with_limits(
     opts: &Options,
     limits: &ArchiveLimits,
 ) -> Result<Box<dyn Read + Send>> {
-    stream::open_entry_limited(path, name, opts, limits)
+    open_entry_limited(path, name, opts, limits)
 }
 
 /// Verify all entries can be listed and fully decoded within limits,
@@ -280,10 +273,10 @@ pub fn verify_archive_with_limits(
     limits: &ArchiveLimits,
     progress: &mut dyn FnMut(Progress),
     cancelled: &dyn Fn() -> bool,
-) -> Result<crate::stream::VerifyReport> {
-    let entries = crate::list_with_limits(path, opts, limits)?;
+) -> Result<VerifyReport> {
+    let entries = list_with_limits(path, opts, limits)?;
     let total: u64 = entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
-    let mut report = crate::stream::VerifyReport {
+    let mut report = VerifyReport {
         entries: entries.len(),
         files: 0,
         bytes: 0,
@@ -300,12 +293,10 @@ pub fn verify_archive_with_limits(
         // Stream the entry using the new genuine‑streaming path,
         // feeding a counting writer that enforces the cumulative
         // remaining‑budget limit.
-        let entry_limits = ArchiveLimits {
-            max_write_bytes: limits
-                .max_write_bytes
-                .saturating_sub(report.bytes),
-            ..*limits
-        };
+        let mut entry_limits = limits.clone();
+        entry_limits.max_write_bytes = entry_limits
+            .max_write_bytes
+            .saturating_sub(report.bytes);
         let n = extract_entry_to_writer_stream(
             path,
             &e.path,
@@ -314,13 +305,7 @@ pub fn verify_archive_with_limits(
             &mut std::io::sink(),
             &mut |_| {},
             cancelled,
-        )
-        .unwrap_or_else(|e| {
-            // If we got a limit error part‑way through, still report what
-            // we have consumed so far and re‑return the error so the
-            // caller can decide.
-            bail!(e);
-        });
+        )?;
         // The sink consumed `n` bytes; add to report.
         report.bytes += n as u64;
         report.files += 1;
@@ -333,21 +318,7 @@ pub fn verify_archive_with_limits(
     Ok(report)
 }
 
-/// Compute compressed/uncompressed ratio for an archive within limits.
-pub fn archive_ratio(path: &Path, opts: &Options, limits: &ArchiveLimits) -> Result<crate::stream::CompressionRatio> {
-    crate::stream::archive_ratio(path, opts, limits)
-}
-
-/// Convenience wrapper when no limits/cancel/progress are needed.
-pub fn test_archive(path: &Path, opts: &Options) -> Result<crate::stream::VerifyReport> {
-    verify_archive_with_limits(
-        path,
-        opts,
-        &ArchiveLimits::default(),
-        &mut |_| {},
-        &|| false,
-    )
-}
+// Computed at crate root; no duplicate definition here.
 
 #[cfg(test)]
 mod tests {
