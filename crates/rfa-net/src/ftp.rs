@@ -550,7 +550,7 @@ mod tests {
             host: "example.com".into(),
             port: 21,
         });
-        let result = FtpBackend::resolve_credentials(&creds);
+        let result = FtpBackend::resolve_credentials(&creds, None);
         assert!(result.is_err());
         match result.unwrap_err() {
             NetError::Keystore(msg) => {

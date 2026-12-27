@@ -574,7 +574,7 @@ mod tests {
             host: "example.com".into(),
             port: 22,
         });
-        let result = SftpBackend::resolve_credentials(&creds);
+        let result = SftpBackend::resolve_credentials(&creds, None);
         assert!(result.is_err());
         match result.unwrap_err() {
             NetError::Keystore(msg) => {
