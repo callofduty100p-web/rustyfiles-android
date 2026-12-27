@@ -2,9 +2,10 @@
 //!
 //! - AES-256-GCM (`ring::aead`) for file chunks, metadata, file-key wrapping and password wrapping.
 //! - HKDF-SHA256 (`ring::hkdf`) for domain-separated subkeys.
-//! - PBKDF2-HMAC-SHA256 (`ring::pbkdf2`) as the initial password KDF.
+//! - PBKDF2-HMAC-SHA256 (`ring::pbkdf2`) and Argon2id (`argon2` crate) as versioned
+//!   password KDFs.
 //!
-//! # KDF TODO
+//! # Password KDFs
 //!
 //! Password-based keys support two versioned KDFs:
 //! - `pbkdf2-hmac-sha256` (legacy vaults, 600,000 default iterations) — kept for
@@ -37,8 +38,8 @@ pub const SALT_LEN: usize = 16;
 pub const PBKDF2_MIN_ITERATIONS: u32 = 10_000;
 /// Highest accepted PBKDF2 iteration count (DoS guard for tampered headers).
 pub const PBKDF2_MAX_ITERATIONS: u32 = 10_000_000;
-/// Default PBKDF2 iteration count for new wraps (OWASP 2023 guidance for
-/// PBKDF2-HMAC-SHA256). Replace with calibrated Argon2id parameters when approved.
+/// Default PBKDF2 iteration count for PBKDF2 wraps (OWASP 2023 guidance for
+/// PBKDF2-HMAC-SHA256). New vaults can opt into Argon2id via `Vault::create_with_kdf`.
 pub const PBKDF2_DEFAULT_ITERATIONS: u32 = 600_000;
 /// Identifier stored in the vault header for the legacy PBKDF2 KDF.
 pub const KDF_ALGORITHM: &str = "pbkdf2-hmac-sha256";

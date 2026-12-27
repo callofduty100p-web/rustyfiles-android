@@ -312,7 +312,7 @@ pub fn privacy_explanations() -> Vec<PrivacyExplanation> {
                 "Original files outside the vault remain unencrypted until they are deleted by you.",
                 "File sizes (and approximate chunk count) are visible to someone who can read the vault folder.",
                 "If the vault password, recovery password and recovery file are all lost, the vault cannot be recovered.",
-                "Password key derivation currently uses PBKDF2-HMAC-SHA256; Argon2id is pending an approved dependency.",
+                "Legacy vaults derive password keys with PBKDF2-HMAC-SHA256; new or migrated vaults can use Argon2id. The default `Vault::create` API keeps PBKDF2 for backward compatibility until the caller selects Argon2id.",
             ]),
         },
         PrivacyExplanation {

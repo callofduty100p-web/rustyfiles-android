@@ -96,8 +96,8 @@ const HKDF_FILEKEY_INFO: &[u8] = b"rfa-vault:filekey-kek:v1";
 pub struct VaultConfig {
     /// Plaintext bytes per AES-GCM chunk.
     pub chunk_size: u32,
-    /// PBKDF2-HMAC-SHA256 iterations for new password/recovery wraps.
-    /// TODO(P13): replace with calibrated Argon2id parameters when approved.
+    /// PBKDF2-HMAC-SHA256 iterations used by `Vault::create` (legacy-compatible default).
+    /// Choose Argon2id explicitly with `Vault::create_with_kdf` or migrate later.
     pub kdf_iterations: u32,
 }
 
@@ -186,7 +186,8 @@ pub struct VaultHeader {
     pub format: u32,
     /// Random 16-byte vault identifier, hex encoded.
     pub vault_id: String,
-    /// KDF identifier (currently `pbkdf2-hmac-sha256`; Argon2id pending approval).
+    /// KDF identifier (`pbkdf2-hmac-sha256` for legacy/default vaults, `argon2id` when
+    /// created or migrated with Argon2id).
     pub kdf: String,
     /// Master key wrapped by the password-derived key.
     pub password_wrap: KeyWrap,
