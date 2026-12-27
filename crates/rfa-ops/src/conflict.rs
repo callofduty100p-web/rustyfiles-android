@@ -38,12 +38,9 @@ pub fn resolve_conflict(
             // This prevents silent data loss when copying a directory onto an
             // existing directory.
             if dest_is_dir {
-                // For directories, Return a merge plan rather than deleting.
-                // The caller (copy_dir) handles the staging/swap logic.
-                // Here we simply return Ok(Some(dest)) to indicate "proceed with
-                // merge logic" — the actual removal is done in operations.rs
-                // with proper conflict policy handling.
-                return Ok(Some(dest.to_path_buf()));
+                // Directories are merged by the caller's staging/swap logic in
+                // operations.rs; do not remove user data here.
+                Ok(Some(dest.to_path_buf()))
             } else {
                 // For files, remove the existing file so the new copy can replace it.
                 std::fs::remove_file(dest).map_err(|e| OpError::Io {

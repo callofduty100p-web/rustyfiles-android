@@ -279,7 +279,7 @@ impl Trash {
         let original_path = &info.entry.original_path;
 
         // Determine if the original path currently exists (using symlink-safe check).
-        let original_exists = path_exists_nofollow(&original_path);
+        let original_exists = path_exists_nofollow(original_path);
 
         // Resolve the destination path according to the conflict plan.
         let candidate = policy.plan_target(original_path, original_exists, 0);
@@ -645,11 +645,12 @@ impl Trash {
                 remaining.push(entry);
                 continue;
             }
-            if policy.expire_by_age && policy.is_expired(entry.deleted_at, now_ms) {
-                if self.delete_permanently(&entry.id).is_ok() {
-                    purged += 1;
-                    continue;
-                }
+            if policy.expire_by_age
+                && policy.is_expired(entry.deleted_at, now_ms)
+                && self.delete_permanently(&entry.id).is_ok()
+            {
+                purged += 1;
+                continue;
             }
             remaining.push(entry);
         }
