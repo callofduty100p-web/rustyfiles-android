@@ -51,9 +51,15 @@ pub use transfer_http::PairingSession;
 pub use transfer_http::sanitize_path;
 pub use transfer_http::validate_filename;
 
+/// Pairing code generation/expiry.
+pub use identity::PairingCode;
+
+/// Validate that a transfer manifest's paths are safe (no path traversal).
+pub use identity::validate_manifest_paths;
+
 /// Transfer manifest and item types.
-pub use transfer_http::TransferManifest;
-pub use transfer_http::TransferItem;
+pub use identity::TransferManifest;
+pub use identity::TransferItem;
 
 /// A speed estimated from the two devices' links is shown this much of what the links' rates give (15% less).
 const LINK_MARGIN: f64 = 0.85;

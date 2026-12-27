@@ -105,31 +105,43 @@ pub struct PairingCode {
 }
 
 impl PairingCode {
-    /// Generate a new random 6-digit pairing code.
+    /// Generate a new random 6-digit pairing code using the OS CSPRNG.
     ///
-    /// The code is derived from the device's entropy and is meant to be
-    /// displayed on both sides for user confirmation.
-    pub fn generate() -> Self {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_micros() as u64;
-        let code = now as u32 % 1_000_000;
-        Self {
-            code,
-            generated_at: now,
-            expiry_seconds: 300,
+    /// Rejection sampling avoids modulo bias. The code is displayed on both
+    /// devices for user confirmation and expires after 5 minutes.
+    pub fn generate() -> anyhow::Result<Self> {
+        use ring::rand::{SecureRandom, SystemRandom};
+        let rng = SystemRandom::new();
+        let limit = (u32::MAX / 1_000_000) * 1_000_000;
+        let mut code = None;
+        for _ in 0..32 {
+            let mut bytes = [0u8; 4];
+            rng.fill(&mut bytes)
+                .map_err(|_| anyhow::anyhow!("OS CSPRNG unavailable"))?;
+            let value = u32::from_le_bytes(bytes);
+            if value < limit {
+                code = Some(value % 1_000_000);
+                break;
+            }
         }
+        // If all 32 attempts hit the tiny rejection window, fail rather than
+        // silently using a weak fallback.
+        let code = code.ok_or_else(|| anyhow::anyhow!("pairing code generation failed"))?;
+        let generated_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| anyhow::anyhow!("system clock before UNIX epoch: {e}"))?
+            .as_micros() as u64;
+        Ok(Self {
+            code,
+            generated_at,
+            expiry_seconds: 300,
+        })
     }
 
     /// Check if the pairing code has expired.
-    ///
-    /// # Arguments
-    /// * `now` - Current time in epoch micros since UNIX epoch
     pub fn is_expired(&self, now: u64) -> bool {
         let elapsed = now.saturating_sub(self.generated_at);
-        elapsed > self.expiry_seconds * 1_000_000 // expiry_seconds in micros
+        elapsed > self.expiry_seconds.saturating_mul(1_000_000)
     }
 
     /// Get the code as a zero-padded 6-digit string for display.
@@ -161,7 +173,6 @@ pub struct TransferItem {
     /// Size of the item in bytes (0 for directories).
     pub size: u64,
     /// Expected BLAKE3 hash of the item (empty for directories).
-    #[cfg(feature = "net")]
     pub hash: Option<String>,
 }
 
@@ -197,36 +208,38 @@ impl TransferItem {
     }
 }
 
-/// Validate that a transfer manifest's paths are safe (no path traversal).
+/// Validate that every transfer manifest path is a safe relative path.
 ///
-/// Returns `Err` if any path component could leave the destination folder:
-/// absolute paths, `.`, `..`, control characters, or empty parts.
-#[cfg(feature = "net")]
+/// Rejects absolute/drive paths, backslashes, control characters, empty, `.` or
+/// `..` components, and any component containing `..` (embedded traversal).
+/// Validation is unconditional (not tied to a feature flag).
 pub fn validate_manifest_paths(manifest: &TransferManifest) -> Result<(), String> {
     for item in &manifest.items {
-        // Check for path traversal components
-        if item.path.starts_with('/') {
-            return Err(format!("path traversal: absolute path '{}'", item.path));
+        let path = &item.path;
+        if path.is_empty() || path.len() > 4096 {
+            return Err(format!("invalid manifest path '{path}'"));
         }
-        if item.path == "." || item.path == ".." {
-            return Err(format!("path traversal: '.' or '..' in '{}'", item.path));
+        if path.starts_with('/') || path.starts_with('\\') || path.contains('\\') {
+            return Err(format!("path traversal: unsafe path '{path}'"));
         }
-        // Check for control characters
-        if item.path.chars().any(|c| c.is_control()) {
-            return Err(format!("path traversal: control char in '{}'", item.path));
+        if path.chars().any(|c| c.is_control()) {
+            return Err(format!("path traversal: control character in '{path}'"));
         }
-        // Check for empty parts
-        let parts: Vec<&str> = item.path.split('/').collect();
-        if parts.iter().any(|p| p.is_empty()) {
-            return Err(format!("path traversal: empty part in '{}'", item.path));
+        let bytes = path.as_bytes();
+        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+            return Err(format!("path traversal: drive prefix in '{path}'"));
+        }
+        for part in path.split('/') {
+            if part.is_empty()
+                || part == "."
+                || part == ".."
+                || part.contains("..")
+                || part.len() > 255
+            {
+                return Err(format!("path traversal: unsafe component in '{path}'"));
+            }
         }
     }
-    Ok(())
-}
-
-/// Validate that a transfer manifest's paths are safe (no feature gate).
-#[cfg(not(feature = "net"))]
-pub fn validate_manifest_paths(_manifest: &TransferManifest) -> Result<(), String> {
     Ok(())
 }
 
