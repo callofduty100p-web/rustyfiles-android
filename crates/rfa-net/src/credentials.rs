@@ -158,7 +158,9 @@ impl std::fmt::Display for KeystoreError {
 
 impl std::fmt::Debug for KeystoreError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("KeystoreError").field("msg", &self.0).finish()
+        f.debug_struct("KeystoreError")
+            .field("msg", &self.0)
+            .finish()
     }
 }
 
@@ -207,7 +209,10 @@ impl InMemoryKeystore {
 
 impl Keystore for InMemoryKeystore {
     fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), String> {
-        let mut map = self.inner.lock().map_err(|e| format!("keystore lock error: {e}"))?;
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| format!("keystore lock error: {e}"))?;
         map.insert(
             handle.id.clone(),
             InMemoryStoredCredential {
@@ -223,7 +228,10 @@ impl Keystore for InMemoryKeystore {
     }
 
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
-        let map = self.inner.lock().map_err(|e| format!("keystore lock error: {e}"))?;
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| format!("keystore lock error: {e}"))?;
         map.get(id)
             .map(|sc| {
                 if let Some(pwd) = &sc.password {
@@ -241,19 +249,28 @@ impl Keystore for InMemoryKeystore {
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
-        let mut map = self.inner.lock().map_err(|e| format!("keystore lock error: {e}"))?;
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| format!("keystore lock error: {e}"))?;
         map.remove(id)
             .ok_or_else(|| format!("credential not found: {id}"))?;
         Ok(())
     }
 
     fn list(&self) -> Result<Vec<CredentialHandle>, String> {
-        let map = self.inner.lock().map_err(|e| format!("keystore lock error: {e}"))?;
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| format!("keystore lock error: {e}"))?;
         Ok(map.values().map(|sc| sc.handle.clone()).collect())
     }
 
     fn exists(&self, id: &str) -> Result<bool, String> {
-        let map = self.inner.lock().map_err(|e| format!("keystore lock error: {e}"))?;
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| format!("keystore lock error: {e}"))?;
         Ok(map.contains_key(id))
     }
 }
@@ -275,7 +292,11 @@ struct InMemoryStoredCredential {
 /// `InMemoryKeystore` can be used anywhere without the `rfa-android` dependency.
 pub trait KeystoreNoAndroid: Send + Sync {
     /// Store credentials and return a handle.
-    fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), KeystoreError>;
+    fn store(
+        &self,
+        handle: &CredentialHandle,
+        secret: &SecretCredentials,
+    ) -> Result<(), KeystoreError>;
 
     /// Retrieve secret credentials by handle ID.
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, KeystoreError>;

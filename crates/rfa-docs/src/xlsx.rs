@@ -175,10 +175,7 @@ impl XlsxReader {
                                 ));
                             }
                             if self.shared.len() as u64 >= self.ctx.limits.max_cells {
-                                return Err(DocsError::limit(
-                                    "cells",
-                                    self.ctx.limits.max_cells,
-                                ));
+                                return Err(DocsError::limit("cells", self.ctx.limits.max_cells));
                             }
                             self.shared.push(text);
                         }
@@ -239,7 +236,9 @@ impl XlsxReader {
                     String::new()
                 } else {
                     let index = trimmed.parse::<usize>().map_err(|_| {
-                        DocsError::Malformed(format!("xlsx: invalid shared string index '{trimmed}'"))
+                        DocsError::Malformed(format!(
+                            "xlsx: invalid shared string index '{trimmed}'"
+                        ))
                     })?;
                     self.shared.get(index).cloned().ok_or_else(|| {
                         DocsError::Malformed(format!(
@@ -259,9 +258,7 @@ impl XlsxReader {
         let col = self.cur_col;
         if self.cells.len() < col {
             let pad = col - self.cells.len();
-            if (self.cells.len() as u64).saturating_add(pad as u64)
-                > self.ctx.limits.max_columns
-            {
+            if (self.cells.len() as u64).saturating_add(pad as u64) > self.ctx.limits.max_columns {
                 return Err(DocsError::limit("columns", self.ctx.limits.max_columns));
             }
             self.cells.resize(col, String::new());
@@ -368,7 +365,8 @@ impl XlsxReader {
             XmlEvent::Text(text) => {
                 if self.has_cell {
                     if self.in_value {
-                        self.ctx.push_text(&mut self.cur_value, &text, "text_bytes")?;
+                        self.ctx
+                            .push_text(&mut self.cur_value, &text, "text_bytes")?;
                     } else if self.in_inline_t {
                         self.ctx
                             .push_text(&mut self.cur_inline, &text, "text_bytes")?;
@@ -449,9 +447,7 @@ fn col_from_ref(reference: &str) -> Option<usize> {
         if ch.is_ascii_alphabetic() {
             saw_letter = true;
             let digit = ch.to_ascii_uppercase() as u8 - b'A' + 1;
-            col = col
-                .saturating_mul(26)
-                .saturating_add(digit as usize);
+            col = col.saturating_mul(26).saturating_add(digit as usize);
             if col > 100_000 {
                 return Some(col);
             }
@@ -465,4 +461,3 @@ fn col_from_ref(reference: &str) -> Option<usize> {
         None
     }
 }
-

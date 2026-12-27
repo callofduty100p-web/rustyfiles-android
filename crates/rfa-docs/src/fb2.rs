@@ -99,7 +99,8 @@ impl Fb2Reader {
                 }
                 self.in_title += 1;
                 if self.in_title == 1 && !self.title_text.is_empty() {
-                    self.ctx.push_text(&mut self.title_text, " ", "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.title_text, " ", "text_bytes")?;
                 }
             }
             "subtitle" => {
@@ -111,7 +112,8 @@ impl Fb2Reader {
             "p" | "v" => {
                 if self.in_title > 0 {
                     if !self.title_text.is_empty() {
-                        self.ctx.push_text(&mut self.title_text, " ", "text_bytes")?;
+                        self.ctx
+                            .push_text(&mut self.title_text, " ", "text_bytes")?;
                     }
                 } else if self.in_subtitle == 0 {
                     if self.p_depth == 0 {
@@ -158,7 +160,8 @@ impl Fb2Reader {
             "p" | "v" => {
                 if self.in_title > 0 {
                     if !empty && !self.title_text.is_empty() {
-                        self.ctx.push_text(&mut self.title_text, " ", "text_bytes")?;
+                        self.ctx
+                            .push_text(&mut self.title_text, " ", "text_bytes")?;
                     }
                 } else if self.in_subtitle == 0 && self.p_depth > 0 {
                     self.p_depth -= 1;
@@ -185,7 +188,8 @@ impl Fb2Reader {
                     return Ok(());
                 }
                 if self.in_title > 0 {
-                    self.ctx.push_text(&mut self.title_text, &text, "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.title_text, &text, "text_bytes")?;
                 } else if self.in_subtitle > 0 {
                     self.ctx
                         .push_text(&mut self.subtitle_text, &text, "text_bytes")?;

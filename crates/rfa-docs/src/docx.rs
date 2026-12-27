@@ -381,4 +381,3 @@ fn heading_from_style(style: &str) -> Option<u8> {
     }
     None
 }
-

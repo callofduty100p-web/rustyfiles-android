@@ -25,7 +25,7 @@ use suppaftp::tokio::AsyncFtpStream;
 use suppaftp::types::FileType;
 
 use crate::NetLocation;
-use crate::credentials::{NetCredentials, KeystoreNoAndroid};
+use crate::credentials::{KeystoreNoAndroid, NetCredentials};
 use crate::error::{NetError, NetResult};
 use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 

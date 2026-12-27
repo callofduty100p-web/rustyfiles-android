@@ -203,10 +203,19 @@ fn limits_are_clamped_to_hard_bounds() {
 
 #[test]
 fn kind_detection_from_extension_and_path() {
-    assert_eq!(DocumentKind::from_extension("DOCX"), Some(DocumentKind::Docx));
-    assert_eq!(DocumentKind::from_extension(".md"), Some(DocumentKind::Markdown));
+    assert_eq!(
+        DocumentKind::from_extension("DOCX"),
+        Some(DocumentKind::Docx)
+    );
+    assert_eq!(
+        DocumentKind::from_extension(".md"),
+        Some(DocumentKind::Markdown)
+    );
     assert_eq!(DocumentKind::from_extension("sheet.xlsx"), None);
-    assert_eq!(DocumentKind::from_path("/tmp/a/b.ods"), Some(DocumentKind::Ods));
+    assert_eq!(
+        DocumentKind::from_path("/tmp/a/b.ods"),
+        Some(DocumentKind::Ods)
+    );
     assert_eq!(DocumentKind::from_path("TSV"), None);
     assert_eq!(DocumentKind::from_extension("tsv"), Some(DocumentKind::Tsv));
     assert_eq!(DocumentKind::from_extension("bin"), None);
@@ -283,7 +292,13 @@ fn text_limits_are_enforced() {
     let mut reader = DocumentReader::open(&path, limits, &cancel).unwrap();
     let err = reader.next_block().unwrap_err();
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "line_bytes", limit: 8 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "line_bytes",
+                limit: 8
+            }
+        ),
         "{err:?}"
     );
 
@@ -296,7 +311,13 @@ fn text_limits_are_enforced() {
     assert_eq!(reader.next_block().unwrap().unwrap().kind, para("one"));
     let err = reader.next_block().unwrap_err();
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "blocks", limit: 1 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "blocks",
+                limit: 1
+            }
+        ),
         "{err:?}"
     );
 
@@ -308,7 +329,13 @@ fn text_limits_are_enforced() {
     let mut reader = DocumentReader::open(&path, limits, &cancel).unwrap();
     let err = reader.next_block().unwrap_err();
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "entry_bytes", limit: 4 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "entry_bytes",
+                limit: 4
+            }
+        ),
         "{err:?}"
     );
 }
@@ -375,7 +402,10 @@ fn csv_and_tsv_quoted_fields_and_limits() {
     assert!(reader.next_block().unwrap().is_some());
     assert!(matches!(
         reader.next_block(),
-        Err(DocsError::LimitExceeded { what: "rows", limit: 1 })
+        Err(DocsError::LimitExceeded {
+            what: "rows",
+            limit: 1
+        })
     ));
 
     let cells = write_file(dir.path(), "cells.csv", b"a,b,c\n");
@@ -386,7 +416,10 @@ fn csv_and_tsv_quoted_fields_and_limits() {
     let mut reader = DocumentReader::open(&cells, limits, &cancel).unwrap();
     assert!(matches!(
         reader.next_block(),
-        Err(DocsError::LimitExceeded { what: "cells", limit: 2 })
+        Err(DocsError::LimitExceeded {
+            what: "cells",
+            limit: 2
+        })
     ));
 }
 
@@ -469,7 +502,13 @@ fn docx_rejects_missing_document_malformed_xml_depth_and_size() {
     let mut reader = DocumentReader::open(&deep, limits, &cancel).unwrap();
     let err = reader.next_block().unwrap_err();
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "depth", limit: 3 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "depth",
+                limit: 3
+            }
+        ),
         "{err:?}"
     );
 
@@ -489,7 +528,13 @@ fn docx_rejects_missing_document_malformed_xml_depth_and_size() {
         .err()
         .expect("size limit error");
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "entry_bytes", limit: 16 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "entry_bytes",
+                limit: 16
+            }
+        ),
         "{err:?}"
     );
 }
@@ -552,7 +597,13 @@ fn zip_slip_encrypted_and_entry_limits_are_rejected() {
         .err()
         .expect("entries limit error");
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "entries", limit: 2 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "entries",
+                limit: 2
+            }
+        ),
         "{err:?}"
     );
 
@@ -566,8 +617,7 @@ fn zip_slip_encrypted_and_entry_limits_are_rejected() {
             0,
         )]),
     );
-    let mut reader =
-        DocumentReader::open(&plain_zip, DocumentLimits::default(), &cancel).unwrap();
+    let mut reader = DocumentReader::open(&plain_zip, DocumentLimits::default(), &cancel).unwrap();
     assert_eq!(kinds(&collect(&mut reader)), vec![para("Stored")]);
 }
 
@@ -587,10 +637,7 @@ fn odt_streams_headings_paragraphs_lists_tables_and_images() {
     let path = write_zip(
         dir.path(),
         "doc.odt",
-        &[
-            ("content.xml", content),
-            ("Pictures/pic.png", &[9, 8, 7]),
-        ],
+        &[("content.xml", content), ("Pictures/pic.png", &[9, 8, 7])],
     );
     let mut reader = DocumentReader::open(&path, DocumentLimits::default(), &cancel).unwrap();
     assert_eq!(reader.kind(), DocumentKind::Odt);
@@ -644,14 +691,20 @@ fn xlsx_streams_shared_strings_rows_and_limits() {
         ..Default::default()
     };
     let mut reader = DocumentReader::open(&path, limits, &cancel).unwrap();
-    assert_eq!(reader.next_block().unwrap().unwrap().kind, sheet_start(0, "Data"));
+    assert_eq!(
+        reader.next_block().unwrap().unwrap().kind,
+        sheet_start(0, "Data")
+    );
     assert_eq!(
         reader.next_block().unwrap().unwrap().kind,
         row(&["Hello", "World"])
     );
     assert!(matches!(
         reader.next_block(),
-        Err(DocsError::LimitExceeded { what: "rows", limit: 1 })
+        Err(DocsError::LimitExceeded {
+            what: "rows",
+            limit: 1
+        })
     ));
 
     let limits = DocumentLimits {
@@ -661,7 +714,10 @@ fn xlsx_streams_shared_strings_rows_and_limits() {
     let mut reader = DocumentReader::open(&path, limits, &cancel).unwrap();
     assert!(matches!(
         reader.next_block(),
-        Err(DocsError::LimitExceeded { what: "shared_bytes", limit: 4 })
+        Err(DocsError::LimitExceeded {
+            what: "shared_bytes",
+            limit: 4
+        })
     ));
 }
 
@@ -696,7 +752,10 @@ fn ods_streams_tables_repeats_and_limits() {
         ..Default::default()
     };
     let mut reader = DocumentReader::open(&path, limits, &cancel).unwrap();
-    assert_eq!(reader.next_block().unwrap().unwrap().kind, sheet_start(0, "S1"));
+    assert_eq!(
+        reader.next_block().unwrap().unwrap().kind,
+        sheet_start(0, "S1")
+    );
     assert_eq!(
         reader.next_block().unwrap().unwrap().kind,
         row(&["A", "5", "5"])
@@ -704,7 +763,10 @@ fn ods_streams_tables_repeats_and_limits() {
     assert_eq!(reader.next_block().unwrap().unwrap().kind, row(&["R"]));
     assert!(matches!(
         reader.next_block(),
-        Err(DocsError::LimitExceeded { what: "rows", limit: 2 })
+        Err(DocsError::LimitExceeded {
+            what: "rows",
+            limit: 2
+        })
     ));
 }
 
@@ -850,13 +912,18 @@ fn epub_rejects_missing_container_and_unsafe_opf_path() {
     let dir = temp_dir();
     let cancel = CancelToken::new();
 
-    let no_container = write_zip(dir.path(), "bad.epub", &[("mimetype", b"application/epub+zip")]);
+    let no_container = write_zip(
+        dir.path(),
+        "bad.epub",
+        &[("mimetype", b"application/epub+zip")],
+    );
     assert!(matches!(
         DocumentReader::open(&no_container, DocumentLimits::default(), &cancel),
         Err(DocsError::Malformed(_))
     ));
 
-    let container = br#"<container><rootfiles><rootfile full-path="../outside.opf"/></rootfiles></container>"#;
+    let container =
+        br#"<container><rootfiles><rootfile full-path="../outside.opf"/></rootfiles></container>"#;
     let unsafe_opf = write_zip(
         dir.path(),
         "unsafe.epub",
@@ -947,7 +1014,13 @@ fn rtf_enforces_text_limit_and_cancellation() {
     let mut reader = DocumentReader::open(&path, limits, &cancel).unwrap();
     let err = reader.next_block().unwrap_err();
     assert!(
-        matches!(err, DocsError::LimitExceeded { what: "text_bytes", limit: 16 }),
+        matches!(
+            err,
+            DocsError::LimitExceeded {
+                what: "text_bytes",
+                limit: 16
+            }
+        ),
         "{err:?}"
     );
 
@@ -1065,5 +1138,8 @@ fn zip_crc_mismatch_is_rejected() {
             }
         }
     }
-    assert!(saw_checksum, "CRC mismatch must surface as DocsError::Checksum");
+    assert!(
+        saw_checksum,
+        "CRC mismatch must surface as DocsError::Checksum"
+    );
 }

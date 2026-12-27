@@ -122,7 +122,7 @@ impl XmlStream {
                 }
                 Event::Text(text) => {
                     let decoded = text
-                        .xml_content()
+                        .decode()
                         .map_err(|err| DocsError::InvalidEncoding(err.to_string()))?;
                     if decoded.is_empty() {
                         continue;
@@ -131,7 +131,7 @@ impl XmlStream {
                 }
                 Event::CData(data) => {
                     let decoded = data
-                        .xml_content()
+                        .decode()
                         .map_err(|err| DocsError::InvalidEncoding(err.to_string()))?;
                     if decoded.is_empty() {
                         continue;

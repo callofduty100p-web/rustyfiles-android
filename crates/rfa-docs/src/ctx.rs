@@ -260,7 +260,11 @@ pub(crate) fn resolve_part_path(base_dir: &str, target: &str) -> Option<String> 
     }
     let decoded = percent_decode(t);
     let mut parts: Vec<String> = Vec::new();
-    let effective_base = if decoded.starts_with('/') { "" } else { base_dir };
+    let effective_base = if decoded.starts_with('/') {
+        ""
+    } else {
+        base_dir
+    };
     for seg in effective_base.split('/') {
         if !seg.is_empty() && seg != "." {
             parts.push(seg.to_string());

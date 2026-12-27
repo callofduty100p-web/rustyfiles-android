@@ -76,8 +76,7 @@ impl ZipDoc {
     pub(crate) fn open(path: &Path, ctx: &Ctx) -> Result<Self, DocsError> {
         check_cancel(&ctx.cancel)?;
         let file = File::open(path)?;
-        let mut archive =
-            zip::ZipArchive::new(BufReader::new(file)).map_err(map_zip_error)?;
+        let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(map_zip_error)?;
         let count = archive.len();
         if count as u64 > ctx.limits.max_entries {
             return Err(DocsError::limit("entries", ctx.limits.max_entries));
@@ -127,9 +126,7 @@ impl ZipDoc {
             names.push(
                 entry
                     .name()
-                    .map_err(|_| {
-                        DocsError::Malformed("zip entry name is not valid UTF-8".into())
-                    })?
+                    .map_err(|_| DocsError::Malformed("zip entry name is not valid UTF-8".into()))?
                     .into_owned(),
             );
         }
@@ -139,10 +136,7 @@ impl ZipDoc {
     /// Uncompressed size of an entry from the central directory.
     pub(crate) fn entry_size(&mut self, index: usize) -> Result<u64, DocsError> {
         check_cancel(&self.cancel)?;
-        let entry = self
-            .archive
-            .by_index_raw(index)
-            .map_err(map_zip_error)?;
+        let entry = self.archive.by_index_raw(index).map_err(map_zip_error)?;
         Ok(entry.size())
     }
 
@@ -171,37 +165,39 @@ impl ZipDoc {
         if index >= self.archive.len() {
             return Err(DocsError::Malformed("zip entry index out of range".into()));
         }
-        let entry = self
-            .archive
-            .by_index_raw(index)
-            .map_err(map_zip_error)?;
-        let name = entry
-            .name()
-            .map_err(|_| DocsError::Malformed("zip entry name is not valid UTF-8".into()))?
-            .into_owned();
-        if entry.encrypted() {
-            return Err(DocsError::Encrypted);
-        }
-        if entry.enclosed_name().is_none() || !safe_entry_name(&name) {
-            return Err(DocsError::UnsafeEntry(name));
-        }
-        let method = entry.compression();
-        let method_tag = if matches!(method, zip::CompressionMethod::Stored) {
-            0u8
-        } else if matches!(method, zip::CompressionMethod::Deflated) {
-            8u8
-        } else {
-            return Err(DocsError::Unsupported(format!(
-                "zip compression method {method:?} for entry '{name}'"
-            )));
+        let (header_start, compressed_size, uncompressed_size, method, name, expected_crc) = {
+            let entry = self.archive.by_index_raw(index).map_err(map_zip_error)?;
+            let name = entry
+                .name()
+                .map_err(|_| DocsError::Malformed("zip entry name is not valid UTF-8".into()))?
+                .into_owned();
+            if entry.encrypted() {
+                return Err(DocsError::Encrypted);
+            }
+            if entry.enclosed_name().is_none() || !safe_entry_name(&name) {
+                return Err(DocsError::UnsafeEntry(name));
+            }
+            let method = entry.compression();
+            let method_tag = if matches!(method, zip::CompressionMethod::Stored) {
+                0u8
+            } else if matches!(method, zip::CompressionMethod::Deflated) {
+                8u8
+            } else {
+                return Err(DocsError::Unsupported(format!(
+                    "zip compression method {method:?} for entry '{name}'"
+                )));
+            };
+            (
+                entry.header_start(),
+                entry.compressed_size(),
+                entry.size(),
+                method_tag,
+                name,
+                entry.crc32(),
+            )
         };
-        let uncompressed_size = entry.size();
-
         if uncompressed_size > self.limits.max_entry_bytes {
-            return Err(DocsError::limit(
-                "entry_bytes",
-                self.limits.max_entry_bytes,
-            ));
+            return Err(DocsError::limit("entry_bytes", self.limits.max_entry_bytes));
         }
 
         // Start file at the local header data position.
@@ -238,9 +234,7 @@ impl ZipDoc {
             )));
         }
         file.seek(SeekFrom::Start(data_start))?;
-
-        let expected_crc = entry.crc32();
-        let taken = file.take(entry.compressed_size());
+        let taken = file.take(compressed_size);
         let max = self.limits.max_entry_bytes;
         let source = if method == 0 {
             EntrySource::Stored(Crc32Reader::new(
@@ -254,8 +248,13 @@ impl ZipDoc {
                 expected_crc,
             ))
         } else {
-            let compressed =
-                LimitedRead::new(taken, u64::MAX, self.cancel.clone(), None, "compressed_bytes");
+            let compressed = LimitedRead::new(
+                taken,
+                u64::MAX,
+                self.cancel.clone(),
+                None,
+                "compressed_bytes",
+            );
             let decoder = DeflateDecoder::new(compressed);
             EntrySource::Deflate(Crc32Reader::new(
                 LimitedRead::new(
@@ -270,8 +269,6 @@ impl ZipDoc {
         };
         Ok(ZipEntryStream { source })
     }
-
-
 }
 
 type FileTake = io::Take<File>;
@@ -385,7 +382,11 @@ pub(crate) fn load_rels(
 
 /// Read up to `max` bytes from the start of a named entry (for magic sniffing);
 /// returns `None` when the entry is absent.
-pub(crate) fn read_entry_prefix(path: &Path, name: &str, max: usize) -> Result<Option<Vec<u8>>, DocsError> {
+pub(crate) fn read_entry_prefix(
+    path: &Path,
+    name: &str,
+    max: usize,
+) -> Result<Option<Vec<u8>>, DocsError> {
     let file = File::open(path)?;
     let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(map_zip_error)?;
     let index = archive.index_for_name(name);

@@ -73,7 +73,10 @@ impl fmt::Display for DocsError {
             }
             Self::Cancelled => f.write_str("cancelled"),
             Self::Checksum { expected, actual } => {
-                write!(f, "CRC checksum mismatch: expected={expected}, actual={actual}")
+                write!(
+                    f,
+                    "CRC checksum mismatch: expected={expected}, actual={actual}"
+                )
             }
         }
     }

@@ -91,5 +91,4 @@ impl DocumentLimits {
     pub(crate) fn read_chunk(&self) -> usize {
         self.max_buffer_bytes.clamp(1024, 64 * 1024) as usize
     }
-
 }

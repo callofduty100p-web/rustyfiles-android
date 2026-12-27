@@ -219,7 +219,9 @@ impl EpubReader {
         // (e.g. <li><p>..</p></li>) flush with the outer block.
         self.inner_depth += 1;
         match tag {
-            "br" => self.ctx.push_text(&mut self.block_text, " ", "text_bytes")?,
+            "br" => self
+                .ctx
+                .push_text(&mut self.block_text, " ", "text_bytes")?,
             "img" => {
                 if let Some(image) = self.image_for(attrs)? {
                     self.images.push(image);
@@ -258,7 +260,8 @@ impl EpubReader {
         match local(name) {
             "br" => {
                 if self.in_block {
-                    self.ctx.push_text(&mut self.block_text, " ", "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.block_text, " ", "text_bytes")?;
                 } else {
                     self.ctx.push_text(&mut self.loose, " ", "text_bytes")?;
                 }
@@ -287,7 +290,8 @@ impl EpubReader {
                     return Ok(());
                 }
                 if self.in_block {
-                    self.ctx.push_text(&mut self.block_text, &text, "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.block_text, &text, "text_bytes")?;
                 } else {
                     self.ctx.push_text(&mut self.loose, &text, "text_bytes")?;
                 }
@@ -466,7 +470,9 @@ fn parse_opf(
     let mut spine = Vec::new();
     for idref in spine_ids {
         let item = manifest.get(&idref).ok_or_else(|| {
-            DocsError::Malformed(format!("epub: spine references unknown manifest id '{idref}'"))
+            DocsError::Malformed(format!(
+                "epub: spine references unknown manifest id '{idref}'"
+            ))
         })?;
         let lower_href = item.href.to_ascii_lowercase();
         let lower_type = item.media_type.to_ascii_lowercase();

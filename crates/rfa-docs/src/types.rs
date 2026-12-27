@@ -95,13 +95,7 @@ impl DocumentKind {
     pub fn is_zip_package(&self) -> bool {
         matches!(
             self,
-            Self::Docx
-                | Self::Odt
-                | Self::Xlsx
-                | Self::Ods
-                | Self::Pptx
-                | Self::Odp
-                | Self::Epub
+            Self::Docx | Self::Odt | Self::Xlsx | Self::Ods | Self::Pptx | Self::Odp | Self::Epub
         )
     }
 }
@@ -196,7 +190,10 @@ impl BlockKind {
     pub fn is_marker(&self) -> bool {
         matches!(
             self,
-            Self::ImageRef { .. } | Self::SlideStart { .. } | Self::SheetStart { .. } | Self::PageBreak
+            Self::ImageRef { .. }
+                | Self::SlideStart { .. }
+                | Self::SheetStart { .. }
+                | Self::PageBreak
         )
     }
 }

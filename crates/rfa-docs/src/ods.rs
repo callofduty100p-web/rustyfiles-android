@@ -118,8 +118,10 @@ impl OdsReader {
                     self.meta.sheets.push(sheet_name.clone());
                     self.sheet_index += 1;
                     self.rows_emitted = 0;
-                    self.out
-                        .push_back(BlockKind::SheetStart { index, name: sheet_name });
+                    self.out.push_back(BlockKind::SheetStart {
+                        index,
+                        name: sheet_name,
+                    });
                 }
             }
             "table-row" => {
@@ -156,17 +158,20 @@ impl OdsReader {
                         .unwrap_or(1)
                         .clamp(1, 64);
                     let spaces = " ".repeat(count as usize);
-                    self.ctx.push_text(&mut self.cell_text, &spaces, "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.cell_text, &spaces, "text_bytes")?;
                 }
             }
             "tab" => {
                 if self.in_cell {
-                    self.ctx.push_text(&mut self.cell_text, "\t", "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.cell_text, "\t", "text_bytes")?;
                 }
             }
             "line-break" => {
                 if self.in_cell {
-                    self.ctx.push_text(&mut self.cell_text, "\n", "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.cell_text, "\n", "text_bytes")?;
                 }
             }
             _ => {}
@@ -275,7 +280,8 @@ impl OdsReader {
             XmlEvent::End { name } => self.end_tag(&name)?,
             XmlEvent::Text(text) => {
                 if self.in_cell {
-                    self.ctx.push_text(&mut self.cell_text, &text, "text_bytes")?;
+                    self.ctx
+                        .push_text(&mut self.cell_text, &text, "text_bytes")?;
                 }
             }
         }

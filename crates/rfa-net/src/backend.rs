@@ -279,7 +279,10 @@ pub struct ReconnectPolicy {
 impl ReconnectPolicy {
     /// Create a new reconnect policy with the given configuration.
     pub fn new(config: NetConfig) -> Self {
-        Self { attempts: 0, config }
+        Self {
+            attempts: 0,
+            config,
+        }
     }
 
     /// Check if a reconnection should be attempted.

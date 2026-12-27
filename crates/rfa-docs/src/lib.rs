@@ -54,6 +54,7 @@ pub mod docx;
 pub mod epub;
 pub mod fb2;
 pub mod odp;
+pub mod ods;
 pub mod odt;
 pub mod pptx;
 pub mod rtf;
@@ -71,6 +72,7 @@ pub use limits::{
     HARD_MAX_TOTAL_BYTES,
 };
 pub use odp::OdpReader;
+pub use ods::OdsReader;
 pub use odt::OdtReader;
 pub use pptx::PptxReader;
 pub use rtf::RtfReader;
@@ -308,8 +310,8 @@ fn sniff_zip_kind(
         return Err(DocsError::Cancelled);
     }
     let file = File::open(path)?;
-    let archive = zip::ZipArchive::new(std::io::BufReader::new(file))
-        .map_err(zipdoc::map_zip_error)?;
+    let archive =
+        zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(zipdoc::map_zip_error)?;
     if archive.len() as u64 > limits.max_entries {
         return Err(DocsError::limit("entries", limits.max_entries));
     }
@@ -327,8 +329,7 @@ fn sniff_zip_kind(
         return Ok(DocumentKind::Epub);
     }
     if has("content.xml") {
-        let mimetype = zipdoc::read_entry_prefix(path, "mimetype", 128)?
-            .unwrap_or_default();
+        let mimetype = zipdoc::read_entry_prefix(path, "mimetype", 128)?.unwrap_or_default();
         let mimetype = String::from_utf8_lossy(&mimetype);
         if mimetype.contains("spreadsheet") {
             return Ok(DocumentKind::Ods);

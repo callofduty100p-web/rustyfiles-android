@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use crate::credentials::{
-    AuthMethod, CredentialHandle, Keystore as FullKeystore, KeystoreError,
-    KeystoreNoAndroid, SecretCredentials,
+    AuthMethod, CredentialHandle, Keystore as FullKeystore, KeystoreError, KeystoreNoAndroid,
+    SecretCredentials,
 };
 
 /// Pure Rust in-memory keystore that does not require `rfa-android`.
@@ -74,24 +74,26 @@ impl FullKeystore for InMemoryKeystore {
 
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
         let map = self.inner.lock().unwrap();
-        map.get(id).map(|sc| {
-            if let Some(pwd) = &sc.password {
-                SecretCredentials::new_password(pwd.clone())
-            } else if let Some(pem) = &sc.private_key_pem {
-                SecretCredentials::new_public_key(
-                    pem.clone(),
-                    sc.private_key_passphrase.clone(),
-                )
-            } else {
-                SecretCredentials::new_password("".into())
-            }
-        }).ok_or_else(|| format!("credential not found: {id}")
-.to_string())
+        map.get(id)
+            .map(|sc| {
+                if let Some(pwd) = &sc.password {
+                    SecretCredentials::new_password(pwd.clone())
+                } else if let Some(pem) = &sc.private_key_pem {
+                    SecretCredentials::new_public_key(
+                        pem.clone(),
+                        sc.private_key_passphrase.clone(),
+                    )
+                } else {
+                    SecretCredentials::new_password("".into())
+                }
+            })
+            .ok_or_else(|| format!("credential not found: {id}").to_string())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
         let mut map = self.inner.lock().unwrap();
-        map.remove(id).ok_or_else(|| format!("credential not found: {id}"))?;
+        map.remove(id)
+            .ok_or_else(|| format!("credential not found: {id}"))?;
         Ok(())
     }
 
@@ -107,8 +109,15 @@ impl FullKeystore for InMemoryKeystore {
 }
 
 impl KeystoreNoAndroid for InMemoryKeystore {
-    fn store(&self, handle: &CredentialHandle, secret: &SecretCredentials) -> Result<(), KeystoreError> {
-        let mut map = self.inner.lock().map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+    fn store(
+        &self,
+        handle: &CredentialHandle,
+        secret: &SecretCredentials,
+    ) -> Result<(), KeystoreError> {
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
         map.insert(
             handle.id.clone(),
             InMemoryStoredCredential {
@@ -124,31 +133,49 @@ impl KeystoreNoAndroid for InMemoryKeystore {
     }
 
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, KeystoreError> {
-        let map = self.inner.lock().map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
-        map.get(id).map(|sc| {
-            if let Some(pwd) = &sc.password {
-                SecretCredentials::new_password(pwd.clone())
-            } else if let Some(pem) = &sc.private_key_pem {
-                SecretCredentials::new_public_key(pem.clone(), sc.private_key_passphrase.clone())
-            } else {
-                SecretCredentials::new_password("".into())
-            }
-        }).ok_or_else(|| KeystoreError(format!("credential not found: {id}")))
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        map.get(id)
+            .map(|sc| {
+                if let Some(pwd) = &sc.password {
+                    SecretCredentials::new_password(pwd.clone())
+                } else if let Some(pem) = &sc.private_key_pem {
+                    SecretCredentials::new_public_key(
+                        pem.clone(),
+                        sc.private_key_passphrase.clone(),
+                    )
+                } else {
+                    SecretCredentials::new_password("".into())
+                }
+            })
+            .ok_or_else(|| KeystoreError(format!("credential not found: {id}")))
     }
 
     fn delete(&self, id: &str) -> Result<(), KeystoreError> {
-        let mut map = self.inner.lock().map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
-        map.remove(id).ok_or_else(|| KeystoreError(format!("credential not found: {id}")))?;
+        let mut map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        map.remove(id)
+            .ok_or_else(|| KeystoreError(format!("credential not found: {id}")))?;
         Ok(())
     }
 
     fn list(&self) -> Result<Vec<CredentialHandle>, KeystoreError> {
-        let map = self.inner.lock().map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
         Ok(map.values().map(|sc| sc.handle.clone()).collect())
     }
 
     fn exists(&self, id: &str) -> Result<bool, KeystoreError> {
-        let map = self.inner.lock().map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
+        let map = self
+            .inner
+            .lock()
+            .map_err(|e| KeystoreError(format!("keystore lock error: {e}")))?;
         Ok(map.contains_key(id))
     }
 }
@@ -203,21 +230,26 @@ impl FullKeystore for FakeKeystore {
 
     fn retrieve(&self, id: &str) -> Result<SecretCredentials, String> {
         let map = self.inner.lock().unwrap();
-        map.get(id).map(|sc| {
-            if let Some(pwd) = &sc.password {
-                SecretCredentials::new_password(pwd.clone())
-            } else if let Some(pem) = &sc.private_key_pem {
-                SecretCredentials::new_public_key(pem.clone(), sc.private_key_passphrase.clone())
-            } else {
-                SecretCredentials::new_password("".into())
-            }
-        }).ok_or_else(|| format!("credential not found: {id}")
-.to_string())
+        map.get(id)
+            .map(|sc| {
+                if let Some(pwd) = &sc.password {
+                    SecretCredentials::new_password(pwd.clone())
+                } else if let Some(pem) = &sc.private_key_pem {
+                    SecretCredentials::new_public_key(
+                        pem.clone(),
+                        sc.private_key_passphrase.clone(),
+                    )
+                } else {
+                    SecretCredentials::new_password("".into())
+                }
+            })
+            .ok_or_else(|| format!("credential not found: {id}").to_string())
     }
 
     fn delete(&self, id: &str) -> Result<(), String> {
         let mut map = self.inner.lock().unwrap();
-        map.remove(id).ok_or_else(|| format!("credential not found: {id}"))?;
+        map.remove(id)
+            .ok_or_else(|| format!("credential not found: {id}"))?;
         Ok(())
     }
 

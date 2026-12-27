@@ -2,7 +2,7 @@
 
 use std::io::Read;
 
-use encoding_rs::{CoderResult, UTF_16BE, UTF_16LE, UTF_8};
+use encoding_rs::{CoderResult, UTF_8, UTF_16BE, UTF_16LE};
 use rfa_api::CancelToken;
 
 use crate::ctx::{Ctx, check_cancel, map_io_error};

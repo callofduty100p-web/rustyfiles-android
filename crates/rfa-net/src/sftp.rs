@@ -29,7 +29,7 @@ use russh_sftp::client::error::Error as SftpError;
 use russh_sftp::protocol::FileType;
 
 use crate::NetLocation;
-use crate::credentials::{NetCredentials, KeystoreNoAndroid};
+use crate::credentials::{KeystoreNoAndroid, NetCredentials};
 use crate::error::{NetError, NetResult};
 use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 

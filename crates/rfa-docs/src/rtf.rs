@@ -162,7 +162,8 @@ pub struct RtfReader {
 impl RtfReader {
     pub(crate) fn new(path: &Path, ctx: Ctx) -> Result<Self, DocsError> {
         let file = File::open(path)?;
-        let limited: LimitedRead<File> = ctx.limited(file, ctx.limits.max_entry_bytes, "entry_bytes");
+        let limited: LimitedRead<File> =
+            ctx.limited(file, ctx.limits.max_entry_bytes, "entry_bytes");
         let mut source = ByteSource::new(Box::new(limited), &ctx);
         // Skip an optional UTF-8 BOM before "{\rtf".
         source.ensure(3)?;
@@ -280,9 +281,7 @@ impl RtfReader {
                             let lo = src.next()?.and_then(hex_digit);
                             match (hi, lo) {
                                 (Some(hi), Some(lo)) => Ok(Token::Hex((hi << 4) | lo)),
-                                _ => Err(DocsError::Malformed(
-                                    "rtf: invalid hex escape".into(),
-                                )),
+                                _ => Err(DocsError::Malformed("rtf: invalid hex escape".into())),
                             }
                         }
                         other => Ok(Token::Word {
@@ -456,11 +455,7 @@ impl RtfReader {
                     "emspace" | "enspace" | "qmspace" => self.push_char(' ')?,
                     "u" => {
                         if let Some(value) = param {
-                            let code = if value < 0 {
-                                value + 65536
-                            } else {
-                                value
-                            };
+                            let code = if value < 0 { value + 65536 } else { value };
                             let ch = char::from_u32(code as u32)
                                 .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
                                 .unwrap_or('\u{FFFD}');
@@ -482,8 +477,8 @@ impl RtfReader {
                     | "footerr" | "footerf" | "footnote" | "annotation" | "listtable"
                     | "listoverridetable" | "revtbl" | "rsidtbl" | "generator" | "xmlnstbl"
                     | "themedata" | "colorschememapping" | "latentstyles" | "datastore"
-                    | "fldinst" | "fldpriv" | "filetbl" | "pgdsctbl" | "nonshppict"
-                    | "shpinst" | "shprslt" | "shppict" => {
+                    | "fldinst" | "fldpriv" | "filetbl" | "pgdsctbl" | "nonshppict" | "shpinst"
+                    | "shprslt" | "shppict" => {
                         self.skip = true;
                     }
                     "pntext" | "listtext" => {
