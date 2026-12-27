@@ -323,26 +323,29 @@ pub fn file_extension_lower(name: &str) -> Option<String> {
     Some(ext.to_lowercase())
 }
 
+pub(crate) fn metadata_modified_ms(meta: &Metadata) -> Option<i64> {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_millis()).ok())
+}
+
 /// Validate and deduplicate a list of roots.
-/// If one root's path is a prefix of another enabled root's path (i.e.
-/// the shorter root is an ancestor directory of the longer one), the
-/// shorter root is disabled so its entries are not double‑counted.
-/// The input vector is modified in-place: any root whose path is a
-/// subdirectory of another enabled root has `enabled` set to `false`.
-pub(crate) fn dedupe_roots(mut roots: Vec<RootConfig>) {
+///
+/// If one enabled root is inside another enabled root, the nested root is
+/// disabled so its entries are not double-counted. Identical roots are also
+/// deduplicated. The input slice is updated in place.
+pub(crate) fn dedupe_roots(roots: &mut [RootConfig]) {
     let mut disabled: Vec<bool> = vec![false; roots.len()];
     for i in 0..roots.len() {
         if roots[i].enabled && !disabled[i] {
             for j in (i + 1)..roots.len() {
                 if roots[j].enabled && !disabled[j] {
-                    // Check if i's path is a prefix of j's path
-                    let prefix = &roots[i].location.path;
-                    let candidate = &roots[j].location.path;
-                    if candidate.starts_with(prefix) {
-                        // j is under i: disable j
+                    let a = &roots[i].location.path;
+                    let b = &roots[j].location.path;
+                    if b.starts_with(a) {
                         disabled[j] = true;
-                    } else if prefix.starts_with(candidate) {
-                        // i is under j: disable i and stop checking j
+                    } else if a.starts_with(b) {
                         disabled[i] = true;
                         break;
                     }
@@ -350,12 +353,18 @@ pub(crate) fn dedupe_roots(mut roots: Vec<RootConfig>) {
             }
         }
     }
-    for (i, &d) in disabled.iter().enumerate() {
+    for (i, d) in disabled.into_iter().enumerate() {
         if d {
             roots[i].enabled = false;
         }
     }
 }
+
+/// Bounded fingerprint of a directory for cache validation. Includes the
+/// directory's own mtime/size and sorted immediate children's names, mtimes
+/// and sizes (capped at `MAX_CHILDREN`). A nested change updates the immediate
+/// child directory's mtime, so deep changes normally invalidate the cache too.
+fn dir_fingerprint(dir: &Path) -> Option<u64> {
     const MAX_CHILDREN: usize = 512;
     // Gather metadata into a Vec so we can sort and hash consistently.
     let mut entries: Vec<(String, Option<i64>, u64)> = Vec::new();
@@ -364,35 +373,26 @@ pub(crate) fn dedupe_roots(mut roots: Vec<RootConfig>) {
         if let Some(mm) = metadata_modified_ms(&meta) {
             entries.push(("__dir_mtime".into(), Some(mm), 0));
         }
-        if let Some(size) = meta.len() {
-            entries.push(("__dir_size".into(), None, size));
-        }
+        entries.push(("__dir_size".into(), None, meta.len()));
     }
     // Read immediate children (name + mtime + size), capped at MAX_CHILDREN.
     if let Ok(reader) = fs::read_dir(dir) {
-        for entry_res in reader {
-            if let Ok(entry) = entry_res {
-                let name = entry
-                    .file_name()
-                    .to_string_lossy()
-                    .into_owned();
-                if name == "." || name == ".." {
+        for entry in reader.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name == "." || name == ".." {
+                continue;
+            }
+            let child_meta = match fs::symlink_metadata(entry.path()) {
+                Ok(m) => m,
+                Err(_) => {
+                    entries.push((name, None, 0));
                     continue;
                 }
-                let child_meta = match fs::symlink_metadata(entry.path()) {
-                    Ok(m) => m,
-                    Err(_) => {
-                        entries.push((name, None, 0));
-                        continue;
-                    }
-                };
-                let mtime = metadata_modified_ms(&child_meta);
-                let size = child_meta.len();
-                entries.push((name, mtime, size));
-            }
-            if entries.len() > MAX_CHILDREN + 2 {
-                // keep only the first MAX_CHILDREN + 2 (dir markers); excess entries
-                // are simply omitted from the fingerprint so the cost is bounded.
+            };
+            let mtime = metadata_modified_ms(&child_meta);
+            let size = child_meta.len();
+            entries.push((name, mtime, size));
+            if entries.len() >= MAX_CHILDREN + 2 {
                 break;
             }
         }
@@ -402,12 +402,7 @@ pub(crate) fn dedupe_roots(mut roots: Vec<RootConfig>) {
     // Compute a deterministic u64 hash by mixing all entry data.
     let mut h: u64 = 0;
     for (name, mtime, size) in &entries {
-        // Skip our own marker entries.
-        if name.starts_with("__dir_") {
-            continue;
-        }
         let name_bytes = name.as_bytes();
-        // Simple xxh3-like mixing using the golden ratio constant.
         h = h.wrapping_mul(0x9e3779b9).wrapping_add(name_bytes.len() as u64);
         for &b in name_bytes {
             h = h.wrapping_mul(0x9e3779b9).wrapping_add(b as u64);
@@ -723,11 +718,11 @@ impl Analyzer {
 
         // Dedupe nested roots: disable any root whose path is a subdirectory
         // of another enabled root, to avoid double‑counting.
-        let root_configs: Vec<RootConfig> = roots
+        let mut root_configs: Vec<RootConfig> = roots
             .iter()
             .map(|p| RootConfig::new(IndexLocation::new(BackendId(0), p.clone())))
             .collect();
-        dedupe_roots(root_configs.clone());
+        dedupe_roots(&mut root_configs);
         let enabled_roots: Vec<&RootConfig> = root_configs
             .iter()
             .filter(|rc| rc.enabled)

@@ -75,6 +75,7 @@ impl Default for DuplicateConfig {
             max_depth: 64,
             max_groups: 10_000,
             max_hash_bytes: None,
+            max_size_buckets: 0,
             exclusions: Vec::new(),
             progress_every: 1024,
         }
@@ -596,10 +597,6 @@ impl DuplicateFinder {
             Ok(f) => f,
             Err(_) => return HashOutcome::Io,
         };
-        // Record initial mtime for change detection.
-        let initial_mtime = initial_meta.modified()
-            .ok()
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64);
         let mut hasher = blake3::Hasher::new();
         let chunk = self.config.chunk_bytes.max(1);
         let mut buf = vec![0u8; chunk];
@@ -755,9 +752,7 @@ pub fn compute_image_phash(
     use image::ImageReader;
     use image::imageops::FilterType;
 
-    let reader = ImageReader::open(path)
-        .map_err(|e| ImageHashError::Io(e.to_string()))?
-        .with_guessed_format()?;
+    let reader = ImageReader::open(path)?.with_guessed_format()?;
     let (w, h) = reader
         .into_dimensions()
         .map_err(|e| ImageHashError::Decode(e.to_string()))?;
@@ -768,7 +763,8 @@ pub fn compute_image_phash(
             max: max_decode_pixels,
         });
     }
-    let img = reader
+    let img = ImageReader::open(path)?
+        .with_guessed_format()?
         .decode()
         .map_err(|e| ImageHashError::Decode(e.to_string()))?;
     // Convert to grayscale luminance.

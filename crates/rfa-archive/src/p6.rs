@@ -1,9 +1,9 @@
 //! P1 additions: bounded streaming entry extraction to a writer, archive integrity
 //! verification and compression-ratio helpers. All work is blocking and cancellable.
 
-use crate::{ArchiveLimits, Cancelled, Options, Progress, list_with_limits, open_entry_with_limits};
+use crate::{ArchiveLimits, Cancelled, Options, Progress, list_with_limits};
 use anyhow::{Context, Result};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 /// Result of [`verify_archive_with_limits`].
@@ -65,7 +65,44 @@ pub fn verify_archive_with_limits(
     progress: &mut dyn FnMut(Progress),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<VerifyReport> {
-    crate::stream::verify_archive_with_limits(path, opts, limits, progress, cancelled)
+    let entries = list_with_limits(path, opts, limits)?;
+    let total: u64 = entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
+    let mut report = VerifyReport {
+        entries: entries.len(),
+        files: 0,
+        bytes: 0,
+    };
+
+    for e in &entries {
+        if cancelled() {
+            return Err(Cancelled.into());
+        }
+        if e.is_dir {
+            continue;
+        }
+        // Stream the entry directly into a sink (no whole-entry Vec), using
+        // the remaining cumulative write budget as this entry's cap.
+        let mut entry_limits = *limits;
+        entry_limits.max_write_bytes = limits.max_write_bytes.saturating_sub(report.bytes);
+        let n = crate::stream::extract_entry_to_writer_stream(
+            path,
+            &e.path,
+            opts,
+            &entry_limits,
+            &mut std::io::sink(),
+            &mut |_| {},
+            cancelled,
+        )
+        .with_context(|| format!("verifying {}", e.path))?;
+        report.bytes = report.bytes.saturating_add(n);
+        report.files += 1;
+        progress(Progress {
+            done_bytes: report.bytes,
+            total_bytes: total.max(report.bytes),
+            current: e.path.clone(),
+        });
+    }
+    Ok(report)
 }
 
 /// Compute compressed/uncompressed ratio for an archive within `limits`.
