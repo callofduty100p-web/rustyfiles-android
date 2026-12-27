@@ -415,6 +415,18 @@ mod tests {
         state.dispatch("navigate", "search", "", false);
         assert!(state.real_search.pending.is_some());
         assert_eq!(state.real_search.debounce_ticks, SEARCH_DEBOUNCE_TICKS);
+
+        // Leaving while the replacement search is in flight cancels it.
+        assert!(!state.real_search_wants_dispatch());
+        for _ in 0..SEARCH_DEBOUNCE_TICKS {
+            state.tick_real_search();
+        }
+        assert!(state.take_ready_real_search().is_some());
+        state.dispatch("navigate", "home", "", false);
+        assert_eq!(state.route, AppRoute::Home);
+        assert!(state.real_search.cancel_requested);
+        assert!(state.real_search.inflight_tag.is_none());
+        assert!(state.real_search.pending.is_none());
     }
 
     #[test]
