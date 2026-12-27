@@ -413,7 +413,6 @@ impl PairingSession {
         self.token.mark_used();
         self.completed = true;
     }
-
 }
 
 // ---------------------------------------------------------------------
@@ -641,7 +640,9 @@ fn read_line_bounded(
                 }
             }
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(e) if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock => {
+            Err(e)
+                if e.kind() == io::ErrorKind::TimedOut || e.kind() == io::ErrorKind::WouldBlock =>
+            {
                 return Err(HttpResponse::error(408, "Request timeout"));
             }
             Err(_) => return Err(HttpResponse::error(400, "Malformed request")),
@@ -656,6 +657,7 @@ fn read_request_head(
     let Some(first) = read_line_bounded(reader, MAX_HEADER_LINE)? else {
         return Ok(None);
     };
+    let first_len = first.len();
     let line = String::from_utf8(first)
         .map_err(|_| HttpResponse::error(400, "Request line is not valid UTF-8"))?;
     let mut parts = line.split_whitespace();
@@ -685,7 +687,7 @@ fn read_request_head(
     }
 
     let mut headers: Vec<(String, String)> = Vec::new();
-    let mut header_bytes = first.len() + 2;
+    let mut header_bytes = first_len + 2;
     for _ in 0..MAX_HEADER_LINES {
         let raw = read_line_bounded(reader, MAX_HEADER_LINE)?
             .ok_or_else(|| HttpResponse::error(400, "Truncated headers"))?;
@@ -964,7 +966,8 @@ impl Drop for TempGuard {
 
 fn create_temp_file(root: &Path) -> Result<(PathBuf, File), UploadError> {
     for _ in 0..8 {
-        let suffix = random_hex(12).map_err(|e| UploadError::Io(io::Error::other(e.to_string())))?;
+        let suffix =
+            random_hex(12).map_err(|e| UploadError::Io(io::Error::other(e.to_string())))?;
         let path = root.join(format!(".rfa-upload-{suffix}.tmp"));
         match OpenOptions::new().write(true).create_new(true).open(&path) {
             Ok(file) => return Ok((path, file)),
@@ -1102,10 +1105,7 @@ fn parse_content_disposition(value: &str) -> (String, Option<String>, Option<Str
             "filename" => filename = Some(val),
             "filename*" => {
                 // RFC 5987: charset'lang'percent-encoded-value
-                let encoded = val
-                    .splitn(3, '\'')
-                    .nth(2)
-                    .unwrap_or(val.as_str());
+                let encoded = val.splitn(3, '\'').nth(2).unwrap_or(val.as_str());
                 if let Some(decoded) = percent_decode(encoded) {
                     filename_extended = Some(decoded);
                 }
@@ -1113,11 +1113,7 @@ fn parse_content_disposition(value: &str) -> (String, Option<String>, Option<Str
             _ => {}
         }
     }
-    (
-        disposition,
-        name,
-        filename_extended.or(filename),
-    )
+    (disposition, name, filename_extended.or(filename))
 }
 
 /// Parse the boundary parameter from `multipart/form-data; boundary=...`.
@@ -1207,7 +1203,9 @@ fn copy_part_until_boundary(
         if let Some(idx) = find_subslice(avail, delim) {
             if avail.len() < idx + need {
                 if body.eof {
-                    return Err(UploadError::BadRequest("Truncated multipart boundary".into()));
+                    return Err(UploadError::BadRequest(
+                        "Truncated multipart boundary".into(),
+                    ));
                 }
                 body.fill_more()?;
                 continue;
@@ -1282,7 +1280,9 @@ fn read_part_headers(body: &mut BodyReader<'_>) -> Result<Vec<(String, String)>,
         let line = body.read_crlf_line(MAX_HEADER_LINE)?;
         total += line.len() + 2;
         if total > MAX_HEADER_BYTES / 4 {
-            return Err(UploadError::BadRequest("Multipart headers too large".into()));
+            return Err(UploadError::BadRequest(
+                "Multipart headers too large".into(),
+            ));
         }
         if line.is_empty() {
             return Ok(headers);
@@ -1360,9 +1360,7 @@ fn process_multipart(
 
             if let Some(filename) = filename {
                 if filename.is_empty() || !validate_filename(&filename) {
-                    return Err(UploadError::BadRequest(
-                        "Invalid or unsafe filename".into(),
-                    ));
+                    return Err(UploadError::BadRequest("Invalid or unsafe filename".into()));
                 }
                 // Defence in depth: sanitize_path also verifies no path escape/symlink.
                 let sanitized = sanitize_path(&root, &filename)
@@ -1697,7 +1695,13 @@ fn token_page(
     let action_token = supplied_token
         .filter(|t| !t.is_empty())
         .map(|t| escape_html(t))
-        .unwrap_or_else(|| if peer_is_loopback { token_html.clone() } else { String::new() });
+        .unwrap_or_else(|| {
+            if peer_is_loopback {
+                token_html.clone()
+            } else {
+                String::new()
+            }
+        });
     let token_display = if peer_is_loopback {
         format!("<p>One-time token: <code>{token_html}</code></p>")
     } else {
@@ -1882,9 +1886,7 @@ fn route_request(
                     Ok(g) => g,
                     Err(_) => return HttpResponse::error(500, "Session state unavailable"),
                 };
-                if guard.token.is_used()
-                    || guard.token.is_in_flight()
-                    || guard.token.is_uploading()
+                if guard.token.is_used() || guard.token.is_in_flight() || guard.token.is_uploading()
                 {
                     return HttpResponse::error(410, "Token is no longer usable");
                 }
@@ -2125,16 +2127,8 @@ mod tests {
         );
         let len = body.len() as u64;
         let mut reader = body.as_bytes();
-        let err = process_multipart(
-            &mut reader,
-            len,
-            boundary,
-            dir.path(),
-            1024,
-            1024,
-            &session,
-        )
-        .unwrap_err();
+        let err = process_multipart(&mut reader, len, boundary, dir.path(), 1024, 1024, &session)
+            .unwrap_err();
         assert!(matches!(err, UploadError::BadRequest(_)));
         assert!(!dir.path().parent().unwrap().join("outside.txt").exists());
         let entries: Vec<_> = fs::read_dir(dir.path()).unwrap().collect();
@@ -2236,7 +2230,8 @@ mod tests {
     #[test]
     fn http_loopback_upload_and_replay_rejected() {
         let dir = tempfile::tempdir().unwrap();
-        let receiver = Arc::new(HttpReceiver::new(0, dir.path().to_path_buf(), 1024 * 1024).unwrap());
+        let receiver =
+            Arc::new(HttpReceiver::new(0, dir.path().to_path_buf(), 1024 * 1024).unwrap());
         let port = receiver.port();
         let token = receiver.token_string().unwrap();
         let addr = receiver.receiver_addr();

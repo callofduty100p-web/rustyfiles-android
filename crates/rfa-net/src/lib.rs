@@ -55,20 +55,16 @@ mod ftp;
 pub use backend::{NetBackend, NetLocation, NetScheme};
 
 #[cfg(feature = "net")]
-pub use credentials::{AuthMethod, CredentialHandle, Keystore, NetCredentials, SecretCredentials};
+pub use credentials::{
+    AuthMethod, CredentialHandle, Keystore, KeystoreError, KeystoreNoAndroid, NetCredentials,
+    SecretCredentials,
+};
 
 #[cfg(feature = "net")]
 pub use error::{NetError, NetResult};
 
 #[cfg(feature = "net")]
-pub use keystore::{InMemoryKeystore, AndroidKeystore, FakeKeystore};
-
-/// Keystore backend that does not require the `rfa-android` dependency.
-///
-/// Use `InMemoryKeystore` for a pure-Rust, no-external-deps implementation.
-/// Implements `KeystoreNoAndroid` for use in environments where the Android
-/// JNI bridge is unavailable (host tests, headless CI, etc.).
-pub use credentials::KeystoreNoAndroid;
+pub use keystore::{FakeKeystore, InMemoryKeystore};
 
 /// Re-export the net feature status for compile-time checks.
 #[cfg(feature = "net")]
