@@ -42,6 +42,7 @@ pub struct JobHandle {
     total_bytes: Arc<AtomicU64>,
     last_progress: Arc<Mutex<Instant>>,
     error: Arc<Mutex<Option<String>>>,
+    center_job_id: Arc<Mutex<Option<rfa_api::JobId>>>,
 }
 
 fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -60,7 +61,19 @@ impl JobHandle {
             total_bytes: Arc::new(AtomicU64::new(0)),
             last_progress: Arc::new(Mutex::new(Instant::now())),
             error: Arc::new(Mutex::new(None)),
+            center_job_id: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Associates this handle with an Operation Center job id (additive bridge
+    /// used by `OperationsEngine::with_operation_center`).
+    pub fn attach_center_job(&self, id: rfa_api::JobId) {
+        *lock_unpoisoned(&self.center_job_id) = Some(id);
+    }
+
+    /// Returns the Operation Center job id when the engine registered this job.
+    pub fn center_job_id(&self) -> Option<rfa_api::JobId> {
+        *lock_unpoisoned(&self.center_job_id)
     }
 
     pub fn pause(&self) -> OpResult<()> {

@@ -173,6 +173,64 @@ impl std::str::FromStr for ConflictPolicy {
     }
 }
 
+/// Plan type for handling conflicts during batch operations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConflictPlan {
+    /// Apply the same policy to every conflict (already done via apply_to_all).
+    ApplyToAll,
+    /// Compare sources and destinations before deciding.
+    Compare,
+    /// Merge directories instead of replacing them.
+    Merge,
+}
+
+impl ConflictPlan {
+    /// Returns a human-readable label for the UI.
+    pub fn label(self) -> &'static str {
+        match self {
+            ConflictPlan::ApplyToAll => "Apply to All",
+            ConflictPlan::Compare => "Compare",
+            ConflictPlan::Merge => "Merge Folders",
+        }
+    }
+
+    /// Returns whether this plan type supports a default per-item policy.
+    pub fn supports_default_policy(self) -> bool {
+        matches!(self, ConflictPlan::ApplyToAll | ConflictPlan::Compare)
+    }
+}
+
+/// Result of comparing two conflicting entries for the Compare plan.
+#[derive(Debug, Clone)]
+pub struct ConflictComparison {
+    pub source_path: std::path::PathBuf,
+    pub dest_path: std::path::PathBuf,
+    pub source_size: u64,
+    pub dest_size: u64,
+    pub source_modified_ms: i64,
+    pub dest_modified_ms: i64,
+    pub source_kind: rfa_api::Kind,
+    pub dest_kind: rfa_api::Kind,
+}
+
+impl ConflictComparison {
+    pub fn newer(&self) -> Option<&std::path::PathBuf> {
+        match self.source_modified_ms.cmp(&self.dest_modified_ms) {
+            std::cmp::Ordering::Greater => Some(&self.source_path),
+            std::cmp::Ordering::Less => Some(&self.dest_path),
+            std::cmp::Ordering::Equal => None,
+        }
+    }
+
+    pub fn larger(&self) -> Option<&std::path::PathBuf> {
+        match self.source_size.cmp(&self.dest_size) {
+            std::cmp::Ordering::Greater => Some(&self.source_path),
+            std::cmp::Ordering::Less => Some(&self.dest_path),
+            std::cmp::Ordering::Equal => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -247,5 +305,38 @@ mod tests {
 
         let result2 = resolver.resolve(&path2, false).unwrap();
         assert_eq!(result2, Some(path2.clone()));
+    }
+
+    #[test]
+    fn test_conflict_plan_labels() {
+        assert_eq!(ConflictPlan::ApplyToAll.label(), "Apply to All");
+        assert_eq!(ConflictPlan::Compare.label(), "Compare");
+        assert_eq!(ConflictPlan::Merge.label(), "Merge Folders");
+        assert!(ConflictPlan::ApplyToAll.supports_default_policy());
+        assert!(ConflictPlan::Compare.supports_default_policy());
+        assert!(!ConflictPlan::Merge.supports_default_policy());
+    }
+
+    #[test]
+    fn test_conflict_comparison_newer() {
+        let comp = ConflictComparison {
+            source_path: std::path::PathBuf::from("/src/a.txt"),
+            dest_path: std::path::PathBuf::from("/dst/a.txt"),
+            source_size: 100,
+            dest_size: 200,
+            source_modified_ms: 2000,
+            dest_modified_ms: 1000,
+            source_kind: rfa_api::Kind::File,
+            dest_kind: rfa_api::Kind::File,
+        };
+        assert_eq!(comp.newer(), Some(&std::path::PathBuf::from("/src/a.txt")));
+        assert_eq!(comp.larger(), Some(&std::path::PathBuf::from("/dst/a.txt")));
+
+        let comp_equal = ConflictComparison {
+            source_modified_ms: 1000,
+            dest_modified_ms: 1000,
+            ..comp
+        };
+        assert!(comp_equal.newer().is_none());
     }
 }
