@@ -3,8 +3,9 @@
 use rfa_vault::crypto::sha256_hex;
 use rfa_vault::{
     BACKUP_STATE_DIR, BackupEngine, BackupError, BackupKind, BackupProfile, ConflictKind,
-    ConflictPolicy, ConflictResolution, PlanAction, RestoreOptions, Side, SyncMode, SyncPlan,
-    TrashReason, TrashSink, Transform, load_manifest, manifest_path,
+    ConflictPolicy, ConflictResolution, NoopRestoreControl, PlanAction, RestoreControl,
+    RestoreOptions, SecretKey32, Side, SyncMode, SyncPlan, Transform, TrashReason, TrashSink,
+    load_manifest, load_manifest_authenticated, manifest_mac_path, manifest_path,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -85,7 +86,9 @@ fn copy_actions(plan: &SyncPlan) -> Vec<(String, bool)> {
         .actions
         .iter()
         .filter_map(|action| match action {
-            PlanAction::Copy { path, overwrite, .. } => Some((path.clone(), *overwrite)),
+            PlanAction::Copy {
+                path, overwrite, ..
+            } => Some((path.clone(), *overwrite)),
             _ => None,
         })
         .collect();
@@ -196,7 +199,9 @@ impl Transform for OtherIdTransform {
 fn transform_bytes(transform: &dyn Transform, plain: &[u8]) -> Vec<u8> {
     let mut input: &[u8] = plain;
     let mut out = Vec::new();
-    transform.encode(&mut input, &mut out).expect("transform encode");
+    transform
+        .encode(&mut input, &mut out)
+        .expect("transform encode");
     out
 }
 
@@ -244,10 +249,17 @@ fn one_way_backup_incremental_manifest_and_verified_restore() {
     assert!(!plan.has_unresolved_conflicts());
     assert_eq!(
         copy_actions(&plan),
-        vec![("a.txt".to_string(), false), ("dir/b.bin".to_string(), false), ("empty.dat".to_string(), false)]
+        vec![
+            ("a.txt".to_string(), false),
+            ("dir/b.bin".to_string(), false),
+            ("empty.dat".to_string(), false)
+        ]
     );
     assert_eq!(plan.manifest.entries.len(), 3);
-    assert_eq!(plan.manifest.entries["a.txt"].sha256, sha256_hex(b"alpha v1"));
+    assert_eq!(
+        plan.manifest.entries["a.txt"].sha256,
+        sha256_hex(b"alpha v1")
+    );
     assert_eq!(plan.manifest.entries["dir/b.bin"].sha256, sha256_hex(&big));
     assert_eq!(plan.manifest.entries["empty.dat"].sha256, sha256_hex(b""));
     assert!(plan.manifest.entries.get("skip.tmp").is_none());
@@ -265,7 +277,9 @@ fn one_way_backup_incremental_manifest_and_verified_restore() {
     assert_eq!(tree["empty.dat"], b"");
     assert!(!dst.join("skip.tmp").exists());
     assert!(!dst.join("excluded").exists());
-    let stored = load_manifest(&dst).expect("load manifest").expect("manifest");
+    let stored = load_manifest(&dst)
+        .expect("load manifest")
+        .expect("manifest");
     assert_eq!(stored.entries.len(), 3);
     assert!(stored.entries["a.txt"].source_mtime_ns > 0);
     assert!(stored.entries["a.txt"].dest_mtime_ns > 0);
@@ -279,19 +293,26 @@ fn one_way_backup_incremental_manifest_and_verified_restore() {
     assert_eq!(summary2.copy, 2);
     assert_eq!(summary2.overwrite, 1);
     assert_eq!(summary2.unchanged, 1, "empty.dat is unchanged");
-    assert_eq!(summary2.forget, 1, "deleted source file drops from manifest");
+    assert_eq!(
+        summary2.forget, 1,
+        "deleted source file drops from manifest"
+    );
     assert_eq!(
         copy_actions(&plan2),
         vec![("a.txt".to_string(), true), ("new.txt".to_string(), false)]
     );
-    assert!(plan2
-        .actions
-        .iter()
-        .any(|action| matches!(action, PlanAction::Unchanged { path } if path == "empty.dat")));
-    assert!(plan2
-        .actions
-        .iter()
-        .any(|action| matches!(action, PlanAction::Forget { path } if path == "dir/b.bin")));
+    assert!(
+        plan2
+            .actions
+            .iter()
+            .any(|action| matches!(action, PlanAction::Unchanged { path } if path == "empty.dat"))
+    );
+    assert!(
+        plan2
+            .actions
+            .iter()
+            .any(|action| matches!(action, PlanAction::Forget { path } if path == "dir/b.bin"))
+    );
     let report2 = engine.apply(&p, &plan2).expect("apply2");
     assert_eq!(report2.copied.len(), 2);
     assert_eq!(report2.forgotten, 1);
@@ -341,7 +362,10 @@ fn one_way_backup_incremental_manifest_and_verified_restore() {
         .restore(&p, &restore_dir, &RestoreOptions { overwrite: true })
         .expect("restore with overwrite");
     assert_eq!(overwritten.restored.len(), 3);
-    assert_eq!(read_tree(&restore_dir)["a.txt"], b"alpha v2 with more bytes");
+    assert_eq!(
+        read_tree(&restore_dir)["a.txt"],
+        b"alpha v2 with more bytes"
+    );
     assert_eq!(read_tree(&restore_dir), restored_tree);
 
     // Selected-path restore into a fresh directory.
@@ -382,13 +406,19 @@ fn one_way_backup_incremental_manifest_and_verified_restore() {
         matches!(&tamper_result, Err(BackupError::ChecksumMismatch { .. })),
         "unexpected tamper restore result: {tamper_result:?}"
     );
-    assert!(!fresh_dir.join("a.txt").exists(), "failed restore must not create a.txt");
+    assert!(
+        !fresh_dir.join("a.txt").exists(),
+        "failed restore must not create a.txt"
+    );
     let leftover = if fresh_dir.exists() {
         fs::read_dir(&fresh_dir).expect("read fresh dir").count()
     } else {
         0
     };
-    assert_eq!(leftover, 0, "failed restore must leave no temp or partial files");
+    assert_eq!(
+        leftover, 0,
+        "failed restore must leave no temp or partial files"
+    );
     fs::write(&backup_a, &original_a).expect("restore backup a");
     engine
         .restore(&p, &fresh_dir, &RestoreOptions::default())
@@ -443,12 +473,22 @@ fn profile_include_exclude_patterns_are_applied() {
     // and does not delete destination files.
     let mut p_excluded = p.clone();
     p_excluded.include = vec!["*.jpg".into()];
-    let plan2 = engine.plan(&p_excluded).expect("plan with changed includes");
+    let plan2 = engine
+        .plan(&p_excluded)
+        .expect("plan with changed includes");
     assert!(plan2.summary().copy == 0);
-    engine.apply(&p_excluded, &plan2).expect("apply changed includes");
-    assert!(dst.join("docs/a.pdf").exists(), "excluded files are not deleted");
+    engine
+        .apply(&p_excluded, &plan2)
+        .expect("apply changed includes");
+    assert!(
+        dst.join("docs/a.pdf").exists(),
+        "excluded files are not deleted"
+    );
     let stored = load_manifest(&dst).expect("load").expect("manifest");
-    assert!(stored.entries.contains_key("docs/a.pdf"), "excluded manifest entries are preserved");
+    assert!(
+        stored.entries.contains_key("docs/a.pdf"),
+        "excluded manifest entries are preserved"
+    );
     assert!(stored.entries.contains_key("docs/sub/b.pdf"));
 }
 
@@ -490,9 +530,18 @@ fn mirror_deletions_are_routed_to_trash_and_never_direct_delete() {
     // Without a trash sink, applying fails before changing or deleting anything.
     let refused = no_trash.apply(&p, &plan);
     assert!(matches!(refused, Err(BackupError::NoTrashSink)));
-    assert_eq!(fs::read(dst.join("extra/stale.txt")).expect("read stale"), b"stale data");
-    assert_eq!(fs::read(dst.join("keep.txt")).expect("read keep"), b"old keep");
-    assert!(!manifest_path(&dst).exists(), "refused apply must not write a manifest");
+    assert_eq!(
+        fs::read(dst.join("extra/stale.txt")).expect("read stale"),
+        b"stale data"
+    );
+    assert_eq!(
+        fs::read(dst.join("keep.txt")).expect("read keep"),
+        b"old keep"
+    );
+    assert!(
+        !manifest_path(&dst).exists(),
+        "refused apply must not write a manifest"
+    );
 
     // With a trash sink, the plan applies and deletions land in trash.
     let trash = Arc::new(TestTrash::new(trash_dir.clone()));
@@ -506,7 +555,10 @@ fn mirror_deletions_are_routed_to_trash_and_never_direct_delete() {
     assert_eq!(moved.len(), 1);
     assert_eq!(moved[0].0, dst.join("extra/stale.txt"));
     assert_eq!(fs::read(&moved[0].1).expect("read trashed"), b"stale data");
-    assert!(!moved[0].0.exists(), "original path must be moved, not copied");
+    assert!(
+        !moved[0].0.exists(),
+        "original path must be moved, not copied"
+    );
 
     // Deleting a source file in mirror mode trashes the destination copy.
     fs::remove_file(src.join("sub/also.txt")).expect("remove source file");
@@ -663,8 +715,14 @@ fn two_way_sync_detects_conflicts_and_propagates_changes() {
         BackupError::UnresolvedConflict { ref path, kind: ConflictKind::BothChanged }
             if path.as_str() == "shared.txt"
     ));
-    assert_eq!(fs::read(src.join("shared.txt")).expect("read src shared"), b"source edit of shared");
-    assert_eq!(fs::read(dst.join("shared.txt")).expect("read dst shared"), b"dest edit of shared");
+    assert_eq!(
+        fs::read(src.join("shared.txt")).expect("read src shared"),
+        b"source edit of shared"
+    );
+    assert_eq!(
+        fs::read(dst.join("shared.txt")).expect("read dst shared"),
+        b"dest edit of shared"
+    );
 
     // ConflictPolicy::Skip reports and skips the conflict, keeping the base manifest entry so
     // the conflict is still detected on the next run.
@@ -683,14 +741,22 @@ fn two_way_sync_detects_conflicts_and_propagates_changes() {
     )));
     assert!(!plan_skip.has_unresolved_conflicts());
     let report_skip = skip_engine.apply(&p, &plan_skip).expect("skip apply");
-    assert_eq!(report_skip.conflicts_skipped, vec!["shared.txt".to_string()]);
+    assert_eq!(
+        report_skip.conflicts_skipped,
+        vec!["shared.txt".to_string()]
+    );
     assert!(report_skip.copied.is_empty());
-    assert_eq!(fs::read(src.join("shared.txt")).expect("read src shared"), b"source edit of shared");
-    assert_eq!(fs::read(dst.join("shared.txt")).expect("read dst shared"), b"dest edit of shared");
+    assert_eq!(
+        fs::read(src.join("shared.txt")).expect("read src shared"),
+        b"source edit of shared"
+    );
+    assert_eq!(
+        fs::read(dst.join("shared.txt")).expect("read dst shared"),
+        b"dest edit of shared"
+    );
     let after_manifest = load_manifest(&dst).expect("load after").expect("manifest");
     assert_eq!(
-        after_manifest.entries["shared.txt"].sha256,
-        before_manifest.entries["shared.txt"].sha256,
+        after_manifest.entries["shared.txt"].sha256, before_manifest.entries["shared.txt"].sha256,
         "skipped conflict must keep the base entry"
     );
     let replan = skip_engine.plan(&p).expect("replan");
@@ -709,14 +775,22 @@ fn two_way_sync_detects_conflicts_and_propagates_changes() {
     )));
     prefer_src.apply(&p, &plan_prefer).expect("prefer apply");
     assert_eq!(read_tree(&src), read_tree(&dst));
-    assert_eq!(fs::read(src.join("shared.txt")).expect("read src shared"), b"source edit of shared");
-    assert_eq!(fs::read(dst.join("shared.txt")).expect("read dst shared"), b"source edit of shared");
+    assert_eq!(
+        fs::read(src.join("shared.txt")).expect("read src shared"),
+        b"source edit of shared"
+    );
+    assert_eq!(
+        fs::read(dst.join("shared.txt")).expect("read dst shared"),
+        b"source edit of shared"
+    );
 
     // Deletion conflict: modify on source, delete on destination, in two-way mode.
     write_file(&src, "gone.txt", b"gone base");
     let plan_sync_gone = prefer_src.plan(&p).expect("sync gone plan");
     assert_eq!(plan_sync_gone.summary().copy, 1);
-    prefer_src.apply(&p, &plan_sync_gone).expect("sync gone apply");
+    prefer_src
+        .apply(&p, &plan_sync_gone)
+        .expect("sync gone apply");
     assert!(dst.join("gone.txt").exists());
     write_file(&src, "gone.txt", b"source edited before dest deleted");
     fs::remove_file(dst.join("gone.txt")).expect("delete dest gone");
@@ -751,7 +825,9 @@ fn two_way_sync_detects_conflicts_and_propagates_changes() {
             ..
         } if path.as_str() == "gone.txt"
     )));
-    prefer_src.apply(&p, &plan_restore_gone).expect("apply restore gone");
+    prefer_src
+        .apply(&p, &plan_restore_gone)
+        .expect("apply restore gone");
     assert_eq!(read_tree(&src), read_tree(&dst));
     assert_eq!(
         fs::read(dst.join("gone.txt")).expect("read dst gone"),
@@ -786,19 +862,28 @@ fn transform_hook_encodes_destination_payloads_and_verifies_restore() {
     assert_eq!(stored_b.len(), 5 + big.len());
     let manifest = load_manifest(&dst).expect("load").expect("manifest");
     assert_eq!(manifest.transform.as_deref(), Some("test-xor-v1"));
-    assert_eq!(manifest.entries["a.txt"].sha256, sha256_hex(b"alpha plaintext content"));
+    assert_eq!(
+        manifest.entries["a.txt"].sha256,
+        sha256_hex(b"alpha plaintext content")
+    );
     assert_eq!(manifest.entries["sub/b.bin"].sha256, sha256_hex(&big));
 
     // A different engine (plain, or another transform id) is rejected for plan/restore.
     let plain_engine = BackupEngine::new();
     assert!(matches!(
         plain_engine.plan(&p),
-        Err(BackupError::TransformMismatch { expected: Some(_), actual: None })
+        Err(BackupError::TransformMismatch {
+            expected: Some(_),
+            actual: None
+        })
     ));
     let other_transform = BackupEngine::new().with_transform(Arc::new(OtherIdTransform));
     assert!(matches!(
         other_transform.plan(&p),
-        Err(BackupError::TransformMismatch { expected: Some(_), actual: Some(_) })
+        Err(BackupError::TransformMismatch {
+            expected: Some(_),
+            actual: Some(_)
+        })
     ));
     let no_transform_restore = tmp.path().join("no-transform-restore");
     assert!(matches!(
@@ -842,15 +927,23 @@ fn transform_hook_encodes_destination_payloads_and_verifies_restore() {
         PlanAction::Copy { path, from: Side::Destination, to: Side::Source, overwrite: true, .. }
             if path.as_str() == "sub/b.bin"
     )));
-    engine.apply(&p2way, &plan_tw).expect("two-way transform apply");
-    assert_eq!(fs::read(src.join("sub/b.bin")).expect("read source b"), changed_b);
+    engine
+        .apply(&p2way, &plan_tw)
+        .expect("two-way transform apply");
+    assert_eq!(
+        fs::read(src.join("sub/b.bin")).expect("read source b"),
+        changed_b
+    );
     assert_eq!(
         fs::read(dst.join("sub/b.bin")).expect("read stored b"),
         transform_bytes(transform.as_ref(), &changed_b),
         "destination stays encoded"
     );
     let manifest_tw = load_manifest(&dst).expect("load tw").expect("manifest tw");
-    assert_eq!(manifest_tw.entries["sub/b.bin"].sha256, sha256_hex(&changed_b));
+    assert_eq!(
+        manifest_tw.entries["sub/b.bin"].sha256,
+        sha256_hex(&changed_b)
+    );
 
     // Corrupted encoded backup payload: restore fails verification and leaves no output.
     let mut corrupt = fs::read(dst.join("a.txt")).expect("read stored a");
@@ -863,10 +956,249 @@ fn transform_hook_encodes_destination_payloads_and_verifies_restore() {
         "unexpected corrupt restore result: {bad_restore:?}"
     );
     let leftover = if bad_restore_dir.exists() {
-        fs::read_dir(&bad_restore_dir).expect("read bad dir").count()
+        fs::read_dir(&bad_restore_dir)
+            .expect("read bad dir")
+            .count()
     } else {
         0
     };
-    assert_eq!(leftover, 0, "corrupt restore must leave no destination or temp files");
+    assert_eq!(
+        leftover, 0,
+        "corrupt restore must leave no destination or temp files"
+    );
     assert!(temp_files_in(tmp.path()).is_empty());
+}
+
+fn manifest_key() -> SecretKey32 {
+    SecretKey32::from_bytes([0x5Au8; 32])
+}
+
+#[test]
+fn manifest_hmac_authentication_detects_tampering_and_missing_tag() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src = tmp.path().join("source");
+    let dst = tmp.path().join("backup");
+    let restore_dir = tmp.path().join("restore");
+    fs::create_dir_all(&src).expect("src");
+    write_file(&src, "a.txt", b"alpha");
+    write_file(&src, "sub/b.bin", &sample(4096));
+    let p = profile("signed", &src, &dst, SyncMode::OneWay);
+    let engine = BackupEngine::new().with_manifest_key(manifest_key());
+
+    // First run creates the manifest and its detached HMAC tag.
+    let plan = engine.plan(&p).expect("plan");
+    engine.apply(&p, &plan).expect("apply");
+    let manifest_file = manifest_path(&dst);
+    let mac_file = manifest_mac_path(&dst);
+    assert!(manifest_file.exists());
+    assert!(mac_file.exists());
+    let verified = load_manifest_authenticated(&dst, &manifest_key())
+        .expect("verified load")
+        .expect("manifest present");
+    assert_eq!(verified.entries.len(), 2);
+    // The legacy unauthenticated loader remains available and reads the same JSON.
+    assert_eq!(
+        load_manifest(&dst).expect("legacy load"),
+        Some(verified.clone())
+    );
+
+    // Restoring with the signed engine works.
+    engine
+        .restore(&p, &restore_dir, &RestoreOptions::default())
+        .expect("signed restore");
+    assert_eq!(read_tree(&restore_dir)["a.txt"], b"alpha");
+
+    // Tampering with manifest bytes (even still-valid JSON) fails authentication.
+    let original_manifest = fs::read(&manifest_file).expect("read manifest");
+    let mut tampered_manifest = original_manifest.clone();
+    tampered_manifest.push(b'\n');
+    fs::write(&manifest_file, &tampered_manifest).expect("write tampered manifest");
+    assert!(matches!(
+        load_manifest_authenticated(&dst, &manifest_key()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+    assert!(matches!(
+        engine.plan(&p),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+    let tampered_restore_dir = tmp.path().join("tampered-restore");
+    assert!(matches!(
+        engine.restore(&p, &tampered_restore_dir, &RestoreOptions::default()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+    assert!(!tampered_restore_dir.exists());
+    fs::write(&manifest_file, &original_manifest).expect("restore manifest");
+
+    // Removing the tag is fail-closed (cannot downgrade by deleting the sidecar).
+    fs::remove_file(&mac_file).expect("remove mac");
+    assert!(matches!(
+        load_manifest_authenticated(&dst, &manifest_key()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+    assert!(matches!(
+        engine.plan(&p),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+    assert!(matches!(
+        engine.restore(&p, &tampered_restore_dir, &RestoreOptions::default()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+
+    // A malformed or wrong tag is also rejected.
+    fs::write(&mac_file, b"zzzz\n").expect("write bad mac");
+    assert!(matches!(
+        load_manifest_authenticated(&dst, &manifest_key()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+    fs::write(&mac_file, format!("{}\n", "00".repeat(32))).expect("write wrong mac");
+    assert!(matches!(
+        load_manifest_authenticated(&dst, &manifest_key()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+
+    // Re-running apply with the signed engine repairs the tag and succeeds again.
+    let plan2 = engine.plan(&p);
+    assert!(matches!(plan2, Err(BackupError::ManifestAuthentication(_))));
+    // A no-key engine still reads the legacy manifest; applying with it removes the stale tag
+    // (callers that want authentication must configure a key).
+    let legacy_engine = BackupEngine::new();
+    let legacy_plan = legacy_engine.plan(&p).expect("legacy plan");
+    legacy_engine.apply(&p, &legacy_plan).expect("legacy apply");
+    assert!(!mac_file.exists());
+    assert!(matches!(
+        load_manifest_authenticated(&dst, &manifest_key()),
+        Err(BackupError::ManifestAuthentication(_))
+    ));
+}
+
+struct CancelAtPath {
+    cancel_before: &'static str,
+    progress: Mutex<Vec<(usize, usize, String)>>,
+}
+
+impl RestoreControl for CancelAtPath {
+    fn on_progress(&self, entries_done: usize, entries_total: usize, path: &str) -> bool {
+        self.progress.lock().expect("progress lock").push((
+            entries_done,
+            entries_total,
+            path.to_string(),
+        ));
+        path != self.cancel_before
+    }
+}
+
+struct CancelMidEntry {
+    entries_seen: std::sync::atomic::AtomicUsize,
+}
+
+impl RestoreControl for CancelMidEntry {
+    fn on_progress(&self, _entries_done: usize, _entries_total: usize, _path: &str) -> bool {
+        self.entries_seen
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        true
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.entries_seen.load(std::sync::atomic::Ordering::SeqCst) >= 2
+    }
+}
+
+#[test]
+fn restore_rolls_back_on_failure_and_cancellation() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let src = tmp.path().join("source");
+    let dst = tmp.path().join("backup");
+    fs::create_dir_all(&src).expect("src");
+    write_file(&src, "a.txt", b"alpha restored");
+    write_file(&src, "sub/b.txt", b"bravo restored");
+    write_file(&src, "z.txt", b"zulu restored");
+    let p = profile("tx", &src, &dst, SyncMode::OneWay);
+    let engine = BackupEngine::new();
+    let plan = engine.plan(&p).expect("plan");
+    engine.apply(&p, &plan).expect("apply");
+
+    // Tamper the last entry (z.txt) so earlier entries commit before the failure.
+    let z_backup = dst.join("z.txt");
+    let z_original = fs::read(&z_backup).expect("read z backup");
+    let mut z_tampered = z_original.clone();
+    z_tampered[0] ^= 0x01;
+    fs::write(&z_backup, &z_tampered).expect("tamper z backup");
+
+    // Overwriting restore must restore the previous local file and remove new files/dirs.
+    let overwrite_dir = tmp.path().join("overwrite-restore");
+    write_file(&overwrite_dir, "a.txt", b"stale local content");
+    let result = engine.restore(&p, &overwrite_dir, &RestoreOptions { overwrite: true });
+    assert!(
+        matches!(&result, Err(BackupError::ChecksumMismatch { .. })),
+        "unexpected result: {result:?}"
+    );
+    assert_eq!(
+        fs::read(overwrite_dir.join("a.txt")).expect("read a"),
+        b"stale local content",
+        "overwritten destination must be restored on rollback"
+    );
+    assert!(!overwrite_dir.join("sub/b.txt").exists());
+    assert!(!overwrite_dir.join("sub").exists());
+    assert!(!overwrite_dir.join("z.txt").exists());
+    assert!(temp_files_in(&overwrite_dir).is_empty());
+    assert!(temp_files_in(&overwrite_dir.join("sub")).is_empty());
+
+    // Fresh restore: failure rolls back earlier entries and created directories.
+    let fresh_dir = tmp.path().join("fresh-restore");
+    let result = engine.restore(&p, &fresh_dir, &RestoreOptions::default());
+    assert!(matches!(result, Err(BackupError::ChecksumMismatch { .. })));
+    assert!(!fresh_dir.join("a.txt").exists());
+    assert!(!fresh_dir.join("sub/b.txt").exists());
+    assert!(
+        !fresh_dir.exists(),
+        "empty rollback directory must be removed"
+    );
+
+    // Cancelling before the second entry rolls back the first and reports progress.
+    let cancel_dir = tmp.path().join("cancel-restore");
+    let control = CancelAtPath {
+        cancel_before: "sub/b.txt",
+        progress: Mutex::new(Vec::new()),
+    };
+    let result = engine.restore_with_control(&p, &cancel_dir, &RestoreOptions::default(), &control);
+    assert!(matches!(result, Err(BackupError::RestoreCancelled)));
+    assert!(
+        !cancel_dir.exists(),
+        "cancelled restore must leave no destination"
+    );
+    let progress = control.progress.lock().expect("progress").clone();
+    assert_eq!(
+        progress,
+        vec![(0, 3, "a.txt".to_string()), (1, 3, "sub/b.txt".to_string()),]
+    );
+
+    // Cancelling while a file is being decoded also aborts and rolls back.
+    let mid_dir = tmp.path().join("mid-cancel-restore");
+    let mid_control = CancelMidEntry {
+        entries_seen: std::sync::atomic::AtomicUsize::new(0),
+    };
+    let result =
+        engine.restore_with_control(&p, &mid_dir, &RestoreOptions::default(), &mid_control);
+    assert!(
+        matches!(result, Err(BackupError::RestoreCancelled)),
+        "unexpected mid-stream cancel result: {result:?}"
+    );
+    assert!(!mid_dir.exists());
+    assert!(temp_files_in(&tmp.path().join(".")).is_empty());
+
+    // After repairing the backup payload a normal restore succeeds with no leftovers.
+    fs::write(&z_backup, &z_original).expect("restore z backup");
+    let ok = engine
+        .restore(&p, &fresh_dir, &RestoreOptions::default())
+        .expect("restore after repair");
+    assert_eq!(ok.restored.len(), 3);
+    assert_eq!(read_tree(&fresh_dir), read_tree(&src));
+    assert!(temp_files_in(&fresh_dir).is_empty());
+    let noop = engine.restore_with_control(
+        &p,
+        &tmp.path().join("noop-restore"),
+        &RestoreOptions::default(),
+        &NoopRestoreControl,
+    );
+    assert!(noop.is_ok());
 }

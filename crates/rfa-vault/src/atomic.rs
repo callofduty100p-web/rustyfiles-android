@@ -52,10 +52,7 @@ fn parent_dir(path: &Path) -> &Path {
 ///
 /// `tag` is a short ASCII marker (never contains user file names for vault data).
 /// The returned guard deletes the file on drop unless disarmed or committed.
-pub(crate) fn create_temp_file(
-    dest: &Path,
-    tag: &str,
-) -> Result<(File, TempGuard), VaultError> {
+pub(crate) fn create_temp_file(dest: &Path, tag: &str) -> Result<(File, TempGuard), VaultError> {
     let parent = parent_dir(dest);
     let suffix = random_hex(8)?;
     let name = format!(".rfa-{tag}-{suffix}.tmp");
@@ -180,7 +177,9 @@ mod tests {
         write_atomic(&dest, b"original").expect("write original");
 
         let result = write_atomic_with_hook(&dest, b"replacement", |_temp| {
-            Err(VaultError::CorruptData("injected failure before rename".into()))
+            Err(VaultError::CorruptData(
+                "injected failure before rename".into(),
+            ))
         });
         assert!(matches!(result, Err(VaultError::CorruptData(_))));
         assert_eq!(read_to_string(&dest), "original");

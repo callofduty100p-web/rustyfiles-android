@@ -2,7 +2,8 @@
 
 use rfa_vault::crypto::sha256_hex;
 use rfa_vault::{
-    Keystore, MemoryKeystore, Vault, VaultConfig, VaultEntryInfo, VaultError,
+    KDF_ALGORITHM, KdfParams, Keystore, MemoryKeystore, Vault, VaultConfig, VaultEntryInfo,
+    VaultError,
 };
 use std::fs;
 use std::io::{Cursor, Read};
@@ -54,7 +55,9 @@ fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
     if needle.is_empty() {
         return true;
     }
-    haystack.windows(needle.len()).any(|window| window == needle)
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
 }
 
 fn blob_files(root: &Path) -> Vec<PathBuf> {
@@ -139,7 +142,9 @@ fn vault_round_trip_chunked_and_persisted() {
     let source_path = tmp.path().join("source-note.txt");
     let source_bytes = b"from disk source content".to_vec();
     fs::write(&source_path, &source_bytes).expect("write source");
-    let disk_info = vault.add_file(&source_path, "from-disk.txt").expect("add_file");
+    let disk_info = vault
+        .add_file(&source_path, "from-disk.txt")
+        .expect("add_file");
     assert_eq!(fs::read(&source_path).expect("read source"), source_bytes);
     assert_eq!(disk_info.sha256, sha256_hex(&source_bytes));
 
@@ -176,7 +181,9 @@ fn vault_round_trip_chunked_and_persisted() {
         assert_eq!(&fs::read(&out_path).expect("read extracted"), data);
     }
     let disk_out = out_dir.join("from-disk.txt");
-    vault.extract_file("from-disk.txt", &disk_out).expect("extract disk file");
+    vault
+        .extract_file("from-disk.txt", &disk_out)
+        .expect("extract disk file");
     assert_eq!(fs::read(&disk_out).expect("read extracted"), source_bytes);
 
     // Locking blocks every data operation.
@@ -191,9 +198,15 @@ fn vault_round_trip_chunked_and_persisted() {
         vault.extract_file("one.bin", &out_dir.join("never.bin")),
         Err(VaultError::Locked)
     ));
-    assert!(matches!(vault.verify_file("one.bin"), Err(VaultError::Locked)));
+    assert!(matches!(
+        vault.verify_file("one.bin"),
+        Err(VaultError::Locked)
+    ));
     assert!(matches!(vault.verify_all(), Err(VaultError::Locked)));
-    assert!(matches!(vault.delete_file("one.bin"), Err(VaultError::Locked)));
+    assert!(matches!(
+        vault.delete_file("one.bin"),
+        Err(VaultError::Locked)
+    ));
     assert!(matches!(
         vault.export_recovery_file(FILE_PW),
         Err(VaultError::Locked)
@@ -210,7 +223,10 @@ fn vault_round_trip_chunked_and_persisted() {
     reopened.unlock_with_password(PW).expect("unlock reopened");
     let reopened_list = reopened.list().expect("list reopened");
     assert_eq!(reopened_list.len(), cases.len() + 1);
-    assert_eq!(entry(&reopened_list, "multi.bin").sha256, sha256_hex(&sample_data(256 * 4 + 33)));
+    assert_eq!(
+        entry(&reopened_list, "multi.bin").sha256,
+        sha256_hex(&sample_data(256 * 4 + 33))
+    );
 
     // Delete removes the entry and its encrypted blob, and survives a reopen.
     reopened.delete_file("multi.bin").expect("delete");
@@ -245,11 +261,15 @@ fn wrong_password_keystore_recovery_and_password_changes() {
 
     // Wrong password is a typed credential error and leaves the vault locked.
     vault.lock();
-    let err = vault.unlock_with_password("wrong password entirely").unwrap_err();
+    let err = vault
+        .unlock_with_password("wrong password entirely")
+        .unwrap_err();
     assert!(matches!(err, VaultError::InvalidCredentials));
     assert!(vault.is_locked());
     // A failed unlock attempt does not corrupt the vault.
-    vault.unlock_with_password(PW).expect("unlock after wrong attempt");
+    vault
+        .unlock_with_password(PW)
+        .expect("unlock after wrong attempt");
     assert_eq!(vault.list().expect("list").len(), 1);
 
     // Keystore unlock works while the same keystore is present.
@@ -272,14 +292,18 @@ fn wrong_password_keystore_recovery_and_password_changes() {
         reopened.unlock_with_recovery_password(RPW),
         Err(VaultError::RecoveryNotConfigured)
     ));
-    reopened.set_recovery_password(PW, RPW).expect("set recovery");
+    reopened
+        .set_recovery_password(PW, RPW)
+        .expect("set recovery");
     assert!(reopened.has_recovery_password());
     reopened.lock();
     assert!(matches!(
         reopened.unlock_with_recovery_password("wrong recovery password"),
         Err(VaultError::InvalidCredentials)
     ));
-    reopened.unlock_with_recovery_password(RPW).expect("recovery unlock");
+    reopened
+        .unlock_with_recovery_password(RPW)
+        .expect("recovery unlock");
     assert_eq!(reopened.list().expect("list").len(), 1);
 
     // A wrong primary password cannot set or clear recovery data.
@@ -307,8 +331,8 @@ fn wrong_password_keystore_recovery_and_password_changes() {
     // A recovery file from a different vault is rejected before any decryption attempt.
     let other_root = tmp.path().join("other-vault");
     let other_keystore = new_keystore();
-    let other_vault = Vault::create(&other_root, PW, test_config(), other_keystore.clone())
-        .expect("other vault");
+    let other_vault =
+        Vault::create(&other_root, PW, test_config(), other_keystore.clone()).expect("other vault");
     let other_recovery = other_vault
         .export_recovery_file(FILE_PW)
         .expect("other recovery");
@@ -344,7 +368,9 @@ fn wrong_password_keystore_recovery_and_password_changes() {
         .expect("unlock with new password");
     // Files were not re-encrypted by the password change.
     let out = tmp.path().join("note-out.txt");
-    from_file.extract_file("note.txt", &out).expect("extract after rewrap");
+    from_file
+        .extract_file("note.txt", &out)
+        .expect("extract after rewrap");
     assert_eq!(fs::read(&out).expect("read"), data);
 
     // Clear recovery password.
@@ -387,13 +413,22 @@ fn file_names_and_contents_are_hidden_on_disk() {
     let root = tmp.path().join("vault");
     let (mut vault, _keystore) = create_vault(&root);
     let secret_name = "secret-tax-return-2026.pdf";
-    let secret_content = b"TOP SECRET PLAINTEXT CONTENT 0123456789 repeated repeated repeated".to_vec();
+    let secret_content =
+        b"TOP SECRET PLAINTEXT CONTENT 0123456789 repeated repeated repeated".to_vec();
     vault
-        .add_reader(Cursor::new(secret_content.clone()), secret_name, secret_content.len() as u64)
+        .add_reader(
+            Cursor::new(secret_content.clone()),
+            secret_name,
+            secret_content.len() as u64,
+        )
         .expect("add secret file");
     // Also add a second file to make sure metadata with multiple names stays hidden.
     vault
-        .add_reader(Cursor::new(b"another secret body".to_vec()), "passport-scan.png", 19)
+        .add_reader(
+            Cursor::new(b"another secret body".to_vec()),
+            "passport-scan.png",
+            19,
+        )
         .expect("add second");
     vault.lock();
 
@@ -406,11 +441,26 @@ fn file_names_and_contents_are_hidden_on_disk() {
             .and_then(|name| name.to_str())
             .unwrap_or("")
             .to_string();
-        assert!(!file_name.contains("secret"), "file name leaked: {file_name}");
-        assert!(!file_name.contains("passport"), "file name leaked: {file_name}");
-        assert!(!file_name.contains("tax-return"), "file name leaked: {file_name}");
-        assert!(!file_name.ends_with(".pdf"), "file name leaked: {file_name}");
-        assert!(!file_name.ends_with(".tmp"), "temp file left behind: {file_name}");
+        assert!(
+            !file_name.contains("secret"),
+            "file name leaked: {file_name}"
+        );
+        assert!(
+            !file_name.contains("passport"),
+            "file name leaked: {file_name}"
+        );
+        assert!(
+            !file_name.contains("tax-return"),
+            "file name leaked: {file_name}"
+        );
+        assert!(
+            !file_name.ends_with(".pdf"),
+            "file name leaked: {file_name}"
+        );
+        assert!(
+            !file_name.ends_with(".tmp"),
+            "temp file left behind: {file_name}"
+        );
         if file_name == "vault.json" {
             saw_vault_json = true;
         }
@@ -444,7 +494,10 @@ fn file_names_and_contents_are_hidden_on_disk() {
             );
         }
     }
-    assert!(saw_vault_json && saw_meta && saw_blob, "unexpected vault layout");
+    assert!(
+        saw_vault_json && saw_meta && saw_blob,
+        "unexpected vault layout"
+    );
     assert_eq!(blob_files(&root).len(), 2);
     // Blob file names are random ids, not derived from entry names.
     for blob in blob_files(&root) {
@@ -509,10 +562,18 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
             other => panic!("unexpected verify result for chunk {chunk_index}: {other:?}"),
         }
         let dest = extract_dir.join(format!("tampered-{chunk_index}.bin"));
-        let err = vault.extract_file("data.bin", &dest).expect_err("extract must fail");
+        let err = vault
+            .extract_file("data.bin", &dest)
+            .expect_err("extract must fail");
         assert!(matches!(err, VaultError::ChunkAuthenticationFailed { .. }));
-        assert!(!dest.exists(), "tampered extract must not create destination");
-        assert!(temp_files_in(&extract_dir).is_empty(), "extract temp file leaked");
+        assert!(
+            !dest.exists(),
+            "tampered extract must not create destination"
+        );
+        assert!(
+            temp_files_in(&extract_dir).is_empty(),
+            "extract temp file leaked"
+        );
     }
     // verify_all reports the failure without aborting.
     let mut tampered = original_blob.clone();
@@ -573,7 +634,9 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
         Err(VaultError::BlobNotFound(_))
     ));
     fs::write(&blob_path, &original_blob).expect("restore blob");
-    vault.verify_file("data.bin").expect("restored blob verifies");
+    vault
+        .verify_file("data.bin")
+        .expect("restored blob verifies");
 
     // 4. Tampered metadata fails authentication on unlock.
     let meta_path = root.join("meta.dat");
@@ -595,7 +658,9 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
         Err(VaultError::InvalidCredentials)
     ));
     fs::write(&meta_path, &original_meta).expect("restore meta");
-    reopened.unlock_with_password(PW).expect("unlock after meta restore");
+    reopened
+        .unlock_with_password(PW)
+        .expect("unlock after meta restore");
 
     // 5. Tampered header fields.
     let header_path = root.join("vault.json");
@@ -621,7 +686,11 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
 
     let mut bad_iterations = header_value.clone();
     bad_iterations["password_wrap"]["iterations"] = serde_json::json!(1);
-    fs::write(&header_path, serde_json::to_vec(&bad_iterations).expect("json")).expect("write header");
+    fs::write(
+        &header_path,
+        serde_json::to_vec(&bad_iterations).expect("json"),
+    )
+    .expect("write header");
     assert!(matches!(
         open_expect_err(&root, new_keystore()),
         VaultError::CorruptHeader(_)
@@ -642,7 +711,11 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
         .as_str()
         .expect("ciphertext")
         .to_string();
-    let flipped_first = if ciphertext.starts_with('0') { '1' } else { '0' };
+    let flipped_first = if ciphertext.starts_with('0') {
+        '1'
+    } else {
+        '0'
+    };
     let mutated = format!("{flipped_first}{}", &ciphertext[1..]);
     bad_wrap["password_wrap"]["ciphertext"] = serde_json::Value::String(mutated);
     fs::write(&header_path, serde_json::to_vec(&bad_wrap).expect("json")).expect("write header");
@@ -653,7 +726,9 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
     ));
     fs::write(&header_path, &original_header).expect("restore header");
     let mut good_open = Vault::open(&root, new_keystore()).expect("open restored");
-    good_open.unlock_with_password(PW).expect("unlock restored vault");
+    good_open
+        .unlock_with_password(PW)
+        .expect("unlock restored vault");
     let list = good_open.list().expect("list");
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].sha256, sha256_hex(&data));
@@ -684,7 +759,11 @@ fn failed_add_and_extract_leave_no_partial_state() {
     let (mut vault, _keystore) = create_vault(&root);
     let original = sample_data(400);
     vault
-        .add_reader(Cursor::new(original.clone()), "original.bin", original.len() as u64)
+        .add_reader(
+            Cursor::new(original.clone()),
+            "original.bin",
+            original.len() as u64,
+        )
         .expect("add original");
     let blobs_after_original = blob_files(&root);
     assert_eq!(blobs_after_original.len(), 1);
@@ -698,13 +777,19 @@ fn failed_add_and_extract_leave_no_partial_state() {
 
     // Source shorter than declared length -> SourceChanged, nothing committed.
     let short = vault.add_reader(Cursor::new(vec![0u8; 10]), "short.bin", 1000);
-    assert!(matches!(short, Err(VaultError::SourceChanged { expected: 1000 })));
+    assert!(matches!(
+        short,
+        Err(VaultError::SourceChanged { expected: 1000 })
+    ));
     assert_eq!(vault.list().expect("list").len(), 1);
     assert_eq!(blob_count(&root), 1, "no blob or temp may be left behind");
 
     // Source longer than declared length -> SourceChanged.
     let long = vault.add_reader(Cursor::new(vec![0u8; 1001]), "long.bin", 1000);
-    assert!(matches!(long, Err(VaultError::SourceChanged { expected: 1000 })));
+    assert!(matches!(
+        long,
+        Err(VaultError::SourceChanged { expected: 1000 })
+    ));
     assert_eq!(vault.list().expect("list").len(), 1);
     assert_eq!(blob_count(&root), 1);
 
@@ -712,7 +797,11 @@ fn failed_add_and_extract_leave_no_partial_state() {
     let failing = vault.add_reader(FailingReader { remaining: 300 }, "failing.bin", 600);
     assert!(matches!(failing, Err(VaultError::Io(_))));
     assert_eq!(vault.list().expect("list").len(), 1);
-    assert_eq!(blob_count(&root), 1, "temp blob must be removed after read failure");
+    assert_eq!(
+        blob_count(&root),
+        1,
+        "temp blob must be removed after read failure"
+    );
 
     // Metadata commit failure: simulate by making meta.dat impossible to replace with a file.
     let meta_path = root.join("meta.dat");
@@ -723,7 +812,11 @@ fn failed_add_and_extract_leave_no_partial_state() {
     assert!(matches!(meta_fail, Err(VaultError::Io(_))));
     // In-memory metadata is unchanged and the unreferenced new blob was cleaned up.
     assert_eq!(vault.list().expect("list").len(), 1);
-    assert_eq!(blob_count(&root), 1, "unreferenced blob must be removed after meta failure");
+    assert_eq!(
+        blob_count(&root),
+        1,
+        "unreferenced blob must be removed after meta failure"
+    );
     fs::remove_dir(&meta_path).expect("remove meta dir");
     fs::write(&meta_path, &saved_meta).expect("restore meta");
     // The vault is still usable after the failed commit.
@@ -737,14 +830,21 @@ fn failed_add_and_extract_leave_no_partial_state() {
     fs::create_dir_all(&out_dir).expect("out dir");
     let existing = out_dir.join("existing.bin");
     fs::write(&existing, b"keep me intact").expect("write existing");
-    let err = vault.extract_file("original.bin", &existing).expect_err("no overwrite");
+    let err = vault
+        .extract_file("original.bin", &existing)
+        .expect_err("no overwrite");
     assert!(matches!(err, VaultError::DestinationExists(_)));
-    assert_eq!(fs::read(&existing).expect("read existing"), b"keep me intact");
+    assert_eq!(
+        fs::read(&existing).expect("read existing"),
+        b"keep me intact"
+    );
     assert!(temp_files_in(&out_dir).is_empty());
 
     // Successful extract leaves no temp files and matches bytes.
     let fresh = out_dir.join("fresh.bin");
-    vault.extract_file("original.bin", &fresh).expect("extract fresh");
+    vault
+        .extract_file("original.bin", &fresh)
+        .expect("extract fresh");
     assert_eq!(fs::read(&fresh).expect("read fresh"), original);
     assert!(temp_files_in(&out_dir).is_empty());
 
@@ -761,7 +861,13 @@ fn failed_add_and_extract_leave_no_partial_state() {
         let last = bad.len() - 1;
         bad[last] ^= 0x01;
         fs::write(&blob_path, &bad).expect("write tamper");
-        let dest = out_dir.join(format!("tampered-{}.bin", blob_path.file_stem().and_then(|s| s.to_str()).unwrap_or("x")));
+        let dest = out_dir.join(format!(
+            "tampered-{}.bin",
+            blob_path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("x")
+        ));
         match vault.extract_file("original.bin", &dest) {
             Ok(()) => {
                 // This blob belonged to another entry (after.bin); restore and continue.
@@ -770,11 +876,20 @@ fn failed_add_and_extract_leave_no_partial_state() {
             }
             Err(err) => {
                 assert!(
-                    matches!(&err, VaultError::ChunkAuthenticationFailed { .. } | VaultError::Truncated { .. }),
+                    matches!(
+                        &err,
+                        VaultError::ChunkAuthenticationFailed { .. } | VaultError::Truncated { .. }
+                    ),
                     "unexpected tamper error: {err:?}"
                 );
-                assert!(!dest.exists(), "tampered extract must not create destination");
-                assert!(temp_files_in(&out_dir).is_empty(), "extract temp file leaked");
+                assert!(
+                    !dest.exists(),
+                    "tampered extract must not create destination"
+                );
+                assert!(
+                    temp_files_in(&out_dir).is_empty(),
+                    "extract temp file leaked"
+                );
                 fs::write(&blob_path, &bytes).expect("restore blob");
                 tampered_some = true;
                 break;
@@ -785,5 +900,209 @@ fn failed_add_and_extract_leave_no_partial_state() {
     let final_list = vault.list().expect("final list");
     assert_eq!(final_list.len(), 2);
     let final_report = vault.verify_all().expect("verify_all");
-    assert!(final_report.is_ok(), "all entries must verify after restore: {final_report:?}");
+    assert!(
+        final_report.is_ok(),
+        "all entries must verify after restore: {final_report:?}"
+    );
+}
+
+fn argon2_test_params() -> KdfParams {
+    KdfParams::Argon2id {
+        memory_kib: 8 * 1024,
+        iterations: 1,
+        parallelism: 1,
+    }
+}
+
+#[test]
+fn argon2id_creation_migration_and_legacy_header_compatibility() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("argon-vault");
+    let keystore = new_keystore();
+    let mut vault = Vault::create_with_kdf(
+        &root,
+        PW,
+        test_config(),
+        argon2_test_params(),
+        keystore.clone(),
+    )
+    .expect("create argon2id vault");
+    let data = sample_data(700);
+    vault
+        .add_reader(Cursor::new(data.clone()), "secret.bin", data.len() as u64)
+        .expect("add");
+    let header_json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join("vault.json")).expect("header"))
+            .expect("json");
+    assert_eq!(header_json["kdf"], "argon2id");
+    assert_eq!(header_json["password_wrap"]["kdf"], "argon2id");
+    assert_eq!(header_json["password_wrap"]["memory_kib"], 8 * 1024);
+    assert_eq!(header_json["password_wrap"]["parallelism"], 1);
+    assert_eq!(header_json["password_wrap"]["iterations"], 1);
+
+    // Wrong password rejected; correct password opens and reads.
+    drop(vault);
+    let mut reopened = Vault::open(&root, new_keystore()).expect("open argon vault");
+    assert!(matches!(
+        reopened.unlock_with_password("wrong password value"),
+        Err(VaultError::InvalidCredentials)
+    ));
+    reopened
+        .unlock_with_password(PW)
+        .expect("unlock argon vault");
+    let out = tmp.path().join("argon-out.bin");
+    reopened
+        .extract_file("secret.bin", &out)
+        .expect("extract argon");
+    assert_eq!(fs::read(&out).expect("read out"), data);
+
+    // Recovery password and recovery file use the Argon2id parameters too.
+    reopened
+        .set_recovery_password(PW, RPW)
+        .expect("set recovery argon");
+    reopened.lock();
+    reopened
+        .unlock_with_recovery_password(RPW)
+        .expect("recovery argon unlock");
+    let recovery_json = reopened
+        .export_recovery_file(FILE_PW)
+        .expect("export recovery argon");
+    drop(reopened);
+    let mut from_file = Vault::open(&root, new_keystore()).expect("open for recovery file");
+    from_file
+        .unlock_with_recovery_file(FILE_PW, &recovery_json)
+        .expect("recovery file argon unlock");
+    assert_eq!(from_file.list().expect("list").len(), 1);
+
+    // Invalid Argon2id parameters are rejected before creating anything.
+    let bad_root = tmp.path().join("bad-argon");
+    let bad = Vault::create_with_kdf(
+        &bad_root,
+        PW,
+        test_config(),
+        KdfParams::Argon2id {
+            memory_kib: 1024,
+            iterations: 1,
+            parallelism: 1,
+        },
+        new_keystore(),
+    );
+    assert!(matches!(bad, Err(VaultError::InvalidConfig(_))));
+    assert!(!bad_root.exists());
+
+    // Legacy PBKDF2 vaults migrate explicitly to Argon2id without re-encrypting blobs.
+    let legacy_root = tmp.path().join("legacy-vault");
+    let (mut legacy, _ks) = create_vault(&legacy_root);
+    legacy
+        .add_reader(Cursor::new(data.clone()), "secret.bin", data.len() as u64)
+        .expect("add legacy");
+    let legacy_header: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(legacy_root.join("vault.json")).expect("header"))
+            .expect("json");
+    assert_eq!(legacy_header["kdf"], KDF_ALGORITHM);
+    // Simulate a vault written before KDF versioning: password_wrap has no `kdf` field.
+    let mut legacy_json = legacy_header.clone();
+    legacy_json["password_wrap"]
+        .as_object_mut()
+        .expect("obj")
+        .remove("kdf");
+    fs::write(
+        legacy_root.join("vault.json"),
+        serde_json::to_vec(&legacy_json).expect("json"),
+    )
+    .expect("write legacy header");
+    drop(legacy);
+    let mut legacy = Vault::open(&legacy_root, new_keystore()).expect("open legacy");
+    legacy.unlock_with_password(PW).expect("unlock legacy");
+    let blob_before = fs::read(blob_files(&legacy_root)[0].clone()).expect("blob before");
+    legacy
+        .migrate_kdf(PW, argon2_test_params())
+        .expect("migrate kdf");
+    let migrated_header: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(legacy_root.join("vault.json")).expect("header"))
+            .expect("json");
+    assert_eq!(migrated_header["kdf"], "argon2id");
+    assert_eq!(migrated_header["password_wrap"]["kdf"], "argon2id");
+    assert_eq!(
+        fs::read(blob_files(&legacy_root)[0].clone()).expect("blob after"),
+        blob_before,
+        "migration must not re-encrypt blobs"
+    );
+    legacy.lock();
+    legacy
+        .unlock_with_password(PW)
+        .expect("unlock migrated vault");
+    // change_password preserves the Argon2id parameters.
+    legacy
+        .change_password(PW, "new argon vault password")
+        .expect("change password");
+    legacy.lock();
+    assert!(matches!(
+        legacy.unlock_with_password(PW),
+        Err(VaultError::InvalidCredentials)
+    ));
+    legacy
+        .unlock_with_password("new argon vault password")
+        .expect("unlock new pw");
+    let after_change: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(legacy_root.join("vault.json")).expect("header"))
+            .expect("json");
+    assert_eq!(after_change["kdf"], "argon2id");
+    assert_eq!(after_change["password_wrap"]["kdf"], "argon2id");
+    let migrated_out = tmp.path().join("migrated-out.bin");
+    legacy
+        .extract_file("secret.bin", &migrated_out)
+        .expect("extract migrated");
+    assert_eq!(fs::read(&migrated_out).expect("read"), data);
+
+    // Tampering the top-level kdf of an Argon2id vault to PBKDF2 is rejected.
+    let mut tampered = after_change.clone();
+    tampered["kdf"] = serde_json::Value::String(KDF_ALGORITHM.to_string());
+    fs::write(
+        legacy_root.join("vault.json"),
+        serde_json::to_vec(&tampered).expect("json"),
+    )
+    .expect("write tampered");
+    drop(legacy);
+    assert!(matches!(
+        open_expect_err(&legacy_root, new_keystore()),
+        VaultError::CorruptHeader(_)
+    ));
+}
+
+#[test]
+fn concurrent_vault_access_is_serialized_and_consistent() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("concurrent-vault");
+    let (vault, _ks) = create_vault(&root);
+    let vault = Arc::new(std::sync::Mutex::new(vault));
+    let mut handles = Vec::new();
+    for index in 0..4usize {
+        let vault = Arc::clone(&vault);
+        handles.push(std::thread::spawn(move || {
+            let data = sample_data(1024 + index * 17);
+            let name = format!("thread-{index}.bin");
+            let mut guard = vault.lock().expect("vault mutex");
+            guard
+                .add_reader(Cursor::new(data.clone()), &name, data.len() as u64)
+                .expect("concurrent add");
+            guard.verify_file(&name).expect("verify concurrent");
+            (name, sha256_hex(&data))
+        }));
+    }
+    let mut expected = Vec::new();
+    for handle in handles {
+        expected.push(handle.join().expect("join"));
+    }
+    let mut guard = vault.lock().expect("vault mutex");
+    assert_eq!(guard.list().expect("list").len(), 4);
+    for (name, sha) in expected {
+        let list = guard.list().expect("list");
+        let info = list
+            .iter()
+            .find(|info| info.name == name)
+            .expect("entry present");
+        assert_eq!(info.sha256, sha);
+    }
+    assert!(guard.verify_all().expect("verify all").is_ok());
 }

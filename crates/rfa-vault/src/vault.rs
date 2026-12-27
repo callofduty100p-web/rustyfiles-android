@@ -13,8 +13,9 @@
 //!
 //! - A random 256-bit **master key** is generated at vault creation.
 //! - The master key is wrapped (AES-256-GCM) by:
-//!   1. a key derived from the vault password via PBKDF2-HMAC-SHA256 + HKDF-SHA256
-//!      (see `crate::crypto`: **Argon2id is a tracked TODO** pending an approved dependency);
+//!   1. a key derived from the vault password via a versioned KDF + HKDF-SHA256
+//!      (`pbkdf2-hmac-sha256` for legacy vaults, `argon2id` for new/migrated vaults;
+//!      see `crate::crypto`);
 //!   2. an injected [`Keystore`] (Android Keystore on device; `MemoryKeystore` in tests);
 //!   3. optionally a separate recovery password (and/or an exported recovery file).
 //! - HKDF-SHA256 derives a metadata key and a file-key-wrapping key from the master key.
@@ -52,10 +53,12 @@
 use crate::atomic::{commit_new_file, create_temp_file, replace_file_atomic, write_atomic};
 use crate::blob::{BlobReader, BlobWriter, chunk_count};
 use crate::crypto::{
-    KEY_LEN, KDF_ALGORITHM, Keystore, NONCE_LEN, PBKDF2_DEFAULT_ITERATIONS, PBKDF2_MAX_ITERATIONS,
-    PBKDF2_MIN_ITERATIONS, SALT_LEN, SecretKey32, TAG_LEN, VAULT_FORMAT_VERSION, aead_open,
-    aead_seal, decode_hex_array, derive_password_kek, hkdf_sha256, hex_decode, hex_encode,
-    random_hex, random_nonce, random_salt, sha256_hex,
+    ARGON2_DEFAULT_ITERATIONS, ARGON2_DEFAULT_MEMORY_KIB, ARGON2_DEFAULT_PARALLELISM,
+    ARGON2_MAX_MEMORY_KIB, ARGON2_MIN_MEMORY_KIB, KDF_ALGORITHM, KDF_ARGON2ID, KEY_LEN, KdfParams,
+    Keystore, NONCE_LEN, PBKDF2_DEFAULT_ITERATIONS, PBKDF2_MAX_ITERATIONS, PBKDF2_MIN_ITERATIONS,
+    SALT_LEN, SecretKey32, TAG_LEN, VAULT_FORMAT_VERSION, aead_open, aead_seal, decode_hex_array,
+    derive_password_kek_with_params, hex_decode, hex_encode, hkdf_sha256, random_hex, random_nonce,
+    random_salt, sha256_hex,
 };
 use crate::error::VaultError;
 use serde::{Deserialize, Serialize};
@@ -132,14 +135,47 @@ impl VaultConfig {
 /// AES-256-GCM wrapped key envelope with its own KDF salt and iteration count.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyWrap {
-    /// Hex-encoded 16-byte PBKDF2 salt.
+    /// Hex-encoded 16-byte KDF salt.
     pub salt: String,
-    /// PBKDF2 iteration count.
+    /// KDF iteration count (PBKDF2 rounds or Argon2id time cost).
     pub iterations: u32,
     /// Hex-encoded 12-byte AES-GCM nonce.
     pub nonce: String,
     /// Hex-encoded `ciphertext || tag` of the 32-byte key.
     pub ciphertext: String,
+    /// KDF algorithm id ("pbkdf2-hmac-sha256" or "argon2id"). Missing in legacy
+    /// vaults written before versioning and treated as PBKDF2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kdf: Option<String>,
+    /// Argon2id memory cost in KiB (0 for PBKDF2).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub memory_kib: u32,
+    /// Argon2id parallelism lanes (0 for PBKDF2).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub parallelism: u32,
+}
+
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+impl KeyWrap {
+    /// Returns the validated KDF parameters encoded in this wrap.
+    pub fn kdf_params(&self) -> Result<KdfParams, VaultError> {
+        match self.kdf.as_deref() {
+            None | Some(KDF_ALGORITHM) => Ok(KdfParams::Pbkdf2HmacSha256 {
+                iterations: self.iterations,
+            }),
+            Some(KDF_ARGON2ID) => Ok(KdfParams::Argon2id {
+                memory_kib: self.memory_kib,
+                iterations: self.iterations,
+                parallelism: self.parallelism,
+            }),
+            Some(other) => Err(VaultError::CorruptHeader(format!(
+                "unsupported key-wrap KDF '{other}'"
+            ))),
+        }
+    }
 }
 
 /// Plaintext vault header stored in `vault.json`.
@@ -264,7 +300,25 @@ impl Vault {
         config: VaultConfig,
         keystore: Arc<dyn Keystore>,
     ) -> Result<Self, VaultError> {
+        let kdf = KdfParams::Pbkdf2HmacSha256 {
+            iterations: config.kdf_iterations,
+        };
+        Self::create_with_kdf(root, password, config, kdf, keystore)
+    }
+
+    /// Creates a new vault using explicitly selected KDF parameters.
+    ///
+    /// Existing vaults are not modified. For Argon2id use
+    /// `KdfParams::Argon2id { memory_kib: ARGON2_DEFAULT_MEMORY_KIB, iterations: ARGON2_DEFAULT_ITERATIONS, parallelism: ARGON2_DEFAULT_PARALLELISM }`.
+    pub fn create_with_kdf(
+        root: impl AsRef<Path>,
+        password: &str,
+        config: VaultConfig,
+        kdf: KdfParams,
+        keystore: Arc<dyn Keystore>,
+    ) -> Result<Self, VaultError> {
         config.validate()?;
+        kdf.validate()?;
         validate_password(password)?;
         let root = root.as_ref().to_path_buf();
         let header_path = root.join(VAULT_HEADER_FILE);
@@ -275,16 +329,17 @@ impl Vault {
 
         let vault_id = random_hex(16)?;
         let master_key = SecretKey32::generate()?;
-        let password_wrap = make_key_wrap(
+        let password_wrap = make_key_wrap_with_params(
             &master_key,
             password,
-            config.kdf_iterations,
+            kdf,
             PASSWORD_WRAP_CONTEXT,
             &vault_id,
         )?;
         let alias = keystore_alias(&vault_id);
         let keystore_blob = keystore.wrap_key(&alias, &master_key)?;
         if keystore_blob.is_empty() {
+            let _ = keystore.delete_alias(&alias);
             return Err(VaultError::Keystore(
                 "keystore returned an empty wrapped-key blob".into(),
             ));
@@ -292,13 +347,16 @@ impl Vault {
         let header = VaultHeader {
             format: VAULT_FORMAT_VERSION,
             vault_id: vault_id.clone(),
-            kdf: KDF_ALGORITHM.to_string(),
+            kdf: kdf.algorithm_id().to_string(),
             password_wrap,
             recovery_wrap: None,
             keystore_wrap: Some(hex_encode(&keystore_blob)),
             chunk_size: config.chunk_size,
         };
-        validate_header(&header)?;
+        if let Err(err) = validate_header(&header) {
+            let _ = keystore.delete_alias(&alias);
+            return Err(err);
+        }
 
         let meta_key = derive_meta_key(&master_key, &vault_id)?;
         let file_kek = derive_file_kek(&master_key, &vault_id)?;
@@ -306,10 +364,15 @@ impl Vault {
         let meta_bytes = encrypt_meta(&meta_key, &vault_id, &meta)?;
 
         let header_bytes = serde_json::to_vec_pretty(&header)?;
-        write_atomic(&header_path, &header_bytes)?;
+        if let Err(err) = write_atomic(&header_path, &header_bytes) {
+            let _ = keystore.delete_alias(&alias);
+            return Err(err);
+        }
         if let Err(err) = write_atomic(&root.join(VAULT_META_FILE), &meta_bytes) {
-            // Roll back the header so a half-created vault is not mistaken for a valid one.
+            // Roll back the header and keystore alias so a half-created vault is
+            // not mistaken for a valid one and no orphan alias remains.
             let _ = fs::remove_file(&header_path);
+            let _ = keystore.delete_alias(&alias);
             return Err(err);
         }
 
@@ -429,7 +492,8 @@ impl Vault {
         if file.format != VAULT_FORMAT_VERSION {
             return Err(VaultError::UnsupportedFormat(file.format));
         }
-        if file.kdf != KDF_ALGORITHM {
+        let wrap_params = file.wrap.kdf_params()?;
+        if file.kdf != wrap_params.algorithm_id() {
             return Err(VaultError::CorruptHeader(format!(
                 "recovery file uses unsupported KDF '{}'",
                 file.kdf
@@ -475,7 +539,11 @@ impl Vault {
     ///
     /// `current_password` is verified even when the vault is already unlocked. Files are not
     /// re-encrypted. The existing KDF iteration count is preserved.
-    pub fn change_password(&mut self, current_password: &str, new_password: &str) -> Result<(), VaultError> {
+    pub fn change_password(
+        &mut self,
+        current_password: &str,
+        new_password: &str,
+    ) -> Result<(), VaultError> {
         validate_password(new_password)?;
         let master = open_key_wrap(
             &self.header.password_wrap,
@@ -483,11 +551,11 @@ impl Vault {
             PASSWORD_WRAP_CONTEXT,
             &self.header.vault_id,
         )?;
-        let iterations = self.header.password_wrap.iterations;
-        let new_wrap = make_key_wrap(
+        let params = self.header.password_wrap.kdf_params()?;
+        let new_wrap = make_key_wrap_with_params(
             &master,
             new_password,
-            iterations,
+            params,
             PASSWORD_WRAP_CONTEXT,
             &self.header.vault_id,
         )?;
@@ -496,6 +564,48 @@ impl Vault {
         self.persist_header(&new_header)?;
         self.header = new_header;
         Ok(())
+    }
+
+    /// Changes the vault password and explicitly migrates the password-wrap KDF
+    /// parameters (for example PBKDF2 -> Argon2id). Only the master key is
+    /// re-wrapped; encrypted blobs and metadata are not re-encrypted. The header is
+    /// updated atomically, so a failure leaves the previous wrap intact.
+    pub fn change_password_with_kdf(
+        &mut self,
+        current_password: &str,
+        new_password: &str,
+        kdf: KdfParams,
+    ) -> Result<(), VaultError> {
+        validate_password(new_password)?;
+        kdf.validate()?;
+        let master = open_key_wrap(
+            &self.header.password_wrap,
+            current_password,
+            PASSWORD_WRAP_CONTEXT,
+            &self.header.vault_id,
+        )?;
+        let new_wrap = make_key_wrap_with_params(
+            &master,
+            new_password,
+            kdf,
+            PASSWORD_WRAP_CONTEXT,
+            &self.header.vault_id,
+        )?;
+        let mut new_header = self.header.clone();
+        new_header.password_wrap = new_wrap;
+        new_header.kdf = kdf.algorithm_id().to_string();
+        self.persist_header(&new_header)?;
+        self.header = new_header;
+        Ok(())
+    }
+
+    /// Re-wraps the master key with new KDF parameters without changing the password.
+    pub fn migrate_kdf(
+        &mut self,
+        current_password: &str,
+        kdf: KdfParams,
+    ) -> Result<(), VaultError> {
+        self.change_password_with_kdf(current_password, current_password, kdf)
     }
 
     /// Sets or replaces the recovery password by re-wrapping the master key.
@@ -514,11 +624,11 @@ impl Vault {
             PASSWORD_WRAP_CONTEXT,
             &self.header.vault_id,
         )?;
-        let iterations = self.header.password_wrap.iterations;
-        let wrap = make_key_wrap(
+        let params = self.header.password_wrap.kdf_params()?;
+        let wrap = make_key_wrap_with_params(
             &master,
             recovery_password,
-            iterations,
+            params,
             RECOVERY_WRAP_CONTEXT,
             &self.header.vault_id,
         )?;
@@ -551,18 +661,18 @@ impl Vault {
     pub fn export_recovery_file(&self, file_password: &str) -> Result<String, VaultError> {
         validate_password(file_password)?;
         let unlocked = self.state.as_ref().ok_or(VaultError::Locked)?;
-        let iterations = self.header.password_wrap.iterations;
-        let wrap = make_key_wrap(
+        let params = self.header.password_wrap.kdf_params()?;
+        let wrap = make_key_wrap_with_params(
             &unlocked.master_key,
             file_password,
-            iterations,
+            params,
             RECOVERY_FILE_CONTEXT,
             &self.header.vault_id,
         )?;
         let file = RecoveryFile {
             format: VAULT_FORMAT_VERSION,
             vault_id: self.header.vault_id.clone(),
-            kdf: KDF_ALGORITHM.to_string(),
+            kdf: params.algorithm_id().to_string(),
             wrap,
         };
         Ok(serde_json::to_string_pretty(&file)?)
@@ -653,14 +763,8 @@ impl Vault {
         let (temp_file, mut temp_guard) = create_temp_file(&final_path, "blob")?;
 
         // Encrypt into the temp file. Any error drops `temp_guard`, removing the temp file.
-        let sha256 = encrypt_reader_to_temp(
-            reader,
-            temp_file,
-            file_key,
-            chunk_size,
-            plaintext_len,
-            name,
-        )?;
+        let sha256 =
+            encrypt_reader_to_temp(reader, temp_file, file_key, chunk_size, plaintext_len, name)?;
         replace_file_atomic(temp_guard.path(), &final_path)?;
         temp_guard.disarm();
 
@@ -763,10 +867,7 @@ impl Vault {
                 }),
             }
         }
-        Ok(VerifyReport {
-            verified,
-            failures,
-        })
+        Ok(VerifyReport { verified, failures })
     }
 
     fn verify_entry(
@@ -905,10 +1006,15 @@ fn validate_entry_name(name: &str) -> Result<(), VaultError> {
 }
 
 fn validate_key_wrap(wrap: &KeyWrap, field: &str) -> Result<(), VaultError> {
-    if !(PBKDF2_MIN_ITERATIONS..=PBKDF2_MAX_ITERATIONS).contains(&wrap.iterations) {
+    let params = wrap
+        .kdf_params()
+        .map_err(|err| VaultError::CorruptHeader(format!("{field}: {err}")))?;
+    params.validate().map_err(|err| {
+        VaultError::CorruptHeader(format!("{field}: invalid KDF parameters: {err}"))
+    })?;
+    if params.algorithm_id() != wrap.kdf.as_deref().unwrap_or(KDF_ALGORITHM) {
         return Err(VaultError::CorruptHeader(format!(
-            "{field}: iterations {} outside allowed range {PBKDF2_MIN_ITERATIONS}..={PBKDF2_MAX_ITERATIONS}",
-            wrap.iterations
+            "{field}: kdf field and parameters disagree"
         )));
     }
     decode_hex_array::<SALT_LEN>(&wrap.salt, field)
@@ -930,11 +1036,21 @@ fn validate_header(header: &VaultHeader) -> Result<(), VaultError> {
     if header.format != VAULT_FORMAT_VERSION {
         return Err(VaultError::UnsupportedFormat(header.format));
     }
-    if header.kdf != KDF_ALGORITHM {
+    if header.kdf != KDF_ALGORITHM && header.kdf != KDF_ARGON2ID {
         return Err(VaultError::CorruptHeader(format!(
-            "unsupported KDF '{}'; this build supports '{KDF_ALGORITHM}'",
+            "unsupported KDF '{}'; supported: '{KDF_ALGORITHM}', '{KDF_ARGON2ID}'",
             header.kdf
         )));
+    }
+    let password_params = header
+        .password_wrap
+        .kdf_params()
+        .map_err(|_| VaultError::CorruptHeader("password_wrap uses an unsupported KDF".into()))?;
+    let declared_wrap_kdf = header.password_wrap.kdf.as_deref().unwrap_or(KDF_ALGORITHM);
+    if header.kdf != declared_wrap_kdf || header.kdf != password_params.algorithm_id() {
+        return Err(VaultError::CorruptHeader(
+            "header kdf does not match password_wrap KDF".into(),
+        ));
     }
     let vault_id_bytes = hex_decode(&header.vault_id)
         .map_err(|_| VaultError::CorruptHeader("vault_id is not valid hexadecimal".into()))?;
@@ -957,8 +1073,9 @@ fn validate_header(header: &VaultHeader) -> Result<(), VaultError> {
         validate_key_wrap(wrap, "recovery_wrap")?;
     }
     if let Some(keystore_wrap) = &header.keystore_wrap {
-        let bytes = hex_decode(keystore_wrap)
-            .map_err(|_| VaultError::CorruptHeader("keystore_wrap is not valid hexadecimal".into()))?;
+        let bytes = hex_decode(keystore_wrap).map_err(|_| {
+            VaultError::CorruptHeader("keystore_wrap is not valid hexadecimal".into())
+        })?;
         if bytes.is_empty() {
             return Err(VaultError::CorruptHeader("keystore_wrap is empty".into()));
         }
@@ -991,15 +1108,17 @@ fn validate_metadata(meta: &VaultMetadata, expected_chunk_size: u32) -> Result<(
                 "entry '{name}' chunk size does not match the vault header"
             )));
         }
-        let expected_chunks = chunk_count(entry.size, entry.chunk_size)
-            .map_err(|_| VaultError::CorruptMetadata(format!("entry '{name}' has an invalid size")))?;
+        let expected_chunks = chunk_count(entry.size, entry.chunk_size).map_err(|_| {
+            VaultError::CorruptMetadata(format!("entry '{name}' has an invalid size"))
+        })?;
         if entry.chunks != expected_chunks {
             return Err(VaultError::CorruptMetadata(format!(
                 "entry '{name}' chunk count does not match its size"
             )));
         }
-        let sha = hex_decode(&entry.sha256)
-            .map_err(|_| VaultError::CorruptMetadata(format!("entry '{name}' sha256 is not hex")))?;
+        let sha = hex_decode(&entry.sha256).map_err(|_| {
+            VaultError::CorruptMetadata(format!("entry '{name}' sha256 is not hex"))
+        })?;
         if sha.len() != 32 {
             return Err(VaultError::CorruptMetadata(format!(
                 "entry '{name}' sha256 must encode 32 bytes"
@@ -1025,23 +1144,35 @@ fn wrap_aad(context: &[u8], vault_id: &str) -> Vec<u8> {
     aad
 }
 
-fn make_key_wrap(
+fn make_key_wrap_with_params(
     master_key: &SecretKey32,
     secret: &str,
-    iterations: u32,
+    params: KdfParams,
     context: &[u8],
     vault_id: &str,
 ) -> Result<KeyWrap, VaultError> {
+    params.validate()?;
     let salt = random_salt()?;
-    let kek = derive_password_kek(secret, &salt, iterations, context)?;
+    let kek = derive_password_kek_with_params(secret, &salt, params, context)?;
     let nonce = random_nonce()?;
     let aad = wrap_aad(context, vault_id);
     let ciphertext = aead_seal(kek.expose(), &nonce, &aad, master_key.expose())?;
+    let (iterations, memory_kib, parallelism) = match params {
+        KdfParams::Pbkdf2HmacSha256 { iterations } => (iterations, 0, 0),
+        KdfParams::Argon2id {
+            memory_kib,
+            iterations,
+            parallelism,
+        } => (iterations, memory_kib, parallelism),
+    };
     Ok(KeyWrap {
         salt: hex_encode(&salt),
         iterations,
         nonce: hex_encode(&nonce),
         ciphertext: hex_encode(&ciphertext),
+        kdf: Some(params.algorithm_id().to_string()),
+        memory_kib,
+        parallelism,
     })
 }
 
@@ -1055,10 +1186,14 @@ fn open_key_wrap(
     let nonce: [u8; NONCE_LEN] = decode_hex_array(&wrap.nonce, "key wrap nonce")?;
     let ciphertext = hex_decode(&wrap.ciphertext)
         .map_err(|_| VaultError::CorruptData("key wrap ciphertext is not hexadecimal".into()))?;
-    let kek = derive_password_kek(secret, &salt, wrap.iterations, context)?;
+    let params = wrap
+        .kdf_params()
+        .map_err(|_| VaultError::CorruptData("key wrap KDF is unsupported".into()))?;
+    let kek = derive_password_kek_with_params(secret, &salt, params, context)
+        .map_err(|_| VaultError::CorruptData("key wrap KDF parameters are invalid".into()))?;
     let aad = wrap_aad(context, vault_id);
-    let plain = aead_open(kek.expose(), &nonce, &aad, &ciphertext)
-        .ok_or(VaultError::InvalidCredentials)?;
+    let plain =
+        aead_open(kek.expose(), &nonce, &aad, &ciphertext).ok_or(VaultError::InvalidCredentials)?;
     SecretKey32::from_slice(&plain)
         .map_err(|_| VaultError::CorruptData("unwrapped key has the wrong length".into()))
 }
@@ -1174,7 +1309,11 @@ fn read_exact_strict<R: Read>(
     let mut filled = 0usize;
     while filled < buf.len() {
         match reader.read(&mut buf[filled..]) {
-            Ok(0) => return Err(VaultError::SourceChanged { expected: expected_total }),
+            Ok(0) => {
+                return Err(VaultError::SourceChanged {
+                    expected: expected_total,
+                });
+            }
             Ok(n) => filled += n,
             Err(err) if err.kind() == ErrorKind::Interrupted => continue,
             Err(err) => return Err(VaultError::Io(err)),
@@ -1276,15 +1415,39 @@ mod tests {
     fn entry_names_reject_paths_and_control_characters() {
         assert!(validate_entry_name("report.pdf").is_ok());
         assert!(validate_entry_name("résumé 2026.txt").is_ok());
-        assert!(matches!(validate_entry_name(""), Err(VaultError::InvalidName(_))));
-        assert!(matches!(validate_entry_name("."), Err(VaultError::InvalidName(_))));
-        assert!(matches!(validate_entry_name(".."), Err(VaultError::InvalidName(_))));
-        assert!(matches!(validate_entry_name("a/b"), Err(VaultError::InvalidName(_))));
-        assert!(matches!(validate_entry_name("a\\b"), Err(VaultError::InvalidName(_))));
-        assert!(matches!(validate_entry_name("a\0b"), Err(VaultError::InvalidName(_))));
-        assert!(matches!(validate_entry_name("a\nb"), Err(VaultError::InvalidName(_))));
+        assert!(matches!(
+            validate_entry_name(""),
+            Err(VaultError::InvalidName(_))
+        ));
+        assert!(matches!(
+            validate_entry_name("."),
+            Err(VaultError::InvalidName(_))
+        ));
+        assert!(matches!(
+            validate_entry_name(".."),
+            Err(VaultError::InvalidName(_))
+        ));
+        assert!(matches!(
+            validate_entry_name("a/b"),
+            Err(VaultError::InvalidName(_))
+        ));
+        assert!(matches!(
+            validate_entry_name("a\\b"),
+            Err(VaultError::InvalidName(_))
+        ));
+        assert!(matches!(
+            validate_entry_name("a\0b"),
+            Err(VaultError::InvalidName(_))
+        ));
+        assert!(matches!(
+            validate_entry_name("a\nb"),
+            Err(VaultError::InvalidName(_))
+        ));
         let long = "x".repeat(MAX_ENTRY_NAME_BYTES + 1);
-        assert!(matches!(validate_entry_name(&long), Err(VaultError::InvalidName(_))));
+        assert!(matches!(
+            validate_entry_name(&long),
+            Err(VaultError::InvalidName(_))
+        ));
         let max = "x".repeat(MAX_ENTRY_NAME_BYTES);
         assert!(validate_entry_name(&max).is_ok());
     }
@@ -1299,10 +1462,12 @@ mod tests {
     fn key_wrap_rejects_wrong_secret_and_wrong_context() {
         let master = SecretKey32::generate().expect("key");
         let vault_id = "00112233445566778899aabbccddeeff";
-        let wrap = make_key_wrap(
+        let wrap = make_key_wrap_with_params(
             &master,
             "correct horse battery",
-            PBKDF2_MIN_ITERATIONS,
+            KdfParams::Pbkdf2HmacSha256 {
+                iterations: PBKDF2_MIN_ITERATIONS,
+            },
             PASSWORD_WRAP_CONTEXT,
             vault_id,
         )
@@ -1316,7 +1481,12 @@ mod tests {
         .expect("open");
         assert_eq!(opened.expose(), master.expose());
         assert!(matches!(
-            open_key_wrap(&wrap, "wrong horse battery", PASSWORD_WRAP_CONTEXT, vault_id),
+            open_key_wrap(
+                &wrap,
+                "wrong horse battery",
+                PASSWORD_WRAP_CONTEXT,
+                vault_id
+            ),
             Err(VaultError::InvalidCredentials)
         ));
         assert!(matches!(
@@ -1344,8 +1514,10 @@ mod tests {
         let kek = SecretKey32::generate().expect("kek");
         let file_key = SecretKey32::generate().expect("file key");
         let vault_id = "00112233445566778899aabbccddeeff";
-        let wrapped = wrap_file_key(&kek, vault_id, "aabbccddeeff001122334455", &file_key).expect("wrap");
-        let opened = unwrap_file_key(&kek, vault_id, "aabbccddeeff001122334455", &wrapped).expect("open");
+        let wrapped =
+            wrap_file_key(&kek, vault_id, "aabbccddeeff001122334455", &file_key).expect("wrap");
+        let opened =
+            unwrap_file_key(&kek, vault_id, "aabbccddeeff001122334455", &wrapped).expect("open");
         assert_eq!(opened.expose(), file_key.expose());
         assert!(matches!(
             unwrap_file_key(&kek, vault_id, "ffffffffffffffffffffffff", &wrapped),

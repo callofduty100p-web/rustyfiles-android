@@ -83,8 +83,7 @@ impl BackupProfile {
                 "profile name must not be empty".into(),
             ));
         }
-        if self.source_root.as_os_str().is_empty() || self.destination_root.as_os_str().is_empty()
-        {
+        if self.source_root.as_os_str().is_empty() || self.destination_root.as_os_str().is_empty() {
             return Err(BackupError::InvalidProfile(
                 "source and destination roots must not be empty".into(),
             ));
@@ -181,8 +180,9 @@ pub fn export_settings(settings: &BackupSettings) -> Result<String, BackupError>
 
 /// Parses and validates settings exported by [`export_settings`].
 pub fn import_settings(json: &str) -> Result<BackupSettings, BackupError> {
-    let settings: BackupSettings = serde_json::from_str(json)
-        .map_err(|err| BackupError::InvalidSettings(format!("cannot parse settings JSON: {err}")))?;
+    let settings: BackupSettings = serde_json::from_str(json).map_err(|err| {
+        BackupError::InvalidSettings(format!("cannot parse settings JSON: {err}"))
+    })?;
     validate_settings(&settings)?;
     Ok(settings)
 }
@@ -238,9 +238,9 @@ pub fn apply_schedules(
     let mut applied = Vec::with_capacity(settings.schedules.len());
     for spec in &settings.schedules {
         let job = scheduled_job_for(spec);
-        scheduler
-            .schedule(&job)
-            .map_err(|message| BackupError::Scheduler(format!("schedule '{}': {message}", job.job_id)))?;
+        scheduler.schedule(&job).map_err(|message| {
+            BackupError::Scheduler(format!("schedule '{}': {message}", job.job_id))
+        })?;
         applied.push(job);
     }
     Ok(applied)
@@ -248,8 +248,7 @@ pub fn apply_schedules(
 
 /// Cancels the scheduled job for `profile_id`.
 pub fn cancel_schedule(scheduler: &dyn JobScheduler, profile_id: &str) -> Result<(), BackupError> {
-    validate_profile_id(profile_id)
-        .map_err(|err| BackupError::InvalidSettings(err.to_string()))?;
+    validate_profile_id(profile_id).map_err(|err| BackupError::InvalidSettings(err.to_string()))?;
     let job_id = job_id_for_profile(profile_id);
     scheduler
         .cancel(&job_id)
@@ -299,8 +298,14 @@ mod tests {
             profiles: vec![profile("photos")],
             schedules: vec![],
         };
-        assert!(matches!(export_settings(&s), Err(BackupError::InvalidSettings(_))));
-        assert!(matches!(import_settings("{\"format_version\": 99}"), Err(_)));
+        assert!(matches!(
+            export_settings(&s),
+            Err(BackupError::InvalidSettings(_))
+        ));
+        assert!(matches!(
+            import_settings("{\"format_version\": 99}"),
+            Err(_)
+        ));
         s.format_version = SETTINGS_FORMAT_VERSION;
         s.schedules = vec![ScheduleSpec {
             profile_id: "photos".into(),
@@ -309,17 +314,26 @@ mod tests {
             requires_unmetered: false,
             requires_battery_not_low: false,
         }];
-        assert!(matches!(validate_settings(&s), Err(BackupError::InvalidSettings(_))));
+        assert!(matches!(
+            validate_settings(&s),
+            Err(BackupError::InvalidSettings(_))
+        ));
 
         let mut dup = s.clone();
         dup.schedules[0].interval_minutes = 30;
         dup.profiles.push(profile("photos"));
-        assert!(matches!(validate_settings(&dup), Err(BackupError::InvalidSettings(_))));
+        assert!(matches!(
+            validate_settings(&dup),
+            Err(BackupError::InvalidSettings(_))
+        ));
 
         let mut unknown = s;
         unknown.schedules[0].interval_minutes = 30;
         unknown.schedules[0].profile_id = "missing".into();
-        assert!(matches!(validate_settings(&unknown), Err(BackupError::InvalidSettings(_))));
+        assert!(matches!(
+            validate_settings(&unknown),
+            Err(BackupError::InvalidSettings(_))
+        ));
 
         assert!(import_settings("not json").is_err());
     }

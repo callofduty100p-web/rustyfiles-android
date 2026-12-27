@@ -16,8 +16,8 @@
 //! - [`vault`]: encrypted vault (per-file random keys, chunked AES-256-GCM, encrypted names,
 //!   password + keystore + recovery wrapping, atomic commits, typed tamper errors).
 //! - [`blob`]: chunked authenticated blob format used by vault files.
-//! - [`crypto`]: AES-256-GCM, HKDF-SHA256, PBKDF2-HMAC-SHA256 (Argon2id TODO), SHA-256 and
-//!   key helpers built on `ring` 0.17.
+//! - [`crypto`]: AES-256-GCM, HKDF-SHA256, PBKDF2-HMAC-SHA256, Argon2id, SHA-256 and
+//!   key helpers built on `ring` 0.17 and `argon2` 0.5.
 //! - [`backup`]: manifests, include/exclude scans, one-way/two-way/mirror planning with
 //!   conflict and deletion detection, verified atomic apply and byte-verified restore.
 //! - [`settings`]: backup profiles, exportable/importable settings, scheduler hook.
@@ -26,8 +26,10 @@
 //!
 //! # Known initial-code limits
 //!
-//! - The password KDF is PBKDF2-HMAC-SHA256 because `ring` has no Argon2id and no approved
-//!   Argon2 dependency is in the workspace lockfile yet. **TODO(P13): migrate to Argon2id.**
+//! - Legacy vaults use PBKDF2-HMAC-SHA256 and stay readable. New vaults can be
+//!   created with Argon2id (`Vault::create_with_kdf`), and existing vaults can be
+//!   migrated explicitly with `Vault::change_password_with_kdf` / `Vault::migrate_kdf`;
+//!   migration only re-wraps the master key (blobs are not re-encrypted).
 //! - Vault entries are a flat name -> file map (no vault folders yet).
 //! - A vault blob's plaintext length is visible from its header (size leakage).
 //! - Backup scans hash every changed/new file; unchanged files reuse the manifest hash when
@@ -49,24 +51,30 @@ pub mod vault;
 
 pub use backup::{
     BACKUP_STATE_DIR, BackupEngine, BackupError, ConflictKind, ConflictPolicy, ConflictResolution,
-    CopiedFile, MANIFEST_FILE_NAME, MANIFEST_FORMAT_VERSION, Manifest, ManifestEntry, PlanAction,
-    PlanSummary, RestoreOptions, RestoreReport, RestoredFile, RunReport, Side, SyncPlan,
-    TrashReason, TrashSink, Transform, load_manifest, manifest_path, validate_rel_path,
+    CopiedFile, MANIFEST_FILE_NAME, MANIFEST_FORMAT_VERSION, MANIFEST_MAC_FILE_NAME, Manifest,
+    ManifestEntry, NoopRestoreControl, PlanAction, PlanSummary, RestoreControl, RestoreOptions,
+    RestoreReport, RestoredFile, RunReport, Side, SyncPlan, Transform, TrashReason, TrashSink,
+    load_manifest, load_manifest_authenticated, manifest_mac_path, manifest_path,
+    validate_rel_path,
 };
 pub use blob::{
     BLOB_HEADER_LEN, BlobHeader, BlobInfo, BlobReader, BlobWriter, DEFAULT_CHUNK_SIZE,
     MAX_CHUNK_SIZE, MIN_CHUNK_SIZE, chunk_count,
 };
-pub use crypto::{Keystore, MemoryKeystore, SecretKey32};
+pub use crypto::{
+    ARGON2_DEFAULT_ITERATIONS, ARGON2_DEFAULT_MEMORY_KIB, ARGON2_DEFAULT_PARALLELISM,
+    ARGON2_MAX_MEMORY_KIB, ARGON2_MIN_MEMORY_KIB, KDF_ALGORITHM, KDF_ARGON2ID, KdfParams, Keystore,
+    MemoryKeystore, SecretKey32,
+};
 pub use error::VaultError;
 pub use privacy::{
     AppLockController, PrivacyExplanation, PrivacySettings, PrivacyStatus, explanation_for,
     privacy_explanations,
 };
 pub use settings::{
-    BackupKind, BackupProfile, BackupSettings, JobScheduler, ScheduleSpec, ScheduledJob,
-    SyncMode, apply_schedules, cancel_schedule, export_settings, import_settings,
-    job_id_for_profile, validate_settings,
+    BackupKind, BackupProfile, BackupSettings, JobScheduler, ScheduleSpec, ScheduledJob, SyncMode,
+    apply_schedules, cancel_schedule, export_settings, import_settings, job_id_for_profile,
+    validate_settings,
 };
 pub use vault::{
     KeyWrap, MIN_PASSWORD_LEN, RecoveryFile, VAULT_BLOBS_DIR, VAULT_HEADER_FILE, VAULT_META_FILE,

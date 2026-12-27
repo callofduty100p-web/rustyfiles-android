@@ -89,13 +89,9 @@ fn tokens_match(tokens: &[Token], text: &str) -> bool {
     for pi in (0..pn).rev() {
         for ti in (0..=tn).rev() {
             dp[pi][ti] = match &tokens[pi] {
-                Token::Literal(expected) => {
-                    ti < tn && chars[ti] == *expected && dp[pi + 1][ti + 1]
-                }
+                Token::Literal(expected) => ti < tn && chars[ti] == *expected && dp[pi + 1][ti + 1],
                 Token::AnyChar => ti < tn && chars[ti] != '/' && dp[pi + 1][ti + 1],
-                Token::Star => {
-                    dp[pi + 1][ti] || (ti < tn && chars[ti] != '/' && dp[pi][ti + 1])
-                }
+                Token::Star => dp[pi + 1][ti] || (ti < tn && chars[ti] != '/' && dp[pi][ti + 1]),
                 Token::DoubleStar => {
                     if matches!(tokens.get(pi + 1), Some(Token::Literal('/'))) {
                         // `**/` matches zero directories or any prefix ending at a `/`.
@@ -195,7 +191,10 @@ mod tests {
 
     #[test]
     fn globstar_and_question_mark() {
-        let set = PatternSet::new(&["**/*.rs".into(), "src/?.txt".into(), "a/**/b.txt".into()], &[]);
+        let set = PatternSet::new(
+            &["**/*.rs".into(), "src/?.txt".into(), "a/**/b.txt".into()],
+            &[],
+        );
         assert!(set.accepts_file("main.rs"));
         assert!(set.accepts_file("src/lib/main.rs"));
         assert!(set.accepts_file("src/a.txt"));

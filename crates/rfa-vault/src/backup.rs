@@ -22,10 +22,11 @@
 //! - Scheduling is a plain data hook ([`crate::settings::JobScheduler`]); no Android calls.
 
 use crate::atomic::{commit_new_file, create_temp_file, replace_file_atomic, write_atomic};
-use crate::crypto::{hex_decode, hex_encode};
+use crate::crypto::{SecretKey32, hex_decode, hex_encode};
 use crate::error::VaultError;
 use crate::glob::PatternSet;
 use crate::settings::{BackupKind, BackupProfile, SyncMode};
+use ring::hmac;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -41,6 +42,8 @@ pub const MANIFEST_FORMAT_VERSION: u32 = 1;
 pub const BACKUP_STATE_DIR: &str = ".rfa-backup";
 /// Manifest file name inside [`BACKUP_STATE_DIR`].
 pub const MANIFEST_FILE_NAME: &str = "manifest.json";
+/// Detached HMAC-SHA256 tag file name for authenticated manifests.
+pub const MANIFEST_MAC_FILE_NAME: &str = "manifest.json.mac";
 /// Refuse to load manifests larger than this (corruption / memory guard).
 pub const MAX_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -86,6 +89,10 @@ pub enum BackupError {
         expected: u64,
         actual: u64,
     },
+    #[error("manifest authentication failed: {0}")]
+    ManifestAuthentication(String),
+    #[error("restore was cancelled")]
+    RestoreCancelled,
     #[error("manifest entry is missing or its backup file is gone: {0}")]
     ManifestEntryMissing(String),
     #[error("unsafe relative path: {0}")]
@@ -277,7 +284,9 @@ impl SyncPlan {
         let mut summary = PlanSummary::default();
         for action in &self.actions {
             match action {
-                PlanAction::Copy { size, overwrite, .. } => {
+                PlanAction::Copy {
+                    size, overwrite, ..
+                } => {
                     summary.copy += 1;
                     if *overwrite {
                         summary.overwrite += 1;
@@ -328,6 +337,39 @@ pub struct RestoreOptions {
     pub overwrite: bool,
 }
 
+/// Progress/cancellation hook for [`BackupEngine::restore_with_control`] and
+/// [`BackupEngine::restore_paths_with_control`].
+///
+/// A restore is all-or-nothing within one call: if an entry fails verification,
+/// an I/O error occurs, `on_progress` returns `false`, or `is_cancelled` returns
+/// `true` while decoding, every file committed by that call is rolled back and
+/// overwritten destinations are restored to their previous contents.
+pub trait RestoreControl {
+    /// Called once before each selected entry is restored.
+    ///
+    /// `entries_done` is the number of entries already committed by this call,
+    /// `entries_total` is the number of selected entries, and `path` is the manifest
+    /// relative path about to be restored. Return `false` to cancel before this
+    /// entry; already-committed entries are rolled back.
+    fn on_progress(&self, entries_done: usize, entries_total: usize, path: &str) -> bool;
+
+    /// Polled between reads while decoding a file. Return `true` to cancel the
+    /// restore; the partial temp file and committed entries are discarded/rolled back.
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+/// A [`RestoreControl`] that reports no progress and never cancels.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoopRestoreControl;
+
+impl RestoreControl for NoopRestoreControl {
+    fn on_progress(&self, _entries_done: usize, _entries_total: usize, _path: &str) -> bool {
+        true
+    }
+}
+
 /// One restored file in a [`RestoreReport`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RestoredFile {
@@ -368,11 +410,19 @@ pub trait TrashSink: Send + Sync {
 
 /// Manifest path inside a backup destination root.
 pub fn manifest_path(destination_root: &Path) -> PathBuf {
-    destination_root.join(BACKUP_STATE_DIR).join(MANIFEST_FILE_NAME)
+    destination_root
+        .join(BACKUP_STATE_DIR)
+        .join(MANIFEST_FILE_NAME)
 }
 
-/// Loads the manifest from a backup destination root, or `None` if no manifest exists yet.
-pub fn load_manifest(destination_root: &Path) -> Result<Option<Manifest>, BackupError> {
+/// Detached manifest HMAC tag path inside a backup destination root.
+pub fn manifest_mac_path(destination_root: &Path) -> PathBuf {
+    destination_root
+        .join(BACKUP_STATE_DIR)
+        .join(MANIFEST_MAC_FILE_NAME)
+}
+
+fn read_manifest_bytes(destination_root: &Path) -> Result<Option<Vec<u8>>, BackupError> {
     let path = manifest_path(destination_root);
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
@@ -385,7 +435,11 @@ pub fn load_manifest(destination_root: &Path) -> Result<Option<Manifest>, Backup
             path.display()
         )));
     }
-    let manifest: Manifest = serde_json::from_slice(&bytes)
+    Ok(Some(bytes))
+}
+
+fn parse_manifest(bytes: &[u8]) -> Result<Manifest, BackupError> {
+    let manifest: Manifest = serde_json::from_slice(bytes)
         .map_err(|err| BackupError::Manifest(format!("cannot parse manifest: {err}")))?;
     if manifest.format != MANIFEST_FORMAT_VERSION {
         return Err(BackupError::Manifest(format!(
@@ -404,14 +458,109 @@ pub fn load_manifest(destination_root: &Path) -> Result<Option<Manifest>, Backup
             )));
         }
     }
-    Ok(Some(manifest))
+    Ok(manifest)
 }
 
-fn store_manifest(destination_root: &Path, manifest: &Manifest) -> Result<(), BackupError> {
+/// Loads the manifest from a backup destination root, or `None` if no manifest exists yet.
+///
+/// This legacy entry point does not verify an HMAC tag. Engines configured with
+/// [`BackupEngine::with_manifest_key`] use [`load_manifest_authenticated`] instead.
+pub fn load_manifest(destination_root: &Path) -> Result<Option<Manifest>, BackupError> {
+    let Some(bytes) = read_manifest_bytes(destination_root)? else {
+        return Ok(None);
+    };
+    parse_manifest(&bytes).map(Some)
+}
+
+fn manifest_mac_tag(key: &SecretKey32, bytes: &[u8]) -> [u8; 32] {
+    let signing_key = hmac::Key::new(hmac::HMAC_SHA256, key.expose());
+    let tag = hmac::sign(&signing_key, bytes);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(tag.as_ref());
+    out
+}
+
+/// Loads the manifest and verifies its detached HMAC-SHA256 tag with `key`.
+///
+/// Returns `Ok(None)` only when the manifest itself does not exist. A missing,
+/// malformed or mismatching tag is an error (fail-closed: an attacker cannot
+/// bypass authentication by deleting `manifest.json.mac`).
+pub fn load_manifest_authenticated(
+    destination_root: &Path,
+    key: &SecretKey32,
+) -> Result<Option<Manifest>, BackupError> {
+    let path = manifest_path(destination_root);
+    let Some(bytes) = read_manifest_bytes(destination_root)? else {
+        return Ok(None);
+    };
+    let mac_path = manifest_mac_path(destination_root);
+    let mac_bytes = match fs::read(&mac_path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == ErrorKind::NotFound => {
+            return Err(BackupError::ManifestAuthentication(format!(
+                "manifest at {} has no authentication tag ({})",
+                path.display(),
+                mac_path.display()
+            )));
+        }
+        Err(err) => return Err(BackupError::Io(err)),
+    };
+    if mac_bytes.len() > 4096 {
+        return Err(BackupError::ManifestAuthentication(format!(
+            "manifest authentication tag at {} is too large",
+            mac_path.display()
+        )));
+    }
+    let mac_text = std::str::from_utf8(&mac_bytes).map_err(|_| {
+        BackupError::ManifestAuthentication(format!(
+            "manifest authentication tag at {} is not valid UTF-8",
+            mac_path.display()
+        ))
+    })?;
+    let tag = hex_decode(mac_text.trim()).map_err(|_| {
+        BackupError::ManifestAuthentication(format!(
+            "manifest authentication tag at {} is not valid hexadecimal",
+            mac_path.display()
+        ))
+    })?;
+    if tag.len() != 32 {
+        return Err(BackupError::ManifestAuthentication(format!(
+            "manifest authentication tag at {} has the wrong length",
+            mac_path.display()
+        )));
+    }
+    let signing_key = hmac::Key::new(hmac::HMAC_SHA256, key.expose());
+    hmac::verify(&signing_key, &bytes, &tag).map_err(|_| {
+        BackupError::ManifestAuthentication(format!(
+            "manifest at {} failed HMAC verification",
+            path.display()
+        ))
+    })?;
+    parse_manifest(&bytes).map(Some)
+}
+
+fn store_manifest(
+    destination_root: &Path,
+    manifest: &Manifest,
+    key: Option<&SecretKey32>,
+) -> Result<(), BackupError> {
     let state_dir = destination_root.join(BACKUP_STATE_DIR);
     fs::create_dir_all(&state_dir)?;
     let bytes = serde_json::to_vec_pretty(manifest)?;
     write_atomic(&manifest_path(destination_root), &bytes)?;
+    let mac_path = manifest_mac_path(destination_root);
+    if let Some(key) = key {
+        let tag = manifest_mac_tag(key, &bytes);
+        let body = format!("{}\n", hex_encode(&tag));
+        write_atomic(&mac_path, body.as_bytes())?;
+    } else {
+        // Never leave a stale tag that would claim an unauthenticated manifest is signed.
+        match fs::remove_file(&mac_path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => return Err(BackupError::Io(err)),
+        }
+    }
     Ok(())
 }
 
@@ -566,7 +715,8 @@ fn scan_tree(params: ScanParams<'_>) -> Result<BTreeMap<String, ScannedFile>, Ba
     }
     let mut stack: Vec<(PathBuf, String)> = vec![(params.root.to_path_buf(), String::new())];
     while let Some((dir_path, rel_dir)) = stack.pop() {
-        let mut entries: Vec<fs::DirEntry> = fs::read_dir(&dir_path)?.collect::<Result<Vec<_>, _>>()?;
+        let mut entries: Vec<fs::DirEntry> =
+            fs::read_dir(&dir_path)?.collect::<Result<Vec<_>, _>>()?;
         entries.sort_by_key(|entry| entry.file_name());
         for entry in entries {
             let file_name_os = entry.file_name();
@@ -620,8 +770,7 @@ fn scan_tree(params: ScanParams<'_>) -> Result<BTreeMap<String, ScannedFile>, Ba
                             if params.side == Side::Destination {
                                 // Reject when the stored (possibly encoded) file changed size;
                                 // 0 means the stored size is unknown, so re-hash.
-                                if entry.dest_stored_size == 0
-                                    || entry.dest_stored_size != raw_size
+                                if entry.dest_stored_size == 0 || entry.dest_stored_size != raw_size
                                 {
                                     return None;
                                 }
@@ -734,13 +883,7 @@ impl PlanContext<'_> {
         });
     }
 
-    fn trash(
-        &self,
-        actions: &mut Vec<PlanAction>,
-        path: &str,
-        side: Side,
-        reason: TrashReason,
-    ) {
+    fn trash(&self, actions: &mut Vec<PlanAction>, path: &str, side: Side, reason: TrashReason) {
         let native = native_rel(path);
         let target_path = if side == Side::Destination {
             self.dest_root.join(native)
@@ -834,7 +977,12 @@ impl PlanContext<'_> {
                     self.copy(actions, next, path, Side::Source, present, false);
                 } else {
                     // Source is the deleted side; source preference means deletion wins.
-                    self.trash(actions, path, Side::Destination, TrashReason::RemovedFromSource);
+                    self.trash(
+                        actions,
+                        path,
+                        Side::Destination,
+                        TrashReason::RemovedFromSource,
+                    );
                 }
             }
             ConflictPolicy::PreferDestination => {
@@ -843,7 +991,12 @@ impl PlanContext<'_> {
                     self.copy(actions, next, path, Side::Destination, present, false);
                 } else {
                     // Destination is the deleted side; destination preference means deletion wins.
-                    self.trash(actions, path, Side::Source, TrashReason::RemovedFromDestination);
+                    self.trash(
+                        actions,
+                        path,
+                        Side::Source,
+                        TrashReason::RemovedFromDestination,
+                    );
                 }
             }
         }
@@ -925,8 +1078,9 @@ fn plan_one_way(
             } else {
                 actions.push(PlanAction::Skip {
                     path: path.to_string(),
-                    reason: "not present in source; one-way backup leaves destination files untouched"
-                        .into(),
+                    reason:
+                        "not present in source; one-way backup leaves destination files untouched"
+                            .into(),
                 });
             }
         }
@@ -1030,7 +1184,12 @@ fn plan_two_way(
             Some(entry) => {
                 if entry.sha256 == source_file.sha256 {
                     // Source unchanged, destination deleted its copy: propagate deletion.
-                    ctx.trash(actions, path, Side::Source, TrashReason::RemovedFromDestination);
+                    ctx.trash(
+                        actions,
+                        path,
+                        Side::Source,
+                        TrashReason::RemovedFromDestination,
+                    );
                 } else {
                     ctx.deletion_conflict(
                         actions,
@@ -1052,7 +1211,12 @@ fn plan_two_way(
             Some(entry) => {
                 if entry.sha256 == dest_file.sha256 {
                     // Destination unchanged, source deleted its copy: propagate deletion.
-                    ctx.trash(actions, path, Side::Destination, TrashReason::RemovedFromSource);
+                    ctx.trash(
+                        actions,
+                        path,
+                        Side::Destination,
+                        TrashReason::RemovedFromSource,
+                    );
                 } else {
                     ctx.deletion_conflict(
                         actions,
@@ -1082,6 +1246,7 @@ pub struct BackupEngine {
     trash: Option<Arc<dyn TrashSink>>,
     transform: Option<Arc<dyn Transform>>,
     conflict_policy: ConflictPolicy,
+    manifest_key: Option<SecretKey32>,
 }
 
 impl Default for BackupEngine {
@@ -1097,6 +1262,7 @@ impl BackupEngine {
             trash: None,
             transform: None,
             conflict_policy: ConflictPolicy::Manual,
+            manifest_key: None,
         }
     }
 
@@ -1123,8 +1289,31 @@ impl BackupEngine {
         self.conflict_policy
     }
 
+    /// Enables HMAC-SHA256 authentication for the backup manifest.
+    ///
+    /// Manifests written by this engine include a detached `manifest.json.mac`
+    /// tag; planning, applying and restoring with this engine reject a missing
+    /// or mismatching tag. Without a key the manifest stays compatible with
+    /// legacy unauthenticated manifests.
+    pub fn with_manifest_key(mut self, key: SecretKey32) -> Self {
+        self.manifest_key = Some(key);
+        self
+    }
+
+    fn load_verified_manifest(
+        &self,
+        destination_root: &Path,
+    ) -> Result<Option<Manifest>, BackupError> {
+        match &self.manifest_key {
+            Some(key) => load_manifest_authenticated(destination_root, key),
+            None => load_manifest(destination_root),
+        }
+    }
+
     fn transform_id(&self) -> Option<String> {
-        self.transform.as_ref().map(|transform| transform.id().to_string())
+        self.transform
+            .as_ref()
+            .map(|transform| transform.id().to_string())
     }
 
     /// Computes a dry-run sync plan. Does not create, modify, move or delete any file.
@@ -1158,7 +1347,7 @@ impl BackupEngine {
 
         let transform_id = self.transform_id();
         let existing_manifest = if dest_exists {
-            load_manifest(&profile.destination_root)?
+            self.load_verified_manifest(&profile.destination_root)?
         } else {
             None
         };
@@ -1176,8 +1365,8 @@ impl BackupEngine {
                 });
             }
         }
-        let base_manifest = existing_manifest
-            .unwrap_or_else(|| Manifest::empty(&profile.id, transform_id.clone()));
+        let base_manifest =
+            existing_manifest.unwrap_or_else(|| Manifest::empty(&profile.id, transform_id.clone()));
         let patterns = PatternSet::new(&profile.include, &profile.exclude);
         let force_full = profile.kind == BackupKind::Full;
         let reuse = if force_full {
@@ -1236,9 +1425,33 @@ impl BackupEngine {
             let dest = dest_files.get(&path);
             let old = base_manifest.entries.get(&path);
             match profile.mode {
-                SyncMode::OneWay => plan_one_way(&ctx, &mut actions, &mut next_entries, &path, source, dest, old),
-                SyncMode::TwoWay => plan_two_way(&ctx, &mut actions, &mut next_entries, &path, source, dest, old),
-                SyncMode::Mirror => plan_mirror(&ctx, &mut actions, &mut next_entries, &path, source, dest, old),
+                SyncMode::OneWay => plan_one_way(
+                    &ctx,
+                    &mut actions,
+                    &mut next_entries,
+                    &path,
+                    source,
+                    dest,
+                    old,
+                ),
+                SyncMode::TwoWay => plan_two_way(
+                    &ctx,
+                    &mut actions,
+                    &mut next_entries,
+                    &path,
+                    source,
+                    dest,
+                    old,
+                ),
+                SyncMode::Mirror => plan_mirror(
+                    &ctx,
+                    &mut actions,
+                    &mut next_entries,
+                    &path,
+                    source,
+                    dest,
+                    old,
+                ),
             }
         }
         let manifest = Manifest {
@@ -1261,7 +1474,11 @@ impl BackupEngine {
     /// Preflight checks run before any action: unresolved conflicts, missing trash sink for
     /// deletions, and action paths that do not match the profile roots all abort with no
     /// changes. Copies are verified before commit; deletions go only through the trash sink.
-    pub fn apply(&self, profile: &BackupProfile, plan: &SyncPlan) -> Result<RunReport, BackupError> {
+    pub fn apply(
+        &self,
+        profile: &BackupProfile,
+        plan: &SyncPlan,
+    ) -> Result<RunReport, BackupError> {
         profile.validate()?;
         if plan.profile_id != profile.id {
             return Err(BackupError::InvalidPlan(format!(
@@ -1436,7 +1653,9 @@ impl BackupEngine {
                     manifest.entries.remove(path);
                     trashed.push(path.clone());
                 }
-                PlanAction::Conflict { path, resolution, .. } => {
+                PlanAction::Conflict {
+                    path, resolution, ..
+                } => {
                     if *resolution == ConflictResolution::Skip {
                         conflicts_skipped.push(path.clone());
                     }
@@ -1450,7 +1669,11 @@ impl BackupEngine {
             }
         }
         manifest.updated_unix_secs = now_unix_secs();
-        store_manifest(&profile.destination_root, &manifest)?;
+        store_manifest(
+            &profile.destination_root,
+            &manifest,
+            self.manifest_key.as_ref(),
+        )?;
         Ok(RunReport {
             profile_id: profile.id.clone(),
             mode: profile.mode,
@@ -1471,13 +1694,27 @@ impl BackupEngine {
     }
 
     /// Restores every entry in the destination manifest into `dest_root`.
+    ///
+    /// The restore is all-or-nothing: on any error every file committed by this
+    /// call is rolled back and overwritten destinations are restored.
     pub fn restore(
         &self,
         profile: &BackupProfile,
         dest_root: &Path,
         options: &RestoreOptions,
     ) -> Result<RestoreReport, BackupError> {
-        self.restore_filtered(profile, None, dest_root, options)
+        self.restore_with_control(profile, dest_root, options, &NoopRestoreControl)
+    }
+
+    /// Restores every manifest entry with progress and cancellation control.
+    pub fn restore_with_control(
+        &self,
+        profile: &BackupProfile,
+        dest_root: &Path,
+        options: &RestoreOptions,
+        control: &dyn RestoreControl,
+    ) -> Result<RestoreReport, BackupError> {
+        self.restore_filtered(profile, None, dest_root, options, control)
     }
 
     /// Restores only the selected manifest-relative `paths` into `dest_root`.
@@ -1488,7 +1725,19 @@ impl BackupEngine {
         dest_root: &Path,
         options: &RestoreOptions,
     ) -> Result<RestoreReport, BackupError> {
-        self.restore_filtered(profile, Some(paths), dest_root, options)
+        self.restore_paths_with_control(profile, paths, dest_root, options, &NoopRestoreControl)
+    }
+
+    /// Restores selected manifest-relative `paths` with progress and cancellation control.
+    pub fn restore_paths_with_control(
+        &self,
+        profile: &BackupProfile,
+        paths: &[String],
+        dest_root: &Path,
+        options: &RestoreOptions,
+        control: &dyn RestoreControl,
+    ) -> Result<RestoreReport, BackupError> {
+        self.restore_filtered(profile, Some(paths), dest_root, options, control)
     }
 
     fn restore_filtered(
@@ -1497,6 +1746,7 @@ impl BackupEngine {
         selected: Option<&[String]>,
         dest_root: &Path,
         options: &RestoreOptions,
+        control: &dyn RestoreControl,
     ) -> Result<RestoreReport, BackupError> {
         profile.validate()?;
         if dest_root.as_os_str().is_empty() {
@@ -1507,12 +1757,14 @@ impl BackupEngine {
         if dest_root.exists() && !dest_root.is_dir() {
             return Err(BackupError::NotADirectory(dest_root.to_path_buf()));
         }
-        let manifest = load_manifest(&profile.destination_root)?.ok_or_else(|| {
-            BackupError::Manifest(format!(
-                "no backup manifest found at {}",
-                manifest_path(&profile.destination_root).display()
-            ))
-        })?;
+        let manifest = self
+            .load_verified_manifest(&profile.destination_root)?
+            .ok_or_else(|| {
+                BackupError::Manifest(format!(
+                    "no backup manifest found at {}",
+                    manifest_path(&profile.destination_root).display()
+                ))
+            })?;
         if manifest.profile_id != profile.id {
             return Err(BackupError::Manifest(format!(
                 "manifest belongs to profile '{}', not '{}'",
@@ -1549,52 +1801,185 @@ impl BackupEngine {
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         entries.dedup_by(|a, b| a.0 == b.0);
 
-        // Preflight: never overwrite an existing destination unless explicitly requested.
-        if !options.overwrite {
-            for (path, _) in &entries {
-                let target = dest_root.join(validate_rel_path(path)?);
-                if target.exists() {
-                    return Err(BackupError::DestinationExists(target));
-                }
+        // Preflight: never overwrite an existing destination unless explicitly requested,
+        // and never write through a symlink inside the restore root.
+        for (path, _) in &entries {
+            let native = validate_rel_path(path)?;
+            let target = dest_root.join(&native);
+            reject_symlink_path(dest_root, &target)?;
+            if !options.overwrite && target.exists() {
+                return Err(BackupError::DestinationExists(target));
             }
         }
 
-        let mut restored = Vec::new();
-        let mut total_bytes = 0u64;
-        for (path, entry) in &entries {
-            let native = validate_rel_path(path)?;
-            let backup_file = profile.destination_root.join(&native);
-            let target = dest_root.join(&native);
-            let parent = target
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .unwrap_or(Path::new("."));
-            fs::create_dir_all(parent)?;
-            let (temp_file, guard) = create_temp_file(&target, "restore")?;
-            restore_entry_to_temp(
-                &backup_file,
-                temp_file,
-                guard.path(),
-                self.transform.as_ref(),
-                entry,
-                path,
-            )?;
-            if options.overwrite {
-                replace_file_atomic(guard.path(), &target)?;
-            } else {
-                commit_new_file(guard.path(), &target)?;
-            }
-            total_bytes = total_bytes.saturating_add(entry.size);
-            restored.push(RestoredFile {
-                path: path.clone(),
-                bytes: entry.size,
-                sha256: entry.sha256.clone(),
-            });
+        struct CommittedRestore {
+            target: PathBuf,
+            previous: Option<PathBuf>,
         }
-        Ok(RestoreReport {
-            restored,
-            total_bytes,
-        })
+
+        let total = entries.len();
+        let mut restored: Vec<RestoredFile> = Vec::new();
+        let mut total_bytes = 0u64;
+        let mut committed: Vec<CommittedRestore> = Vec::new();
+        let mut created_dirs: Vec<PathBuf> = Vec::new();
+
+        let outcome = (|| -> Result<(), BackupError> {
+            for (index, (path, entry)) in entries.iter().enumerate() {
+                if control.is_cancelled() || !control.on_progress(index, total, path) {
+                    return Err(BackupError::RestoreCancelled);
+                }
+                let native = validate_rel_path(path)?;
+                let backup_file = profile.destination_root.join(&native);
+                let target = dest_root.join(&native);
+                let parent = target
+                    .parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."));
+                create_dir_all_tracked(parent, &mut created_dirs)?;
+                let (temp_file, guard) = create_temp_file(&target, "restore")?;
+                restore_entry_to_temp(
+                    &backup_file,
+                    temp_file,
+                    guard.path(),
+                    self.transform.as_ref(),
+                    entry,
+                    path,
+                    control,
+                )?;
+                // Preserve an overwritten destination until the whole restore commits.
+                let mut previous: Option<PathBuf> = None;
+                if options.overwrite && target.exists() {
+                    let previous_path = unique_side_path(&target, "restore-backup")?;
+                    fs::rename(&target, &previous_path)?;
+                    previous = Some(previous_path);
+                }
+                let commit_result = if options.overwrite {
+                    replace_file_atomic(guard.path(), &target)
+                } else {
+                    commit_new_file(guard.path(), &target)
+                };
+                if let Err(err) = commit_result {
+                    if let Some(previous_path) = previous {
+                        let _ = fs::rename(&previous_path, &target);
+                    }
+                    return Err(err.into());
+                }
+                committed.push(CommittedRestore { target, previous });
+                total_bytes = total_bytes.saturating_add(entry.size);
+                restored.push(RestoredFile {
+                    path: path.clone(),
+                    bytes: entry.size,
+                    sha256: entry.sha256.clone(),
+                });
+            }
+            Ok(())
+        })();
+
+        match outcome {
+            Ok(()) => {
+                // All entries committed: discard the preserved previous files.
+                for entry in &committed {
+                    if let Some(previous) = &entry.previous {
+                        let _ = fs::remove_file(previous);
+                    }
+                }
+                Ok(RestoreReport {
+                    restored,
+                    total_bytes,
+                })
+            }
+            Err(err) => {
+                for entry in committed.into_iter().rev() {
+                    let _ = fs::remove_file(&entry.target);
+                    if let Some(previous) = entry.previous {
+                        let _ = fs::rename(&previous, &entry.target);
+                    }
+                }
+                for dir in created_dirs.into_iter().rev() {
+                    let _ = fs::remove_dir(&dir);
+                }
+                Err(err)
+            }
+        }
+    }
+}
+
+fn reject_symlink_path(dest_root: &Path, target: &Path) -> Result<(), BackupError> {
+    match fs::symlink_metadata(dest_root) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(BackupError::UnsafePath(format!(
+                "restore destination root is a symlink: {}",
+                dest_root.display()
+            )));
+        }
+        _ => {}
+    }
+    let relative = target.strip_prefix(dest_root).map_err(|_| {
+        BackupError::UnsafePath(format!(
+            "restore target {} is outside destination root",
+            target.display()
+        ))
+    })?;
+    let mut current = dest_root.to_path_buf();
+    for component in relative.components() {
+        current.push(component);
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err(BackupError::UnsafePath(format!(
+                    "refusing to restore through symlink: {}",
+                    current.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(err) if err.kind() == ErrorKind::NotFound => break,
+            Err(err) => return Err(BackupError::Io(err)),
+        }
+    }
+    Ok(())
+}
+
+fn create_dir_all_tracked(dir: &Path, created_dirs: &mut Vec<PathBuf>) -> Result<(), BackupError> {
+    if dir.as_os_str().is_empty() || dir == Path::new(".") || dir.exists() {
+        return Ok(());
+    }
+    let mut missing = Vec::new();
+    let mut current: Option<&Path> = Some(dir);
+    while let Some(path) = current {
+        if path.as_os_str().is_empty() || path == Path::new(".") || path.exists() {
+            break;
+        }
+        missing.push(path.to_path_buf());
+        current = path.parent();
+    }
+    for path in missing.into_iter().rev() {
+        match fs::create_dir(&path) {
+            Ok(()) => created_dirs.push(path),
+            Err(err) if err.kind() == ErrorKind::AlreadyExists => {}
+            Err(err) => return Err(BackupError::Io(err)),
+        }
+    }
+    Ok(())
+}
+
+fn unique_side_path(target: &Path, tag: &str) -> Result<PathBuf, BackupError> {
+    let (_file, guard) = create_temp_file(target, tag)?;
+    let path = guard.path().to_path_buf();
+    // Drop the guard to remove the placeholder; the random path is then free for rename.
+    drop(guard);
+    Ok(path)
+}
+
+struct CancelReader<'a, R> {
+    inner: R,
+    control: &'a dyn RestoreControl,
+}
+
+impl<R: Read> Read for CancelReader<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.control.is_cancelled() {
+            return Err(io::Error::new(ErrorKind::Interrupted, "restore cancelled"));
+        }
+        self.inner.read(buf)
     }
 }
 
@@ -1610,7 +1995,9 @@ fn copy_file_verified(
     label: &str,
 ) -> Result<(u64, String), BackupError> {
     if !overwrite && destination_path.exists() {
-        return Err(BackupError::DestinationExists(destination_path.to_path_buf()));
+        return Err(BackupError::DestinationExists(
+            destination_path.to_path_buf(),
+        ));
     }
     let source_file = File::open(source_path)?;
     let mut reader = BufReader::new(source_file);
@@ -1662,6 +2049,7 @@ fn restore_entry_to_temp(
     transform: Option<&Arc<dyn Transform>>,
     entry: &ManifestEntry,
     label: &str,
+    control: &dyn RestoreControl,
 ) -> Result<(), BackupError> {
     let backup_file = File::open(backup_path).map_err(|err| {
         if err.kind() == ErrorKind::NotFound {
@@ -1673,13 +2061,22 @@ fn restore_entry_to_temp(
             BackupError::Io(err)
         }
     })?;
-    let mut reader = BufReader::new(backup_file);
+    let mut reader = CancelReader {
+        inner: BufReader::new(backup_file),
+        control,
+    };
     let mut writer = temp_file;
-    match transform {
-        Some(transform) => transform.decode(&mut reader, &mut writer)?,
-        None => {
-            io::copy(&mut reader, &mut writer)?;
+    let copy_result: Result<(), BackupError> = match transform {
+        Some(transform) => transform.decode(&mut reader, &mut writer),
+        None => io::copy(&mut reader, &mut writer)
+            .map(|_| ())
+            .map_err(BackupError::Io),
+    };
+    if let Err(err) = copy_result {
+        if control.is_cancelled() {
+            return Err(BackupError::RestoreCancelled);
         }
+        return Err(err);
     }
     writer.sync_all()?;
     drop(writer);
@@ -1730,7 +2127,10 @@ mod tests {
                 "should reject {bad:?}"
             );
         }
-        assert!(validate_rel_path("a\\b.txt").is_ok(), "backslash is an ordinary character on Android/Linux");
+        assert!(
+            validate_rel_path("a\\b.txt").is_ok(),
+            "backslash is an ordinary character on Android/Linux"
+        );
         assert!(validate_rel_path("résumé/файл.txt").is_ok());
     }
 
@@ -1753,16 +2153,15 @@ mod tests {
                 },
             )]),
         };
-        store_manifest(dir.path(), &manifest).expect("store");
+        store_manifest(dir.path(), &manifest, None).expect("store");
         let loaded = load_manifest(dir.path()).expect("load").expect("some");
         assert_eq!(loaded, manifest);
 
         // Hostile manifest with a traversal path is rejected on load.
         let mut hostile = manifest.clone();
-        hostile.entries.insert(
-            "../outside.txt".into(),
-            manifest.entries["a/b.txt"].clone(),
-        );
+        hostile
+            .entries
+            .insert("../outside.txt".into(), manifest.entries["a/b.txt"].clone());
         fs::write(
             manifest_path(dir.path()),
             serde_json::to_vec(&hostile).expect("json"),

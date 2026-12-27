@@ -33,6 +33,7 @@
 use crate::crypto::{NONCE_LEN, SecretKey32, aead_open, aead_seal, fill_random};
 use crate::error::VaultError;
 use std::io::{Read, Write};
+use zeroize::{Zeroize, Zeroizing};
 
 /// Magic bytes at the start of every encrypted blob.
 pub const BLOB_MAGIC: &[u8; 8] = b"RFAVBLB1";
@@ -124,7 +125,9 @@ impl BlobHeader {
 /// Computes the number of chunks for a plaintext of `total_len` bytes.
 pub fn chunk_count(total_len: u64, chunk_size: u32) -> Result<u32, VaultError> {
     if chunk_size == 0 {
-        return Err(VaultError::InvalidConfig("chunk size must be non-zero".into()));
+        return Err(VaultError::InvalidConfig(
+            "chunk size must be non-zero".into(),
+        ));
     }
     let chunks = if total_len == 0 {
         1
@@ -141,7 +144,13 @@ fn chunk_nonce(prefix: &[u8; 8], index: u32) -> [u8; NONCE_LEN] {
     nonce
 }
 
-fn chunk_aad(header_bytes: &[u8; BLOB_HEADER_LEN], index: u32, total_chunks: u32, len: u32, last: bool) -> Vec<u8> {
+fn chunk_aad(
+    header_bytes: &[u8; BLOB_HEADER_LEN],
+    index: u32,
+    total_chunks: u32,
+    len: u32,
+    last: bool,
+) -> Vec<u8> {
     let mut aad = Vec::with_capacity(BLOB_HEADER_LEN + 13);
     aad.extend_from_slice(header_bytes);
     aad.extend_from_slice(&index.to_le_bytes());
@@ -197,7 +206,7 @@ pub struct BlobWriter<W: Write> {
     header_bytes: [u8; BLOB_HEADER_LEN],
     total_chunks: u32,
     next_index: u32,
-    buffered: Vec<u8>,
+    buffered: Zeroizing<Vec<u8>>,
     written: u64,
     finished: bool,
     label: String,
@@ -241,7 +250,7 @@ impl<W: Write> BlobWriter<W> {
             header_bytes,
             total_chunks,
             next_index: 0,
-            buffered: Vec::with_capacity(chunk_size),
+            buffered: Zeroizing::new(Vec::with_capacity(chunk_size)),
             written: 0,
             finished: false,
             label: label.into(),
@@ -287,6 +296,7 @@ impl<W: Write> BlobWriter<W> {
         framed.extend_from_slice(&len.to_le_bytes());
         framed.append(&mut sealed);
         self.writer.write_all(&framed)?;
+        self.buffered.zeroize();
         self.buffered.clear();
         self.next_index += 1;
         Ok(())
@@ -295,7 +305,9 @@ impl<W: Write> BlobWriter<W> {
     /// Writes the final (possibly empty) chunk and flushes the underlying writer.
     pub fn finish(mut self) -> Result<W, VaultError> {
         if self.next_index + 1 != self.total_chunks {
-            return Err(VaultError::CorruptData("internal chunk accounting error".into()));
+            return Err(VaultError::CorruptData(
+                "internal chunk accounting error".into(),
+            ));
         }
         if self.written != self.header.total_len {
             return Err(VaultError::SourceChanged {
@@ -336,7 +348,7 @@ pub struct BlobReader<R: Read> {
     header_bytes: [u8; BLOB_HEADER_LEN],
     total_chunks: u32,
     next_index: u32,
-    plain_buf: Vec<u8>,
+    plain_buf: Zeroizing<Vec<u8>>,
     plain_pos: usize,
     consumed: u64,
     verified_end: bool,
@@ -346,7 +358,11 @@ pub struct BlobReader<R: Read> {
 impl<R: Read> BlobReader<R> {
     /// Reads and validates the blob header. No plaintext is returned until each
     /// chunk is authenticated.
-    pub fn new(mut reader: R, key: SecretKey32, label: impl Into<String>) -> Result<Self, VaultError> {
+    pub fn new(
+        mut reader: R,
+        key: SecretKey32,
+        label: impl Into<String>,
+    ) -> Result<Self, VaultError> {
         let label = label.into();
         let mut header_bytes = [0u8; BLOB_HEADER_LEN];
         let mut filled = 0usize;
@@ -379,7 +395,7 @@ impl<R: Read> BlobReader<R> {
             header_bytes,
             total_chunks,
             next_index: 0,
-            plain_buf: Vec::new(),
+            plain_buf: Zeroizing::new(Vec::new()),
             plain_pos: 0,
             consumed: 0,
             verified_end: false,
@@ -444,7 +460,13 @@ impl<R: Read> BlobReader<R> {
         self.consumed += ciphertext.len() as u64;
 
         let nonce = chunk_nonce(&self.header.nonce_prefix, index);
-        let aad = chunk_aad(&self.header_bytes, index, self.total_chunks, declared_len, last);
+        let aad = chunk_aad(
+            &self.header_bytes,
+            index,
+            self.total_chunks,
+            declared_len,
+            last,
+        );
         let plain = aead_open(self.key.expose(), &nonce, &aad, &ciphertext).ok_or_else(|| {
             VaultError::ChunkAuthenticationFailed {
                 file: self.label.clone(),
@@ -457,7 +479,7 @@ impl<R: Read> BlobReader<R> {
                 chunk: index,
             });
         }
-        self.plain_buf = plain;
+        self.plain_buf = Zeroizing::new(plain);
         self.plain_pos = 0;
         self.next_index += 1;
         Ok(())
@@ -474,7 +496,7 @@ impl<R: Read> BlobReader<R> {
             if !self.plain_buf.is_empty() {
                 // Caller asked to verify end before consuming all plaintext, so
                 // discard the remainder of this authenticated chunk.
-                self.plain_buf.clear();
+                self.plain_buf.zeroize();
                 self.plain_pos = 0;
             }
         }
@@ -613,7 +635,15 @@ mod tests {
 
     #[test]
     fn round_trip_sizes_around_chunk_boundaries() {
-        for len in [0usize, 1, CHUNK - 1, CHUNK, CHUNK + 1, 3 * CHUNK, 3 * CHUNK + 17] {
+        for len in [
+            0usize,
+            1,
+            CHUNK - 1,
+            CHUNK,
+            CHUNK + 1,
+            3 * CHUNK,
+            3 * CHUNK + 17,
+        ] {
             let plain = sample(len);
             let blob = encrypt_bytes(key(), &plain, CHUNK, "roundtrip").expect("encrypt");
             let decoded = decrypt_bytes(key(), &blob, "roundtrip").expect("decrypt");
@@ -816,7 +846,10 @@ mod tests {
     fn empty_file_has_one_authenticated_end_chunk() {
         let blob = encrypt_bytes(key(), b"", CHUNK, "empty").expect("encrypt");
         let header = BlobHeader::decode(&blob[..BLOB_HEADER_LEN], "empty").expect("header");
-        assert_eq!(chunk_count(header.total_len, header.chunk_size).expect("count"), 1);
+        assert_eq!(
+            chunk_count(header.total_len, header.chunk_size).expect("count"),
+            1
+        );
         assert_eq!(blob.len(), BLOB_HEADER_LEN + 4 + crate::crypto::TAG_LEN);
         assert_eq!(decrypt_bytes(key(), &blob, "empty").expect("decrypt"), b"");
         // Appending a byte to an empty blob is trailing data.
@@ -837,7 +870,10 @@ mod tests {
             w.append(&[1u8; 50]).expect("append");
             // finish() consumes the writer; emulate the mismatch by checking
             // that finish returns SourceChanged.
-            assert!(matches!(w.finish(), Err(VaultError::SourceChanged { expected: 100 })));
+            assert!(matches!(
+                w.finish(),
+                Err(VaultError::SourceChanged { expected: 100 })
+            ));
         }
         // Too many bytes written.
         let mut out2 = Vec::new();
@@ -866,9 +902,17 @@ mod tests {
         tampered[last] ^= 0x01;
         let mut reader = BlobReader::new(&tampered[..], key(), "verify").expect("header ok");
         let mut one = [0u8; 1];
-        assert_eq!(reader.read_plain(&mut one).expect("first chunk authentic"), 1);
+        assert_eq!(
+            reader.read_plain(&mut one).expect("first chunk authentic"),
+            1
+        );
         let mut rest = Vec::new();
-        let err = reader.read_to_end_plain(&mut rest).expect_err("last chunk tampered");
-        assert!(matches!(err, VaultError::ChunkAuthenticationFailed { chunk: 1, .. }));
+        let err = reader
+            .read_to_end_plain(&mut rest)
+            .expect_err("last chunk tampered");
+        assert!(matches!(
+            err,
+            VaultError::ChunkAuthenticationFailed { chunk: 1, .. }
+        ));
     }
 }

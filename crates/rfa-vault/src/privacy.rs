@@ -474,7 +474,10 @@ mod tests {
 
         controller.set_credential_configured(true, t0);
         assert!(controller.app_lock_active());
-        assert!(!controller.is_locked(), "enabling does not lock immediately");
+        assert!(
+            !controller.is_locked(),
+            "enabling does not lock immediately"
+        );
         controller.lock_now();
         assert!(controller.is_locked());
 
@@ -512,7 +515,10 @@ mod tests {
             hidden.limitations.join(" ")
         )
         .to_lowercase();
-        assert!(text.contains("not encrypted"), "must say hidden is not encrypted: {text}");
+        assert!(
+            text.contains("not encrypted"),
+            "must say hidden is not encrypted: {text}"
+        );
         assert!(text.contains("does not encrypt"));
 
         let all = privacy_explanations();
