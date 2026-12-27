@@ -120,6 +120,10 @@ pub struct PreviewState {
     pub node_id: Option<String>,
     pub zoom: f32,
     pub rotation: i32,
+    /// Ordered sibling file IDs captured when the preview was opened, so
+    /// previous/next stay within the originating list (Search/Recent/Favorites
+    /// instead of the active browser pane).
+    pub context_ids: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -171,6 +175,21 @@ pub struct AppState {
     pub properties_node_id: Option<String>,
     pub preview: PreviewState,
     pub tick_ms: i64,
+    /// Real-storage mode: shared-storage root (`/storage/emulated/0` on Android).
+    /// `None` means the deterministic seeded demo used by desktop/tests.
+    pub real_root: Option<std::path::PathBuf>,
+    /// Maps real UI node IDs (see `real_mode::path_id`) to filesystem paths.
+    pub real_paths: std::collections::HashMap<String, std::path::PathBuf>,
+    /// True while the Android "All files access" permission gate is shown.
+    pub permission_needed: bool,
+    /// Real filesystem capacity/free/available bytes (from `statvfs`).
+    pub storage_stats: Option<rfa_app::StorageStats>,
+    /// Directory node IDs whose children still need a real listing request.
+    pub pending_list_ids: Vec<String>,
+    /// Preview node IDs waiting for a real file read.
+    pub pending_preview_ids: Vec<String>,
+    /// Whether a real volume-stats request is outstanding.
+    pub pending_stats: bool,
 }
 
 impl Default for AppState {
@@ -232,13 +251,21 @@ impl AppState {
                 node_id: None,
                 zoom: 1.0,
                 rotation: 0,
+                context_ids: Vec::new(),
             },
             tick_ms: seed::NOW_MS,
+            real_root: None,
+            real_paths: std::collections::HashMap::new(),
+            permission_needed: false,
+            storage_stats: None,
+            pending_list_ids: Vec::new(),
+            pending_preview_ids: Vec::new(),
+            pending_stats: false,
         }
     }
 
     fn next_ms(&mut self) -> i64 {
-        self.tick_ms += 1000;
+        self.tick_ms = self.tick_ms.saturating_add(1000);
         self.tick_ms
     }
 
@@ -274,7 +301,7 @@ impl AppState {
         }
     }
 
-    fn show_snack(&mut self, message: impl Into<String>, undoable: bool) {
+    pub(crate) fn show_snack(&mut self, message: impl Into<String>, undoable: bool) {
         self.snackbar = SnackbarState {
             visible: true,
             message: message.into(),
@@ -312,6 +339,28 @@ impl AppState {
                 tab.label = n.name.clone();
             }
         }
+        if self.is_real() && !self.permission_needed {
+            self.queue_real_listing(location_id);
+        }
+        self.prune_real_cache();
+    }
+
+    /// Queues a real listing for `dir_id` unless one is already pending.
+    fn queue_real_listing(&mut self, dir_id: &str) {
+        if self.real_paths.contains_key(dir_id)
+            && !self.pending_list_ids.iter().any(|id| id == dir_id)
+        {
+            self.pending_list_ids.push(dir_id.to_string());
+        }
+    }
+
+    fn real_snack(&mut self, message: impl Into<String>) {
+        self.snackbar = SnackbarState {
+            visible: true,
+            message: message.into(),
+            action_label: String::new(),
+            undoable: false,
+        };
     }
 
     fn parse_route(s: &str) -> Option<AppRoute> {
@@ -334,6 +383,9 @@ impl AppState {
 
     /// Dispatch a UI action emitted by `AppActions.action(name, arg, arg2, flag)`.
     pub fn dispatch(&mut self, name: &str, arg: &str, arg2: &str, flag: bool) {
+        if self.is_real() && !self.handle_real_action(name, arg, arg2, flag) {
+            return;
+        }
         match name {
             "navigate" => {
                 if let Some(route) = Self::parse_route(arg) {
@@ -554,7 +606,13 @@ impl AppState {
             "sel-copy" => self.open_picker(TransferMode::Copy),
             "sel-move" => self.open_picker(TransferMode::Move),
             "sel-rename" => {
-                let ids = self.active_pane_ref().selected_ids.clone();
+                let ids = if arg.is_empty() {
+                    self.active_pane_ref().selected_ids.clone()
+                } else if arg.contains('\n') {
+                    arg.lines().map(str::to_string).collect()
+                } else {
+                    vec![arg.to_string()]
+                };
                 self.start_rename(&ids);
             }
             "sel-compress" => {
@@ -739,10 +797,18 @@ impl AppState {
             "ferry-cancel-pair" => self.pairing_peer_id = None,
             "ferry-send" => {
                 let count = self.ferry_queued_ids.len().max(1);
-                let peer_name = self
-                    .peers
-                    .iter()
-                    .find(|p| p.id == arg)
+                // Empty arg (phone send button) targets the selected peer, then
+                // the first known peer; never index an empty peer list in Slint.
+                let target_id = if arg.is_empty() {
+                    self.selected_peer_id
+                        .clone()
+                        .or_else(|| self.peers.first().map(|p| p.id.clone()))
+                } else {
+                    Some(arg.to_string())
+                };
+                let peer_name = target_id
+                    .as_deref()
+                    .and_then(|id| self.peers.iter().find(|p| p.id == id))
                     .map_or_else(|| "peer".into(), |p| p.name.clone());
                 let ms = self.next_ms();
                 self.jobs.insert(
@@ -891,6 +957,229 @@ impl AppState {
         }
     }
 
+    /// Real-storage mode handling. Returns `true` when the action should fall
+    /// through to the normal (non-mutating) dispatch, `false` when it was fully
+    /// handled or intentionally blocked here.
+    fn handle_real_action(&mut self, name: &str, arg: &str, _arg2: &str, _flag: bool) -> bool {
+        match name {
+            "permission-request" => {
+                #[cfg(target_os = "android")]
+                rfa_android::open_all_files_settings();
+                #[cfg(not(target_os = "android"))]
+                self.grant_real_access();
+                return false;
+            }
+            "permission-recheck" => {
+                #[cfg(target_os = "android")]
+                {
+                    if rfa_android::all_files_access() {
+                        self.grant_real_access();
+                    } else {
+                        self.real_snack(
+                            "All files access is still off. Enable it for RustyFiles in Settings.",
+                        );
+                    }
+                }
+                #[cfg(not(target_os = "android"))]
+                self.grant_real_access();
+                return false;
+            }
+            "navigate" => {
+                if self.permission_needed {
+                    return false;
+                }
+                if let Some(route) = Self::parse_route(arg) {
+                    self.route = route;
+                    if route == AppRoute::Home && !self.pending_stats {
+                        self.pending_stats = true;
+                    }
+                    if route == AppRoute::Browser {
+                        let target = if arg2.is_empty() {
+                            self.primary_pane.location_id.clone()
+                        } else {
+                            arg2.to_string()
+                        };
+                        self.navigate_pane("primary", &target, "");
+                    }
+                } else if !arg2.is_empty() {
+                    self.route = AppRoute::Browser;
+                    self.navigate_pane("primary", arg2, "");
+                }
+                return false;
+            }
+            "open" | "inspector-open" => {
+                // Real navigation is absolute-path based; let the shared handler
+                // run, then queue listings/previews (see `handle_open_real`).
+                self.handle_open_real(arg);
+                return false;
+            }
+            "preview" => {
+                self.open_preview_real(arg);
+                return false;
+            }
+            "browser-back" | "browser-forward" | "browser-up" | "browser-crumb" => {
+                if self.permission_needed {
+                    return false;
+                }
+                // Run the shared history logic, then queue a listing for the new location.
+                self.dispatch_pane_history(name, arg, _arg2);
+                let loc = self.primary_pane.location_id.clone();
+                if self.route == AppRoute::Browser {
+                    self.queue_real_listing(&loc);
+                }
+                return false;
+            }
+            "browser-refresh" => {
+                if !self.permission_needed {
+                    let loc = self.primary_pane.location_id.clone();
+                    if self.real_paths.contains_key(&loc)
+                        && !self.pending_list_ids.iter().any(|id| id == &loc)
+                    {
+                        self.pending_list_ids.push(loc);
+                    }
+                    if !self.pending_stats {
+                        self.pending_stats = true;
+                    }
+                    self.real_snack("Refreshing folder...");
+                }
+                return false;
+            }
+            "browser-copy-path" => {
+                let path = self.display_path_of(Some(&self.primary_pane.location_id));
+                self.real_snack(format!("Path: {path}"));
+                return false;
+            }
+            "toggle-favorite" => {
+                // Pinned real paths live in the node cache; allow toggling.
+                ops::toggle_pinned(&mut self.pinned_ids, arg);
+                return false;
+            }
+            _ => {}
+        }
+        if Self::is_mutating_action(name) {
+            self.real_snack(
+                "Read-only in this build: file changes are disabled to protect your files.",
+            );
+            return false;
+        }
+        true
+    }
+
+    /// Shared pane history dispatch (back/forward/up/crumb) for real mode,
+    /// running the same demo handlers without their demo-only side effects.
+    fn dispatch_pane_history(&mut self, name: &str, arg: &str, arg2: &str) {
+        let pane_id = if name == "browser-crumb" {
+            if arg2.is_empty() { "primary" } else { arg2 }
+        } else if arg.is_empty() {
+            "primary"
+        } else {
+            arg
+        };
+        match name {
+            "browser-back" => {
+                let target = {
+                    let p = self.pane_mut(pane_id);
+                    if p.history_index > 0 {
+                        p.history_index -= 1;
+                        p.history.get(p.history_index).cloned()
+                    } else {
+                        None
+                    }
+                };
+                if let Some((loc, sub)) = target {
+                    let p = self.pane_mut(pane_id);
+                    p.location_id = loc;
+                    p.archive_sub_path = sub;
+                    p.selected_ids.clear();
+                }
+            }
+            "browser-forward" => {
+                let target = {
+                    let p = self.pane_mut(pane_id);
+                    if p.history_index + 1 < p.history.len() {
+                        p.history_index += 1;
+                        p.history.get(p.history_index).cloned()
+                    } else {
+                        None
+                    }
+                };
+                if let Some((loc, sub)) = target {
+                    let p = self.pane_mut(pane_id);
+                    p.location_id = loc;
+                    p.archive_sub_path = sub;
+                    p.selected_ids.clear();
+                }
+            }
+            "browser-up" => {
+                let loc = self.pane_ref(pane_id).location_id.clone();
+                if let Some(parent) = self
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == loc)
+                    .and_then(|n| n.parent_id.clone())
+                {
+                    self.navigate_pane(pane_id, &parent, "");
+                } else if let Some(root) = self.real_root.clone()
+                    && self.real_paths.get(&loc).is_some_and(|p| p == &root)
+                {
+                    // Already at the storage root.
+                }
+            }
+            "browser-crumb" => {
+                if !arg.starts_with("archive:") {
+                    self.navigate_pane(pane_id, arg, "");
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn handle_open_real(&mut self, node_id: &str) {
+        if self.permission_needed {
+            return;
+        }
+        let Some(node) = self.nodes.iter().find(|n| n.id == node_id).cloned() else {
+            return;
+        };
+        if node.kind == NodeKind::Dir {
+            self.route = AppRoute::Browser;
+            self.navigate_pane("primary", &node.id, "");
+        } else {
+            self.open_preview_real(&node.id);
+        }
+    }
+
+    fn open_preview_real(&mut self, node_id: &str) {
+        if node_id.is_empty() || self.permission_needed {
+            return;
+        }
+        let Some(node) = self.nodes.iter().find(|n| n.id == node_id).cloned() else {
+            return;
+        };
+        if node.kind == NodeKind::Dir {
+            return;
+        }
+        self.focused_node_id = Some(node_id.to_string());
+        let context_ids = self.preview_context_ids(node_id);
+        self.preview = PreviewState {
+            visible: true,
+            node_id: Some(node_id.to_string()),
+            zoom: 1.0,
+            rotation: 0,
+            context_ids,
+        };
+        // The real file contents are read on the worker thread; until then the
+        // preview shows an explicit loading message instead of demo content.
+        if self.real_paths.contains_key(node_id) {
+            if !self.pending_preview_ids.iter().any(|id| id == node_id) {
+                self.pending_preview_ids.push(node_id.to_string());
+            }
+            if let Some(node) = self.nodes.iter_mut().find(|n| n.id == node_id) {
+                node.content = None;
+            }
+        }
+    }
+
     fn toggle_id(vec: &mut Vec<String>, id: &str, additive: bool) {
         if id.is_empty() {
             return;
@@ -937,39 +1226,120 @@ impl AppState {
         }
     }
 
+    /// IDs of the files visible in the current screen, used as the preview
+    /// previous/next sequence. Falls back to just the opened node.
+    fn preview_context_ids(&self, node_id: &str) -> Vec<String> {
+        let mut ids: Vec<String> = match self.route {
+            AppRoute::Browser => {
+                let loc = self.active_pane_ref().location_id.clone();
+                ops::list_children(
+                    &self.nodes,
+                    &loc,
+                    self.settings.show_hidden,
+                    self.sort_field,
+                    self.sort_dir,
+                )
+                .into_iter()
+                .filter(|n| n.kind == NodeKind::File)
+                .map(|n| n.id)
+                .collect()
+            }
+            AppRoute::Search => logic::search_nodes(
+                &self.nodes,
+                self.settings.show_hidden,
+                &self.search_query,
+                self.search_filter,
+            )
+            .into_iter()
+            .map(|h| h.node_id)
+            .collect(),
+            AppRoute::Recent | AppRoute::Home => {
+                let mut recent: Vec<&FsNode> = self
+                    .nodes
+                    .iter()
+                    .filter(|n| n.backend != BackendKind::Trash && n.kind != NodeKind::Dir)
+                    .collect();
+                recent.sort_by_key(|a| std::cmp::Reverse(a.modified_at));
+                let limit = if self.route == AppRoute::Recent {
+                    20
+                } else {
+                    6
+                };
+                recent
+                    .into_iter()
+                    .take(limit)
+                    .map(|n| n.id.clone())
+                    .collect()
+            }
+            AppRoute::Favorites => logic::favorite_nodes(&self.nodes, &self.pinned_ids)
+                .into_iter()
+                .filter(|n| n.kind == NodeKind::File)
+                .map(|n| n.id)
+                .collect(),
+            AppRoute::Trash => self
+                .nodes
+                .iter()
+                .filter(|n| n.backend == BackendKind::Trash)
+                .map(|n| n.id.clone())
+                .collect(),
+            AppRoute::Archives => self
+                .nodes
+                .iter()
+                .filter(|n| n.kind == NodeKind::Archive && n.backend != BackendKind::Trash)
+                .map(|n| n.id.clone())
+                .collect(),
+            AppRoute::Large => self
+                .nodes
+                .iter()
+                .filter(|n| {
+                    n.kind != NodeKind::Dir
+                        && n.backend != BackendKind::Remote
+                        && n.backend != BackendKind::Trash
+                        && n.size >= 1024 * 1024
+                })
+                .map(|n| n.id.clone())
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !ids.iter().any(|id| id == node_id) {
+            ids.clear();
+            ids.push(node_id.to_string());
+        }
+        ids
+    }
+
     fn open_preview(&mut self, node_id: &str) {
         if node_id.is_empty() {
             return;
         }
+        if self.is_real() {
+            self.open_preview_real(node_id);
+            return;
+        }
         self.focused_node_id = Some(node_id.to_string());
+        let context_ids = self.preview_context_ids(node_id);
         self.preview = PreviewState {
             visible: true,
             node_id: Some(node_id.to_string()),
             zoom: 1.0,
             rotation: 0,
+            context_ids,
         };
     }
 
     fn step_preview(&mut self, delta: isize) {
-        let loc = self.active_pane_ref().location_id.clone();
-        let items = ops::list_children(
-            &self.nodes,
-            &loc,
-            self.settings.show_hidden,
-            self.sort_field,
-            self.sort_dir,
-        );
-        if items.is_empty() {
+        let ids = self.preview.context_ids.clone();
+        if ids.is_empty() {
             return;
         }
         let cur = self
             .preview
             .node_id
             .as_deref()
-            .and_then(|id| items.iter().position(|n| n.id == id))
+            .and_then(|id| ids.iter().position(|other| other == id))
             .unwrap_or(0) as isize;
-        let next = (cur + delta).rem_euclid(items.len() as isize) as usize;
-        self.open_preview(&items[next].id);
+        let next = (cur + delta).rem_euclid(ids.len() as isize) as usize;
+        self.open_preview(&ids[next].clone());
     }
 
     fn start_rename(&mut self, ids: &[String]) {
@@ -1282,10 +1652,10 @@ impl AppState {
     }
 
     fn queue_ferry(&mut self, ids: &[String]) {
-        let set: HashSet<String> = self.ferry_queued_ids.iter().cloned().collect();
+        let mut set: HashSet<String> = self.ferry_queued_ids.iter().cloned().collect();
         let mut added = 0;
         for id in ids {
-            if !set.contains(id.as_str()) {
+            if set.insert(id.clone()) {
                 self.ferry_queued_ids.push(id.clone());
                 added += 1;
             }

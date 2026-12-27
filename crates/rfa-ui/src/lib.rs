@@ -27,6 +27,7 @@ pub mod app;
 pub mod logic;
 pub mod model;
 pub mod ops;
+pub mod real_mode;
 pub mod seed;
 pub mod store;
 pub mod vm;
@@ -38,6 +39,16 @@ pub mod vm;
 #[allow(unsafe_code, improper_ctypes_definitions)]
 #[unsafe(no_mangle)]
 pub extern "C" fn android_main(app: slint::android::AndroidApp) {
+    // Keep the linked rfa-android JNI exports alive in librfa_ui.so.
+    rfa_android::link_jni_exports();
+    let vm = app.vm_as_ptr();
+    let activity = app.activity_as_ptr();
+    // SAFETY: `vm` and `activity` are valid JNI pointers supplied by
+    // android-activity's AndroidApp for the lifetime of this function (the
+    // Activity reference outlives android_main's bootstrap call).
+    if let Err(error) = unsafe { rfa_android::init_from_android(vm, activity) } {
+        eprintln!("rfa-ui: Android JNI bootstrap failed: {error}");
+    }
     slint::android::init(app).expect("slint::android::init failed");
     app::run_app().expect("Slint event loop failed");
 }

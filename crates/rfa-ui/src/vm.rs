@@ -8,9 +8,9 @@ use crate::{
     AppVm, ArchiveRowVm, ArchivesVm, BigFilesVm, BrowserPaneVm, BrowserVm, BucketVm, BulkRowVm,
     BulkVm, CategoryVm, CompressVm, ConflictVm, CrumbVm, FavoritesVm, FerryVm, FolderOptionVm,
     HexRowVm, HomeVm, IncomingVm, InspectorVm, JobVm, JournalVm, LegendVm, NodeVm, OperationsVm,
-    OptionVm, PeerVm, PickerVm, PreviewLineVm, PreviewVm, PromptVm, PropertyVm, PropsVm, RecentVm,
-    RemoteViewVm, RemoteVm, SearchVm, SettingsVm, SideItemVm, SnackbarVm, TabVm, ThresholdVm,
-    ToolVm, TrashVm,
+    OptionVm, PeerVm, PermissionVm, PickerVm, PreviewLineVm, PreviewVm, PromptVm, PropertyVm,
+    PropsVm, RecentVm, RemoteViewVm, RemoteVm, SearchVm, SettingsVm, SideItemVm, SnackbarVm, TabVm,
+    ThresholdVm, ToolVm, TrashVm,
 };
 use slint::{Color, ModelRc, SharedString, VecModel};
 
@@ -79,8 +79,8 @@ fn node_vm(state: &AppState, node: &FsNode, selected: bool, focused: bool) -> No
     };
     let modified_label = logic::format_short_date(node.modified_at);
     let detail_label = format!("{size_label} · {modified_label}");
-    let path = ops::get_slash_path(&state.nodes, Some(&node.id));
-    let parent_path = ops::get_slash_path(&state.nodes, node.parent_id.as_deref());
+    let path = state.display_path_of(Some(&node.id));
+    let parent_path = state.display_path_of(node.parent_id.as_deref());
     let dimensions_label = node
         .dimensions
         .map_or_else(String::new, |(w, h)| format!("{w} × {h}"));
@@ -143,7 +143,11 @@ fn build_pane_vm(state: &AppState, pane: &PaneState, pane_id: &str, active: bool
             .any(|n| n.id == pane.location_id && n.kind == NodeKind::Archive);
     let loc_node = state.nodes.iter().find(|n| n.id == pane.location_id);
     let title = loc_node.map_or_else(|| "Files".into(), |n| n.name.clone());
-    let mut path_label = ops::get_display_path(&state.nodes, &pane.location_id);
+    let mut path_label = if state.is_real() {
+        state.display_path_of(Some(&pane.location_id))
+    } else {
+        ops::get_display_path(&state.nodes, &pane.location_id)
+    };
     if !pane.archive_sub_path.is_empty() {
         path_label = format!("{path_label} / {}", pane.archive_sub_path);
     }
@@ -311,9 +315,45 @@ fn build_pane_vm(state: &AppState, pane: &PaneState, pane_id: &str, active: bool
 pub fn build_app_vm(state: &AppState) -> AppVm {
     let dark = is_dark(state);
     let breakdown = logic::storage_breakdown(&state.nodes);
-    let used_bytes = breakdown.total_bytes;
-    let capacity_bytes = 128 * 1024 * 1024 * 1024u64;
-    let pct = ((used_bytes as f64 / capacity_bytes as f64) * 100.0).clamp(1.0, 99.0) as f32;
+    // Real mode uses statvfs capacity/free/used bytes; the seeded demo keeps
+    // its deterministic 128 GB capacity and tracked-bytes accounting.
+    let (capacity_bytes, used_bytes, free_bytes, total_capacity_label): (u64, u64, u64, String) =
+        if let Some(stats) = state.storage_stats {
+            (
+                stats.total_bytes.max(1),
+                stats.used_bytes(),
+                stats.available_bytes,
+                logic::format_bytes(stats.total_bytes),
+            )
+        } else {
+            let capacity = 128 * 1024 * 1024 * 1024u64;
+            let used = breakdown.total_bytes;
+            (
+                capacity,
+                used,
+                capacity.saturating_sub(used),
+                "128 GB".to_string(),
+            )
+        };
+    let pct = if state.permission_needed {
+        0.0
+    } else {
+        ((used_bytes as f64 / capacity_bytes as f64) * 100.0).clamp(1.0, 99.0) as f32
+    };
+    let storage_free_label = if state.permission_needed {
+        "Storage access needed".to_string()
+    } else {
+        format!("{} free", logic::format_bytes(free_bytes))
+    };
+    let storage_used_label = if state.permission_needed {
+        "Grant All files access to view real storage".to_string()
+    } else {
+        format!(
+            "{} used of {}",
+            logic::format_bytes(used_bytes),
+            total_capacity_label
+        )
+    };
 
     let pending_transfers = state
         .incoming_transfers
@@ -384,13 +424,31 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         })
         .collect();
 
+    let cat_dir = |names: &[&str], fallback: &str| -> String {
+        if state.is_real() {
+            state
+                .nodes
+                .iter()
+                .find(|n| {
+                    n.kind == NodeKind::Dir
+                        && n.parent_id.as_deref() == Some(ROOT_INTERNAL_ID)
+                        && names.iter().any(|name| n.name.eq_ignore_ascii_case(name))
+                })
+                .map_or_else(|| ROOT_INTERNAL_ID.to_string(), |n| n.id.clone())
+        } else {
+            fallback.to_string()
+        }
+    };
+    let downloads_dir = cat_dir(&["Download", "Downloads"], "dir:download");
+    let images_dir = cat_dir(&["DCIM", "Pictures", "Images"], "dir:camera");
+    let docs_dir = cat_dir(&["Documents", "Docs"], "dir:documents");
     let categories = vec![
         CategoryVm {
             id: s("cat-downloads"),
             label: s("Downloads"),
             icon: s("download"),
             route: s("browser"),
-            location_id: s("dir:download"),
+            location_id: s(&downloads_dir),
             tile_bg: token_color("--chip-zip-bg", dark),
             tile_fg: token_color("--chip-zip-fg", dark),
             tile_border: hex_color("#FF9800"),
@@ -401,7 +459,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             label: s("Images"),
             icon: s("image"),
             route: s("browser"),
-            location_id: s("dir:camera"),
+            location_id: s(&images_dir),
             tile_bg: token_color("--chip-xls-bg", dark),
             tile_fg: token_color("--chip-xls-fg", dark),
             tile_border: hex_color("#9C27B0"),
@@ -412,7 +470,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             label: s("Documents"),
             icon: s("file-text"),
             route: s("browser"),
-            location_id: s("dir:documents"),
+            location_id: s(&docs_dir),
             tile_bg: token_color("--chip-neutral-bg", dark),
             tile_fg: token_color("--chip-neutral-fg", dark),
             tile_border: hex_color("#5E6E82"),
@@ -455,32 +513,52 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         },
     ];
 
-    let mut recent_nodes: Vec<FsNode> = state
-        .nodes
-        .iter()
-        .filter(|n| n.backend != BackendKind::Trash && n.kind != NodeKind::Dir)
-        .cloned()
-        .collect();
-    recent_nodes.sort_by_key(|a| std::cmp::Reverse(a.modified_at));
-    let recent_items: Vec<NodeVm> = recent_nodes
-        .iter()
-        .take(20)
-        .map(|n| node_vm(state, n, false, false))
-        .collect();
-    let home_recent: Vec<NodeVm> = recent_items.iter().take(6).cloned().collect();
+    // Only the visible screen's recent list is materialised. Nodes are borrowed
+    // (no `FsNode` clones, which would copy content/archive payloads).
+    let recent_items: Vec<NodeVm> = if state.route == AppRoute::Recent {
+        let mut recent: Vec<&FsNode> = state
+            .nodes
+            .iter()
+            .filter(|n| n.backend != BackendKind::Trash && n.kind != NodeKind::Dir)
+            .collect();
+        recent.sort_by_key(|a| std::cmp::Reverse(a.modified_at));
+        recent
+            .into_iter()
+            .take(20)
+            .map(|n| node_vm(state, n, false, false))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let home_recent: Vec<NodeVm> = if state.route == AppRoute::Home {
+        let top: Vec<&FsNode> = {
+            let mut recent: Vec<&FsNode> = state
+                .nodes
+                .iter()
+                .filter(|n| n.backend != BackendKind::Trash && n.kind != NodeKind::Dir)
+                .collect();
+            // Partial selection keeps only 6 indices in memory, not a full sort
+            // of copied nodes.
+            if recent.len() > 6 {
+                recent.select_nth(5, |a, b| b.modified_at.cmp(&a.modified_at));
+                recent.truncate(6);
+            }
+            recent.sort_by_key(|a| std::cmp::Reverse(a.modified_at));
+            recent
+        };
+        top.into_iter()
+            .map(|n| node_vm(state, n, false, false))
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let home = HomeVm {
         title: s("RustyFiles"),
         search_placeholder: s("Search files, folders, or extensions..."),
         storage_title: s("Internal storage"),
-        storage_free_label: s(&format!(
-            "{} free",
-            logic::format_bytes(capacity_bytes.saturating_sub(used_bytes))
-        )),
-        storage_used_label: s(&format!(
-            "{} used of 128 GB",
-            logic::format_bytes(used_bytes)
-        )),
+        storage_free_label: s(&storage_free_label),
+        storage_used_label: s(&storage_used_label),
         storage_percent: pct,
         seg_images: 28.0,
         seg_videos: 32.0,
@@ -515,53 +593,89 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         breakdown_count_label: s(&format!("{} files", breakdown.total_files)),
     };
 
-    let fav_items: Vec<NodeVm> = logic::favorite_nodes(&state.nodes, &state.pinned_ids)
-        .iter()
-        .map(|n| node_vm(state, n, false, false))
-        .collect();
+    let fav_items: Vec<NodeVm> = if state.route == AppRoute::Favorites {
+        logic::favorite_node_refs(&state.nodes, &state.pinned_ids)
+            .into_iter()
+            .map(|n| node_vm(state, n, false, false))
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let min_bytes = match state.bigfiles_threshold_id.as_str() {
         "10mb" => 10 * 1024 * 1024,
         "500mb" => 500 * 1024 * 1024,
         _ => 100 * 1024 * 1024,
     };
-    let big_nodes = logic::big_files(&state.nodes, min_bytes, state.settings.show_hidden);
-    let big_summary = logic::summarize_big_files(&big_nodes);
-    let big_vms: Vec<NodeVm> = big_nodes
-        .iter()
-        .map(|n| node_vm(state, n, false, false))
-        .collect();
+    let (big_count, big_total, _big_largest, big_vms): (usize, u64, Option<u64>, Vec<NodeVm>) =
+        if state.route == AppRoute::Large {
+            let big_nodes =
+                logic::big_file_refs(&state.nodes, min_bytes, state.settings.show_hidden);
+            let (count, total, largest) = logic::summarize_big_file_refs(&big_nodes);
+            let vms = big_nodes
+                .iter()
+                .map(|n| node_vm(state, n, false, false))
+                .collect();
+            (count, total, largest, vms)
+        } else {
+            (0, 0, None, Vec::new())
+        };
 
-    let hits = logic::search_nodes(
-        &state.nodes,
-        state.settings.show_hidden,
-        &state.search_query,
-        state.search_filter,
-    );
-    let search_vms: Vec<NodeVm> = hits
-        .iter()
-        .filter_map(|h| state.nodes.iter().find(|n| n.id == h.node_id))
-        .map(|n| node_vm(state, n, false, false))
-        .collect();
+    let search_active = state.route == AppRoute::Search;
+    let search_vms: Vec<NodeVm> = if search_active {
+        let hits = logic::search_nodes(
+            &state.nodes,
+            state.settings.show_hidden,
+            &state.search_query,
+            state.search_filter,
+        );
+        // One id -> node map per build instead of scanning all nodes per hit.
+        let by_id: std::collections::HashMap<&str, &FsNode> =
+            state.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+        hits.iter()
+            .filter_map(|h| by_id.get(h.node_id.as_str()).copied())
+            .map(|n| node_vm(state, n, false, false))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let indexed_label = if search_active {
+        format!(
+            "{} indexed items",
+            logic::indexed_count(&state.nodes, state.settings.show_hidden)
+        )
+    } else {
+        String::new()
+    };
 
-    let trash_nodes: Vec<FsNode> = state
-        .nodes
-        .iter()
-        .filter(|n| n.backend == BackendKind::Trash)
-        .cloned()
-        .collect();
-    let trash_total: u64 = trash_nodes.iter().map(|n| n.size).sum();
-    let trash_vms: Vec<NodeVm> = trash_nodes
-        .iter()
-        .map(|n| node_vm(state, n, state.trash_selected_ids.contains(&n.id), false))
-        .collect();
+    let (trash_vms, trash_total): (Vec<NodeVm>, u64) = if state.route == AppRoute::Trash {
+        let trash_nodes: Vec<&FsNode> = state
+            .nodes
+            .iter()
+            .filter(|n| n.backend == BackendKind::Trash)
+            .collect();
+        let total: u64 = trash_nodes
+            .iter()
+            .fold(0u64, |acc, n| acc.saturating_add(n.size));
+        let vms = trash_nodes
+            .iter()
+            .map(|n| node_vm(state, n, state.trash_selected_ids.contains(&n.id), false))
+            .collect();
+        (vms, total)
+    } else {
+        (Vec::new(), 0)
+    };
 
-    let archive_vms: Vec<NodeVm> = state
-        .nodes
-        .iter()
-        .filter(|n| n.kind == NodeKind::Archive && n.backend != BackendKind::Trash)
-        .map(|n| node_vm(state, n, false, false))
-        .collect();
+    let archive_vms: Vec<NodeVm> = if state.route == AppRoute::Archives {
+        state
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Archive && n.backend != BackendKind::Trash)
+            .map(|n| node_vm(state, n, false, false))
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let browser = BrowserVm {
         dual: state.dual_pane,
@@ -612,7 +726,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             has_node: true,
             node: nvm,
             props: model(props),
-            checksum_label: s("SHA-256"),
+            checksum_label: s("Signature (demo)"),
             checksum: s(state.checksum_value.as_deref().unwrap_or("")),
             computing: false,
             section_title: s("Inspector"),
@@ -623,7 +737,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             has_node: false,
             node: NodeVm::default(),
             props: model(Vec::new()),
-            checksum_label: s("SHA-256"),
+            checksum_label: s("Signature (demo)"),
             checksum: s(""),
             computing: false,
             section_title: s("Inspector"),
@@ -895,13 +1009,13 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         about_label: s("Rust + Slint 1.19 rewrite"),
     };
 
-    let bulk_targets: Vec<FsNode> = state
-        .nodes
-        .iter()
-        .filter(|n| state.bulk.target_ids.contains(&n.id))
-        .cloned()
-        .collect();
     let bulk_preview = if state.bulk.visible {
+        let bulk_targets: Vec<FsNode> = state
+            .nodes
+            .iter()
+            .filter(|n| state.bulk.target_ids.contains(&n.id))
+            .cloned()
+            .collect();
         logic::bulk_rename_preview(&bulk_targets, &state.bulk.options, &[])
     } else {
         BulkRenamePreview {
@@ -966,18 +1080,39 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         confirm_label: s("Rename all"),
     };
 
-    let folder_options: Vec<FolderOptionVm> = state
-        .nodes
-        .iter()
-        .filter(|n| n.kind == NodeKind::Dir && n.backend != BackendKind::Trash)
-        .map(|n| FolderOptionVm {
-            id: s(&n.id),
-            label: s(&n.name),
-            path: s(&ops::get_slash_path(&state.nodes, Some(&n.id))),
-            depth: if n.id == ROOT_INTERNAL_ID { 0 } else { 1 },
-            selected: n.id == state.picker.selected_id,
-        })
-        .collect();
+    let folder_options: Vec<FolderOptionVm> = if state.picker.visible {
+        let dirs: Vec<&FsNode> = state
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Dir && n.backend != BackendKind::Trash)
+            .collect();
+        let depth_of = |node: &FsNode| -> i32 {
+            let mut depth = 0i32;
+            let mut current = node;
+            while current.id != ROOT_INTERNAL_ID && depth < 64 {
+                let Some(parent_id) = current.parent_id.as_deref() else {
+                    break;
+                };
+                let Some(parent) = state.nodes.iter().find(|n| n.id == parent_id) else {
+                    break;
+                };
+                depth += 1;
+                current = parent;
+            }
+            depth
+        };
+        dirs.iter()
+            .map(|n| FolderOptionVm {
+                id: s(&n.id),
+                label: s(&n.name),
+                path: s(&state.display_path_of(Some(&n.id))),
+                depth: depth_of(n),
+                selected: n.id == state.picker.selected_id,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
 
     let props_node = state
         .properties_node_id
@@ -1034,14 +1169,18 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                 text: s(l),
             })
             .collect();
-        let hex_rows: Vec<HexRowVm> = logic::format_hex_dump(text, 512)
-            .into_iter()
-            .map(|r| HexRowVm {
-                offset: s(&r.offset),
-                bytes: s(&r.hex_bytes),
-                ascii: s(&r.ascii),
-            })
-            .collect();
+        let hex_rows: Vec<HexRowVm> = if n.kind == NodeKind::Archive || nvm.is_image {
+            Vec::new()
+        } else {
+            logic::format_hex_dump(text, 512)
+                .into_iter()
+                .map(|r| HexRowVm {
+                    offset: s(&r.offset),
+                    bytes: s(&r.hex_bytes),
+                    ascii: s(&r.ascii),
+                })
+                .collect()
+        };
         let archive_rows: Vec<ArchiveRowVm> = n
             .archive_entries
             .as_ref()
@@ -1105,12 +1244,26 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         state.route,
         AppRoute::Home | AppRoute::Browser | AppRoute::Ferry | AppRoute::Settings
     );
+    let permission = if state.permission_needed {
+        PermissionVm {
+            visible: true,
+            title: s("Storage access needed"),
+            message: s(
+                "RustyFiles needs All files access to browse and preview files on this device. Nothing is changed without your action.",
+            ),
+            confirm_label: s("Open settings"),
+            secondary_label: s("Check again"),
+        }
+    } else {
+        PermissionVm::default()
+    };
     let modal_any = state.prompt.visible
         || state.bulk.visible
         || state.conflict.visible
         || state.picker.visible
         || state.compress.visible
-        || properties.visible;
+        || properties.visible
+        || permission.visible;
 
     AppVm {
         route: s(state.route.as_str()),
@@ -1134,10 +1287,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         sidebar_locations: model(sidebar_locations),
         sidebar_pinned: model(sidebar_pinned),
         storage_percent: pct,
-        storage_label: s(&format!(
-            "{} used of 128 GB",
-            logic::format_bytes(used_bytes)
-        )),
+        storage_label: s(&storage_used_label),
         storage_side_title: s("Internal storage"),
         pending_transfers,
         remote_enabled: state.settings.remote_enabled,
@@ -1168,12 +1318,12 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                     active: state.bigfiles_threshold_id == "500mb",
                 },
             ]),
-            count_label: s(&format!("{} files", big_summary.count)),
-            total_label: s(&logic::format_bytes(big_summary.total_bytes)),
-            summary_title: s(&format!("{} large files", big_summary.count)),
+            count_label: s(&format!("{} files", big_count)),
+            total_label: s(&logic::format_bytes(big_total)),
+            summary_title: s(&format!("{} large files", big_count)),
             summary_detail: s(&format!(
                 "Reclaimable space: {}",
-                logic::format_bytes(big_summary.total_bytes)
+                logic::format_bytes(big_total)
             )),
             empty: big_vms.is_empty(),
             files: model(big_vms),
@@ -1206,10 +1356,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
                 ),
                 opt("media", "Media", state.search_filter == SearchFilter::Media),
             ]),
-            indexed_label: s(&format!(
-                "{} indexed items",
-                logic::indexed_count(&state.nodes, state.settings.show_hidden)
-            )),
+            indexed_label: s(&indexed_label),
             result_count_label: s(&format!("{} results", search_vms.len())),
             empty: search_vms.is_empty(),
             has_query: !state.search_query.trim().is_empty(),
@@ -1313,10 +1460,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             }),
             message: s("Choose a destination folder."),
             selected_id: s(&state.picker.selected_id),
-            selected_path: s(&ops::get_slash_path(
-                &state.nodes,
-                Some(&state.picker.selected_id),
-            )),
+            selected_path: s(&state.display_path_of(Some(&state.picker.selected_id))),
             options: model(folder_options),
             confirm_label: s(if state.picker.mode == TransferMode::Copy {
                 "Copy here"
@@ -1348,6 +1492,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         },
         properties,
         preview,
+        permission,
         modal_any,
     }
 }

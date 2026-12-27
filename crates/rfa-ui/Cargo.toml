@@ -32,6 +32,8 @@ slint = { version = "=1.19.1", default-features = false, features = [
 ] }
 # Bulk-rename regex support (ported from prototype lib/bulkRename.ts).
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
+# Application/storage layer (real filesystem listing, previews, volume stats, worker).
+rfa-app = { path = "../rfa-app" }
 
 [build-dependencies]
 slint-build = "=1.19.1"
@@ -56,3 +58,6 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "accessibility",
     "backend-android-activity-06",
 ] }
+# Statically linked into librfa_ui.so (single-library packaging): JNI bridge,
+# permission check/settings, App files dir and real storage paths.
+rfa-android = { path = "../rfa-android", default-features = false }

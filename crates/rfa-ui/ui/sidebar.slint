@@ -554,6 +554,7 @@ export component SidebarView inherits Rectangle {
                         badge: "",
                         show-badge: false,
                     };
+                    clicked => { AppActions.action("navigate", "settings", "", false); }
                 }
             }
         }

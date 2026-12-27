@@ -404,7 +404,7 @@ export component FerryView inherits Rectangle {
                         kind: "primary";
                         enabled: VmStore.vm.ferry.peers.length > 0;
                         horizontal-stretch: 1;
-                        clicked => { AppActions.action("ferry-send", VmStore.vm.ferry.peers[0].id, "", false); }
+                        clicked => { AppActions.action("ferry-send", "", "", false); }
                     }
 
                     RfButton {

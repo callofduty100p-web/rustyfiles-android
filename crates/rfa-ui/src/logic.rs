@@ -175,6 +175,12 @@ pub fn split_name_and_ext(name: &str) -> (String, String) {
 // File chip metadata (from fileChips.ts)
 // ============================================================================
 
+/// Uppercases an extension and keeps at most its first three characters
+/// (never slicing UTF-8 by byte index, so non-ASCII extensions cannot panic).
+fn chip_label_for(ext: &str) -> String {
+    ext.to_uppercase().chars().take(3).collect()
+}
+
 /// Get chip metadata for a file name and kind (ports getFileChipMeta).
 pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
     if kind == NodeKind::Archive {
@@ -204,7 +210,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             label: if ext == "gz" {
                 "TGZ".to_string()
             } else {
-                ext.to_uppercase()[..3.min(ext.len())].to_string()
+                chip_label_for(&ext)
             },
             type_label: "Archive".to_string(),
             bg_token: "--chip-zip-bg",
@@ -220,7 +226,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             label: if ext == "jpeg" {
                 "JPG".to_string()
             } else {
-                ext.to_uppercase()[..3.min(ext.len())].to_string()
+                chip_label_for(&ext)
             },
             type_label: "Image".to_string(),
             bg_token: "--chip-neutral-bg",
@@ -230,7 +236,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             label: if ext == "md" {
                 "MD".to_string()
             } else {
-                ext.to_uppercase()[..3.min(ext.len())].to_string()
+                chip_label_for(&ext)
             },
             type_label: if ext == "md" {
                 "Markdown".to_string()
@@ -241,7 +247,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             fg_token: "--chip-neutral-fg",
         },
         "mp4" | "mov" | "mkv" => ChipMeta {
-            label: ext.to_uppercase()[..3.min(ext.len())].to_string(),
+            label: chip_label_for(&ext),
             type_label: "Video".to_string(),
             bg_token: "--chip-neutral-bg",
             fg_token: "--chip-neutral-fg",
@@ -250,7 +256,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             label: if ext == "flac" {
                 "FLC".to_string()
             } else {
-                ext.to_uppercase()[..3.min(ext.len())].to_string()
+                chip_label_for(&ext)
             },
             type_label: "Audio".to_string(),
             bg_token: "--chip-neutral-bg",
@@ -266,7 +272,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             label: match ext.as_str() {
                 "json" => "JSN".to_string(),
                 "toml" => "TML".to_string(),
-                _ => ext.to_uppercase()[..3.min(ext.len())].to_string(),
+                _ => chip_label_for(&ext),
             },
             type_label: "Source file".to_string(),
             bg_token: "--chip-xls-bg",
@@ -276,7 +282,7 @@ pub fn chip_meta(name: &str, kind: NodeKind) -> ChipMeta {
             label: if ext.is_empty() {
                 "DOC".to_string()
             } else {
-                ext.to_uppercase()[..3.min(ext.len())].to_string()
+                chip_label_for(&ext)
             },
             type_label: "File".to_string(),
             bg_token: "--chip-neutral-bg",
@@ -765,12 +771,34 @@ pub fn bulk_rename_preview(
     sibling_names: &[String],
 ) -> BulkRenamePreview {
     let mut regex: Option<Regex> = None;
+    let mut regex_error: Option<String> = None;
     if !opts.find.is_empty() && opts.use_regex {
-        let _flags = if opts.case_sensitive { "" } else { "i" };
-        regex = RegexBuilder::new(&opts.find)
+        match RegexBuilder::new(&opts.find)
             .case_insensitive(!opts.case_sensitive)
             .build()
-            .ok();
+        {
+            Ok(built) => regex = Some(built),
+            Err(error) => regex_error = Some(format!("Invalid regular expression: {error}")),
+        }
+    }
+    if regex_error.is_some() {
+        // Invalid pattern: return the error (no fallback to a literal replace).
+        let rows = targets
+            .iter()
+            .map(|item| BulkRenameRow {
+                id: item.id.clone(),
+                old_name: item.name.clone(),
+                new_name: item.name.clone(),
+                changed: false,
+                error: None,
+            })
+            .collect();
+        return BulkRenamePreview {
+            rows,
+            regex_error,
+            has_errors: false,
+            change_count: 0,
+        };
     }
 
     let target_old_names: HashSet<String> = targets.iter().map(|t| t.name.to_lowercase()).collect();
@@ -792,18 +820,38 @@ pub fn bulk_rename_preview(
             } else if opts.case_sensitive {
                 stem = stem.replace(&opts.find, &opts.replace);
             } else {
-                // Case-insensitive literal replace
-                let find_lower = opts.find.to_lowercase();
-                let mut result = String::new();
-                let mut pos = 0;
-                let lower_stem = stem.to_lowercase();
-                while let Some(idx) = lower_stem[pos..].find(&find_lower) {
-                    result.push_str(&stem[pos..pos + idx]);
-                    result.push_str(&opts.replace);
-                    pos += idx + opts.find.len();
+                // Case-insensitive literal replace. Match on `char`s (not byte
+                // offsets from a lowercased copy) so Unicode case folding and
+                // multi-byte characters can never mis-slice or panic.
+                let needle: Vec<char> = opts.find.to_lowercase().chars().collect();
+                let source: Vec<char> = stem.chars().collect();
+                if !needle.is_empty() {
+                    // Case folding can expand one char into several; mark those
+                    // positions so a match never straddles an expansion.
+                    let mut folded: Vec<char> = Vec::with_capacity(source.len());
+                    let mut single: Vec<bool> = Vec::with_capacity(source.len());
+                    for &ch in &source {
+                        let lower: Vec<char> = ch.to_lowercase().collect();
+                        single.push(lower.len() == 1);
+                        folded.extend(lower);
+                    }
+                    let mut result = String::new();
+                    let mut i = 0usize;
+                    while i < source.len() {
+                        let matches = single[i]
+                            && i + needle.len() <= source.len()
+                            && single[i..i + needle.len()].iter().all(|ok| *ok)
+                            && folded[i..i + needle.len()] == needle[..];
+                        if matches {
+                            result.push_str(&opts.replace);
+                            i += needle.len();
+                        } else {
+                            result.push(source[i]);
+                            i += 1;
+                        }
+                    }
+                    stem = result;
                 }
-                result.push_str(&stem[pos..]);
-                stem = result;
             }
         }
 
@@ -815,7 +863,12 @@ pub fn bulk_rename_preview(
 
         // Numbering
         if opts.enable_numbering {
-            let num = opts.number_start + idx as u32 * opts.number_step.max(1);
+            let num = opts
+                .number_step
+                .max(1)
+                .checked_mul(idx as u32)
+                .and_then(|delta| opts.number_start.checked_add(delta))
+                .unwrap_or(u32::MAX);
             let token = format!("{:0width$}", num, width = opts.number_pad.max(1) as usize);
             let sep = &opts.number_separator;
             stem = match opts.number_position {
@@ -868,7 +921,7 @@ pub fn bulk_rename_preview(
 
     BulkRenamePreview {
         rows,
-        regex_error: None,
+        regex_error,
         has_errors,
         change_count,
     }
@@ -931,6 +984,51 @@ pub fn big_files(nodes: &[FsNode], min_bytes: u64, show_hidden: bool) -> Vec<FsN
     result.sort_by(|a, b| {
         b.size
             .cmp(&a.size)
+            .then_with(|| natural_compare(&a.name, &b.name))
+    });
+    result
+}
+
+/// Borrowing variant of [`big_files`] used by the view-model builder so listing
+/// large directories does not clone `FsNode` (content/archive payloads) per row.
+pub fn big_file_refs(nodes: &[FsNode], min_bytes: u64, show_hidden: bool) -> Vec<&FsNode> {
+    let mut result: Vec<&FsNode> = nodes
+        .iter()
+        .filter(|n| {
+            n.kind != NodeKind::Dir
+                && n.backend != BackendKind::Remote
+                && n.backend != BackendKind::Trash
+                && (show_hidden || !n.hidden)
+                && n.size >= min_bytes
+        })
+        .collect();
+    result.sort_by(|a, b| {
+        b.size
+            .cmp(&a.size)
+            .then_with(|| natural_compare(&a.name, &b.name))
+    });
+    result
+}
+
+/// Summarize borrowed big files (count, total bytes, largest size) without cloning.
+pub fn summarize_big_file_refs(files: &[&FsNode]) -> (usize, u64, Option<u64>) {
+    let total_bytes = files.iter().fold(0u64, |acc, f| acc.saturating_add(f.size));
+    let largest = files.iter().map(|f| f.size).max();
+    (files.len(), total_bytes, largest)
+}
+
+/// Borrowing variant of [`favorite_nodes`] for the view-model builder.
+pub fn favorite_node_refs<'a>(nodes: &'a [FsNode], pinned_ids: &[String]) -> Vec<&'a FsNode> {
+    let id_set: HashSet<&str> = pinned_ids.iter().map(String::as_str).collect();
+    let mut result: Vec<&FsNode> = nodes
+        .iter()
+        .filter(|n| id_set.contains(n.id.as_str()) && n.backend != BackendKind::Trash)
+        .collect();
+    result.sort_by(|a, b| {
+        let a_dir = if a.kind == NodeKind::Dir { 0 } else { 1 };
+        let b_dir = if b.kind == NodeKind::Dir { 0 } else { 1 };
+        a_dir
+            .cmp(&b_dir)
             .then_with(|| natural_compare(&a.name, &b.name))
     });
     result
@@ -1236,13 +1334,15 @@ pub fn list_archive_subdir(archive: &FsNode, sub_path: &str) -> Vec<ArchiveListi
 
 /// Sanitize archive path (ports sanitizeArchivePath).
 pub fn sanitize_archive_path(raw_path: &str) -> Option<String> {
-    let normalized = raw_path
-        .replace('\\', "/")
-        .trim_start_matches(|c: char| {
-            c.is_ascii_alphabetic() && raw_path.chars().nth(1) == Some(':')
-        })
-        .trim_start_matches('/')
-        .to_string();
+    let replaced = raw_path.replace('\\', "/");
+    // Strip a Windows drive prefix ("C:/...") as a unit; never leave the colon behind.
+    let bytes = replaced.as_bytes();
+    let without_drive = if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        &replaced[2..]
+    } else {
+        replaced.as_str()
+    };
+    let normalized = without_drive.trim_start_matches('/').to_string();
     if normalized.is_empty() {
         return None;
     }
@@ -1587,5 +1687,113 @@ mod tests {
             Some("folder/nested/img.jpg".to_string())
         );
         assert_eq!(sanitize_archive_path("a/../b.txt"), None);
+    }
+
+    #[test]
+    fn chip_meta_handles_non_ascii_extensions_without_panicking() {
+        for name in [
+            "file.рдф",
+            "file.文档",
+            "photo.图片",
+            "x.日本語",
+            "a.ß",
+            "b.İ",
+        ] {
+            let chip = chip_meta(name, NodeKind::File);
+            assert!(!chip.label.is_empty());
+            assert!(
+                chip.label.chars().count() <= 3,
+                "label too long: {}",
+                chip.label
+            );
+        }
+        let archive = chip_meta("pack.архив", NodeKind::Archive);
+        assert!(archive.label.chars().count() <= 3);
+    }
+
+    #[test]
+    fn bulk_rename_reports_invalid_regex_instead_of_falling_back() {
+        let nodes = vec![test_node("n1", "report.txt")];
+        let mut opts = BulkRenameOptions::default();
+        opts.find = "(unclosed".into();
+        opts.use_regex = true;
+        opts.replace = "x".into();
+        let preview = bulk_rename_preview(&nodes, &opts, &[]);
+        assert!(
+            preview.regex_error.is_some(),
+            "invalid regex must be reported"
+        );
+        assert_eq!(preview.change_count, 0);
+    }
+
+    #[test]
+    fn bulk_rename_case_insensitive_replace_is_unicode_safe() {
+        let nodes = vec![
+            test_node("n1", "İstanbul X.txt"),
+            test_node("n2", "Straße x.txt"),
+        ];
+        let mut opts = BulkRenameOptions::default();
+        opts.find = "x".into();
+        opts.replace = "y".into();
+        let preview = bulk_rename_preview(&nodes, &opts, &[]);
+        assert!(preview.regex_error.is_none());
+        assert!(preview.rows.iter().all(|r| r.error.is_none()));
+        assert_eq!(preview.rows[0].new_name, "İstanbul y.txt");
+        assert_eq!(preview.rows[1].new_name, "Straße y.txt");
+    }
+
+    #[test]
+    fn bulk_rename_numbering_does_not_overflow() {
+        let nodes = vec![test_node("n1", "a.txt"), test_node("n2", "b.txt")];
+        let mut opts = BulkRenameOptions::default();
+        opts.enable_numbering = true;
+        opts.number_start = u32::MAX;
+        opts.number_step = 10;
+        opts.number_position = NumberPosition::Prefix;
+        let preview = bulk_rename_preview(&nodes, &opts, &[]);
+        assert_eq!(preview.rows.len(), 2);
+        assert!(preview.rows[0].new_name.contains(&u32::MAX.to_string()));
+    }
+
+    #[test]
+    fn sanitize_archive_path_strips_windows_drive_prefix() {
+        assert_eq!(
+            sanitize_archive_path("C:/Windows/file.txt").as_deref(),
+            Some("Windows/file.txt")
+        );
+        assert_eq!(
+            sanitize_archive_path("D:\\docs\\a.pdf").as_deref(),
+            Some("docs/a.pdf")
+        );
+        assert_eq!(
+            sanitize_archive_path("/etc/passwd").as_deref(),
+            Some("etc/passwd")
+        );
+        assert_eq!(sanitize_archive_path("../escape").as_deref(), None);
+        assert_eq!(sanitize_archive_path("C:").as_deref(), None);
+    }
+
+    fn test_node(id: &str, name: &str) -> FsNode {
+        FsNode {
+            id: id.into(),
+            name: name.into(),
+            parent_id: Some("root:internal".into()),
+            kind: NodeKind::File,
+            backend: BackendKind::Local,
+            size: 1,
+            modified_at: NOW_MS,
+            hidden: false,
+            mime: None,
+            content: None,
+            image_url: None,
+            dimensions: None,
+            duration_sec: None,
+            archive_format: None,
+            archive_entries: None,
+            trashed_from_parent_id: None,
+            trashed_from_path: None,
+            trashed_at: None,
+            remote_id: None,
+        }
     }
 }

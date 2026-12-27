@@ -73,7 +73,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.prompt.visible;
         width: parent.width;
         height: parent.height;
-        background: #2B2B2B;
+        background: #80000000;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -84,6 +84,7 @@ export component ModalsView inherits Rectangle {
             width: min(parent.width - 32px, 448px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, prompt_card.preferred-height);
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -91,7 +92,7 @@ export component ModalsView inherits Rectangle {
             clip: true;
             TouchArea { width: parent.width; height: parent.height; }
 
-            VerticalLayout {
+            prompt_card := VerticalLayout {
                 width: parent.width;
                 padding-top: 20px;
                 padding-bottom: 20px;
@@ -164,7 +165,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.bulk.visible;
         width: parent.width;
         height: parent.height;
-        background: #2B2B2B;
+        background: #80000000;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -175,6 +176,7 @@ export component ModalsView inherits Rectangle {
             width: min(parent.width - 32px, 512px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, 640px);
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -258,7 +260,7 @@ export component ModalsView inherits Rectangle {
                             selected: VmStore.vm.bulk.transform;
                             compact: true;
                             picked(id) => { AppActions.action("bulk-set", "transform", id, false); }
-                            width: 200px;
+                            horizontal-stretch: 1;
                         }
                     }
 
@@ -448,7 +450,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.conflict.visible;
         width: parent.width;
         height: parent.height;
-        background: #2B2B2B;
+        background: #80000000;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -459,6 +461,7 @@ export component ModalsView inherits Rectangle {
             width: min(parent.width - 32px, 448px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, conflict_card.preferred-height);
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -466,7 +469,7 @@ export component ModalsView inherits Rectangle {
             clip: true;
             TouchArea { width: parent.width; height: parent.height; }
 
-            VerticalLayout {
+            conflict_card := VerticalLayout {
                 width: parent.width;
                 padding-top: 20px;
                 padding-bottom: 20px;
@@ -637,7 +640,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.picker.visible;
         width: parent.width;
         height: parent.height;
-        background: #2B2B2B;
+        background: #80000000;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -648,6 +651,7 @@ export component ModalsView inherits Rectangle {
             width: min(parent.width - 32px, 448px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, picker_card.preferred-height);
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -655,7 +659,7 @@ export component ModalsView inherits Rectangle {
             clip: true;
             TouchArea { width: parent.width; height: parent.height; }
 
-            VerticalLayout {
+            picker_card := VerticalLayout {
                 width: parent.width;
                 padding-top: 20px;
                 padding-bottom: 20px;
@@ -784,7 +788,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.compress.visible;
         width: parent.width;
         height: parent.height;
-        background: #2B2B2B;
+        background: #80000000;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -795,6 +799,7 @@ export component ModalsView inherits Rectangle {
             width: min(parent.width - 32px, 448px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, compress_card.preferred-height);
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -802,7 +807,7 @@ export component ModalsView inherits Rectangle {
             clip: true;
             TouchArea { width: parent.width; height: parent.height; }
 
-            VerticalLayout {
+            compress_card := VerticalLayout {
                 width: parent.width;
                 padding-top: 20px;
                 padding-bottom: 20px;
@@ -895,7 +900,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.properties.visible;
         width: parent.width;
         height: parent.height;
-        background: #2B2B2B;
+        background: #80000000;
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -906,6 +911,7 @@ export component ModalsView inherits Rectangle {
             width: min(parent.width - 32px, 448px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, 640px);
             background: #FFFFFF;
             border-color: #E0DCE4;
             border-width: 1px;
@@ -1008,6 +1014,78 @@ export component ModalsView inherits Rectangle {
                             kind: "tonal";
                             clicked => { AppActions.action("props-close", "", "", false); }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // STORAGE PERMISSION GATE (real-storage mode on Android)
+    if VmStore.vm.permission.visible : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #80000000;
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+        }
+
+        Rectangle {
+            width: min(parent.width - 32px, 448px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            height: min(parent.height - 32px, permission_card.preferred-height);
+            background: #FFFFFF;
+            border-color: #E0DCE4;
+            border-width: 1px;
+            border-radius: 16px;
+            clip: true;
+            TouchArea { width: parent.width; height: parent.height; }
+
+            permission_card := VerticalLayout {
+                width: parent.width;
+                padding-top: 24px;
+                padding-bottom: 20px;
+                padding-left: 24px;
+                padding-right: 24px;
+                spacing: 16px;
+                alignment: center;
+
+                Text {
+                    text: VmStore.vm.permission.title;
+                    color: #1C1B1F;
+                    font-size: 18px;
+                    font-weight: 600;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: VmStore.vm.permission.message;
+                    color: #55525A;
+                    font-size: 13px;
+                    width: parent.width;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    width: 100%;
+                    spacing: 8px;
+                    alignment: center;
+
+                    RfButton {
+                        text: VmStore.vm.permission.confirm-label;
+                        kind: "primary";
+                        horizontal-stretch: 1;
+                        clicked => { AppActions.action("permission-request", "", "", false); }
+                    }
+
+                    RfButton {
+                        text: VmStore.vm.permission.secondary-label;
+                        kind: "outline";
+                        horizontal-stretch: 1;
+                        clicked => { AppActions.action("permission-recheck", "", "", false); }
                     }
                 }
             }

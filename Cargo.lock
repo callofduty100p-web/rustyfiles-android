@@ -5611,6 +5611,15 @@ name = "rfa-api"
 version = "0.1.0"
 
 [[package]]
+name = "rfa-app"
+version = "0.1.0"
+dependencies = [
+ "rfa-api",
+ "rfa-fs",
+ "tempfile",
+]
+
+[[package]]
 name = "rfa-archive"
 version = "0.1.0"
 dependencies = [
@@ -5773,6 +5782,8 @@ version = "0.1.0"
 dependencies = [
  "i-slint-core",
  "regex",
+ "rfa-android",
+ "rfa-app",
  "slint",
  "slint-build",
 ]

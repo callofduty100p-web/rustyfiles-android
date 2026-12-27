@@ -1,0 +1,14 @@
+[package]
+name = "rfa-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Application/storage layer for RustyFiles: real filesystem access, bounded previews and worker service (no UI/JNI)"
+
+[dependencies]
+rfa-api = { path = "../rfa-api", default-features = false }
+rfa-fs = { path = "../rfa-fs", default-features = false }
+
+[dev-dependencies]
+tempfile = "3"

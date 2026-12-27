@@ -515,6 +515,14 @@ export struct PreviewVm {
     error-label: string,
 }
 
+export struct PermissionVm {
+    visible: bool,
+    title: string,
+    message: string,
+    confirm-label: string,
+    secondary-label: string,
+}
+
 export struct AppVm {
     route: string,
     title: string,
@@ -549,6 +557,7 @@ export struct AppVm {
     compress: CompressVm,
     properties: PropsVm,
     preview: PreviewVm,
+    permission: PermissionVm,
     modal-any: bool,
 }
 

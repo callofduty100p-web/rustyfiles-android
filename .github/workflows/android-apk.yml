@@ -76,6 +76,9 @@ jobs:
 
       - name: Build Slint UI native library for Android (rfa-ui)
         run: |
+          # Single-library packaging: rfa-ui statically links rfa-android and
+          # is the only native library shipped in the APK.
+          rm -rf android/app/src/main/jniLibs
           cargo ndk --platform 29 -t arm64-v8a -t x86_64 \
             -o android/app/src/main/jniLibs \
             build --release --lib -p rfa-ui
@@ -86,6 +89,15 @@ jobs:
             -printf '%p  %s bytes\n' | sort
           test -f android/app/src/main/jniLibs/arm64-v8a/librfa_ui.so
           test -f android/app/src/main/jniLibs/x86_64/librfa_ui.so
+          test ! -f android/app/src/main/jniLibs/arm64-v8a/librfa_android.so
+          # Verify the statically linked JNI exports survived linking into librfa_ui.so.
+          NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+          "$NM" -D --defined-only android/app/src/main/jniLibs/arm64-v8a/librfa_ui.so > /tmp/rfa_ui_symbols.txt
+          grep -q 'android_main' /tmp/rfa_ui_symbols.txt
+          grep -q 'JNI_OnLoad' /tmp/rfa_ui_symbols.txt
+          grep -q 'Java_dev_rustyfiles_android_Bridge_nativeInit' /tmp/rfa_ui_symbols.txt
+          grep -q 'Java_dev_rustyfiles_android_Bridge_nativeSelfTest' /tmp/rfa_ui_symbols.txt
+          grep -q 'Java_dev_rustyfiles_android_Bridge_nativeOnLowMemory' /tmp/rfa_ui_symbols.txt
 
       - name: Cache debug keystore for consistent debug APK signing
         uses: actions/cache@v4
