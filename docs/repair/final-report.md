@@ -1,6 +1,6 @@
 # RustyFiles Android — Repair Final Report (living draft)
 
-**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `13b7924`, draft PR #2 to `main`).
+**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `96786b8`, draft PR #2 to `main`).
 
 ## Scope and environment
 
@@ -20,8 +20,8 @@
 - **Branding/logo** (`ca06f53`): new warm-ivory folder + bold geometric **R** + peach back flap on rust-orange tile (`branding/logo.svg`, `logo-mark.svg`, `logo-monochrome.svg`, PNG previews, stdlib-only `render_preview.py`, `branding/README.md`); Android adaptive + monochrome launcher icon XML (`ic_launcher_fg.xml`, `ic_launcher_mono.xml`, colors `#E8622C`); sidebar `R` badge. Previews visually inspected.
 - **Unicode bulk-rename fix** (`ec5ca8e`): case-insensitive literal replace no longer mis-slices/misaligns after characters whose lowercase expands (e.g. `İ`).
 - **Java shim:** `android/app/src/main/java/dev/rustyfiles/android/Bridge.java` is 263 lines (within the ~300-line G1 cap); cursor sessions are synchronized (SEC-1).
+- **BUG-10 panic hardening fixed** (`2a392d5`, merged `96786b8`): `rfa-thumb` recovers poisoned locks (`lock_unpoisoned`) instead of `unwrap`, `SystemTime::duration_since` unwraps replaced with saturating `unix_millis`/`now_unix_ms`, `WorkerPoolConfig::default()` degrades to a disabled memory-only `DiskCache` instead of panicking when the cache dir cannot be opened (`DiskCache::disabled`/`is_disabled` additive APIs), bitmap scaling/placeholder dimension panics removed; `rfa-core` arena overflow is fallible (`try_push_raw`/`try_push_str`, sentinel `ENTRY_NONE`, existing `push_*` return `ENTRY_NONE` when full), `ArenaSink` reports overflow and the listing pipeline emits terminal `Event::ListingError` instead of panicking, and `ListingPipeline` recovers poisoned `current` mutexes. Regression tests added (poisoned-lock recovery, clocks, cache fallback, arena/sink/pipeline overflow); subagent ran `cargo test -p rfa-thumb -p rfa-core` (62 + 15 + integration tests passed) and clippy/fmt clean before the cloud-only switch.
 - **In progress via cloud subagents (DeepSeek coding):**
-  - `fix/bug-10-panic-hardening` — harden BUG-10 panic paths in `crates/rfa-thumb`/`rfa-core`.
   - `feat/rfa-ui-real-search` — wire worker-backed search into the `rfa-ui` Search screen (verify via cloud CI/PR).
 
 ## Defects and status (original audit IDs)
@@ -41,13 +41,13 @@
 | RFA-011 | Medium (suspected) | Remote screen likely overflows on phone | Layout fixes adopted in `7b78555`; emulator smoke pending |
 | RFA-012 | Blocker | Physical-device install/input blocked by MIUI restrictions | Environment blocker; phone offline; emulator smoke used for runtime evidence |
 
-Refactor-audit bugs (SEC-1, DL-1, DL-2, BUG-1..10) are tracked in `docs/refactoring/AUDIT.md` and `RISKS.md`; fixed items are listed above, DL-2/BUG-10 are in progress, BUG-1 (SAF contract) and device-dependent work remain open.
+Refactor-audit bugs (SEC-1, DL-1, DL-2, BUG-1..10) are tracked in `docs/refactoring/AUDIT.md` and `RISKS.md`; fixed items are listed above, remaining open are BUG-1 (SAF contract), BUG-7 and device-dependent work, plus known follow-ups from DL-2 (move-with-replace undo, hardcoded `BackendId(1)` in undo/redo).
 
 ## Verification status
 
 ### Cloud CI (GitHub Actions)
 
-- **Latest merged state:** `repair/android-audit` @ `13b7924` (draft PR #2: `https://github.com/callofduty100p-web/rustyfiles-android/pull/2`); includes DL-2 merge `53d0357`, the `rfa-ui` `Response::Searched` compile fix, and the APK stale-library cleanup. Cloud CI runs on `13b7924`: Host Tests `52149182079`, Android APK `52149184442` (queued at update time).
+- **Latest merged state:** `repair/android-audit` @ `96786b8` (draft PR #2: `https://github.com/callofduty100p-web/rustyfiles-android/pull/2`); includes DL-2 merge `53d0357`, BUG-10 merge `96786b8`, the `rfa-ui` `Response::Searched` compile fix, the APK stale-library cleanup, and docs updates. Subsequent cloud CI for this merge/push pending at update time.
 - **Known green at update time:** `Android Build Check` on `ca06f53` (`52147055298`), earlier `Android Build Check` on `b39eb50` (`52145567406`).
 - **`Host Tests` on `00f9a39` (`52148457324`):** clippy/tests passed, then failed to compile `rfa-ui` because its `Response` match did not cover the new `Response::Searched` variant; fixed on `repair/android-audit` before the next push (`Response::Searched { .. }` placeholder arm until the UI wiring lands). `Host Tests` on `ca06f53` (`52147051009`) had failed on the Unicode bulk-rename test, fixed in `ec5ca8e` (standalone rustc check passed).
 - **`Android APK` after JNI symbol-check update:** the earlier `ec5ca8e` run (`52147901128`) failed in "Check native libraries" before symbol inspection because a cached `librfa_android.so` was copied alongside `librfa_ui.so`; the build step now deletes any non-`librfa_ui.so` library from `jniLibs` (single-library packaging), then checks exports (per-symbol OK/MISSING for `android_main`, `JNI_OnLoad` and the 8 `Java_dev_rustyfiles_android_Bridge_*` exports). Re-run pending.
