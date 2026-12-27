@@ -6,7 +6,8 @@
 //!
 //! Limits enforced here: XML element nesting depth and token size. Custom DTD
 //! entities are never expanded (unknown references are returned literally),
-//! which avoids entity-expansion bombs.
+//! which avoids entity-expansion bombs. DOCTYPE / DTD declarations are
+//! rejected at parse time (they can be used for entity-expansion attacks).
 
 use std::io::{BufReader, Read};
 
@@ -178,7 +179,8 @@ impl XmlStream {
                     };
                     return Ok(Some(XmlEvent::Text(text)));
                 }
-                Event::Decl(_) | Event::DocType(_) | Event::Comment(_) | Event::PI(_) => continue,
+                Event::Decl(_) | Event::PI(_) => continue,
+Event::DocType(_) => return Err(DocsError::Xml("DOCTYPE declaration rejected".into())),
                 Event::Eof => {
                     self.finished = true;
                     return Ok(None);
