@@ -96,7 +96,8 @@ impl XmlStream {
             let event = self
                 .reader
                 .read_event_into(&mut self.buf)
-                .map_err(map_xml_error)?;
+                .map_err(map_xml_error)?
+                .into_owned();
             let buffer_len = self.buf.len() as u64;
             if buffer_len > self.max_buffer {
                 return Err(DocsError::limit("xml_buffer", self.max_buffer));
