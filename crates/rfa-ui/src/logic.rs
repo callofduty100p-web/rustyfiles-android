@@ -1372,7 +1372,7 @@ pub fn is_archive_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::seed::initial_nodes;
+    use crate::seed::{NOW_MS, initial_nodes};
 
     #[test]
     fn test_format_bytes() {

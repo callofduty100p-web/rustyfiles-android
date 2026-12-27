@@ -27,7 +27,7 @@ pub fn path_id(root: &Path, path: &Path) -> String {
 }
 
 /// The synthetic root node representing shared storage.
-pub fn root_node(root: &Path) -> FsNode {
+pub fn root_node() -> FsNode {
     FsNode {
         id: ROOT_INTERNAL_ID.to_string(),
         name: "Internal storage".to_string(),
@@ -130,7 +130,7 @@ impl AppState {
         state
             .real_paths
             .insert(ROOT_INTERNAL_ID.to_string(), root.clone());
-        state.nodes.push(root_node(&root));
+        state.nodes.push(root_node());
 
         if granted {
             state.pending_list_ids.push(ROOT_INTERNAL_ID.to_string());

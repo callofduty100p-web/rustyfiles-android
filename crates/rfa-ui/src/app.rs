@@ -151,6 +151,7 @@ impl Host {
                     } else {
                         state.show_snack(
                             "All files access is still off. Enable it for RustyFiles in Settings.",
+                            false,
                         );
                     }
                 }

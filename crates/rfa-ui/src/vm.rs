@@ -553,7 +553,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             // Partial selection keeps only 6 indices in memory, not a full sort
             // of copied nodes.
             if recent.len() > 6 {
-                recent.select_nth(5, |a, b| b.modified_at.cmp(&a.modified_at));
+                recent.select_nth_unstable_by(5, |a, b| b.modified_at.cmp(&a.modified_at));
                 recent.truncate(6);
             }
             recent.sort_by_key(|a| std::cmp::Reverse(a.modified_at));

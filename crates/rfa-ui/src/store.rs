@@ -1010,7 +1010,7 @@ impl AppState {
     /// Real-storage mode handling. Returns `true` when the action should fall
     /// through to the normal (non-mutating) dispatch, `false` when it was fully
     /// handled or intentionally blocked here.
-    fn handle_real_action(&mut self, name: &str, arg: &str, _arg2: &str, _flag: bool) -> bool {
+    fn handle_real_action(&mut self, name: &str, arg: &str, arg2: &str, _flag: bool) -> bool {
         match name {
             "permission-request" => {
                 #[cfg(target_os = "android")]
