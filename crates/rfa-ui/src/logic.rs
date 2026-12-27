@@ -826,25 +826,27 @@ pub fn bulk_rename_preview(
                 let needle: Vec<char> = opts.find.to_lowercase().chars().collect();
                 let source: Vec<char> = stem.chars().collect();
                 if !needle.is_empty() {
-                    // Case folding can expand one char into several; mark those
-                    // positions so a match never straddles an expansion.
-                    let mut folded: Vec<char> = Vec::with_capacity(source.len());
-                    let mut single: Vec<bool> = Vec::with_capacity(source.len());
-                    for &ch in &source {
-                        let lower: Vec<char> = ch.to_lowercase().collect();
-                        single.push(lower.len() == 1);
-                        folded.extend(lower);
-                    }
                     let mut result = String::new();
                     let mut i = 0usize;
                     while i < source.len() {
-                        let matches = single[i]
-                            && i + needle.len() <= source.len()
-                            && single[i..i + needle.len()].iter().all(|ok| *ok)
-                            && folded[i..i + needle.len()] == needle[..];
-                        if matches {
+                        // Try to match `needle` at `source[i]`. Characters whose
+                        // lowercase expands to several chars (e.g. İ) are never
+                        // matched so a replacement can never straddle them.
+                        let mut folded: Vec<char> = Vec::with_capacity(needle.len());
+                        let mut consumed = 0usize;
+                        let mut ok = true;
+                        while folded.len() < needle.len() && i + consumed < source.len() {
+                            let lower: Vec<char> = source[i + consumed].to_lowercase().collect();
+                            if lower.len() != 1 {
+                                ok = false;
+                                break;
+                            }
+                            folded.push(lower[0]);
+                            consumed += 1;
+                        }
+                        if ok && consumed > 0 && folded == needle {
                             result.push_str(&opts.replace);
-                            i += needle.len();
+                            i += consumed;
                         } else {
                             result.push(source[i]);
                             i += 1;
