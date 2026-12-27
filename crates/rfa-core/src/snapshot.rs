@@ -355,7 +355,9 @@ pub fn decode_snapshot(bytes: &[u8], location: &Location) -> Result<EntryArena, 
         let kind = decode_kind(flags);
         let lossy = flags & 0x04 != 0;
         let has_meta = flags & 0x08 != 0;
-        let id = arena.push_str_internal(name, kind, lossy);
+        let id = arena
+            .push_str_internal(name, kind, lossy)
+            .ok_or(SnapshotError::InvalidSection)?;
         if has_meta {
             let size = read_u64(sizes_raw, index * 8)?;
             let modified_ms = read_i64(modified_raw, index * 8)?;

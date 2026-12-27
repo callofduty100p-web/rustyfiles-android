@@ -4,6 +4,8 @@ use rfa_api::Platform;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::lock::lock_unpoisoned;
+
 /// Registry for low-memory callbacks from multiple caches.
 pub struct LowMemoryRegistry {
     callbacks: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
@@ -14,9 +16,9 @@ pub struct LowMemoryRegistry {
 impl std::fmt::Debug for LowMemoryRegistry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LowMemoryRegistry")
-            .field("callback_count", &self.callbacks.lock().unwrap().len())
-            .field("release_count", &*self.release_count.lock().unwrap())
-            .field("last_release", &*self.last_release.lock().unwrap())
+            .field("callback_count", &lock_unpoisoned(&self.callbacks).len())
+            .field("release_count", &*lock_unpoisoned(&self.release_count))
+            .field("last_release", &*lock_unpoisoned(&self.last_release))
             .finish()
     }
 }
@@ -33,35 +35,35 @@ impl LowMemoryRegistry {
 
     /// Registers a callback to be invoked on low-memory events.
     pub fn register(&self, callback: impl Fn() + Send + Sync + 'static) {
-        self.callbacks.lock().unwrap().push(Arc::new(callback));
+        lock_unpoisoned(&self.callbacks).push(Arc::new(callback));
     }
 
     /// Invokes all registered callbacks (called by Platform::on_low_memory).
     pub fn release_all(&self) {
-        let callbacks = self.callbacks.lock().unwrap().clone();
+        let callbacks = lock_unpoisoned(&self.callbacks).clone();
         let start = Instant::now();
 
         for callback in callbacks {
             callback();
         }
 
-        *self.release_count.lock().unwrap() += 1;
-        *self.last_release.lock().unwrap() = Some(start);
+        *lock_unpoisoned(&self.release_count) += 1;
+        *lock_unpoisoned(&self.last_release) = Some(start);
     }
 
     /// Returns the number of times release_all has been called.
     pub fn release_count(&self) -> u64 {
-        *self.release_count.lock().unwrap()
+        *lock_unpoisoned(&self.release_count)
     }
 
     /// Returns the timestamp of the last release.
     pub fn last_release(&self) -> Option<Instant> {
-        *self.last_release.lock().unwrap()
+        *lock_unpoisoned(&self.last_release)
     }
 
     /// Returns the number of registered callbacks.
     pub fn callback_count(&self) -> usize {
-        self.callbacks.lock().unwrap().len()
+        lock_unpoisoned(&self.callbacks).len()
     }
 }
 
@@ -198,5 +200,28 @@ mod tests {
         assert_eq!(cache.current_bytes(), 1000);
         cache.release_all();
         assert_eq!(cache.current_bytes(), 0);
+    }
+
+    fn poison_mutex<T>(mutex: &Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = mutex.lock().unwrap();
+            panic!("intentional test poison");
+        }));
+    }
+
+    #[test]
+    fn low_memory_registry_recovers_from_poisoned_locks() {
+        let registry = LowMemoryRegistry::new();
+        registry.register(|| {});
+        poison_mutex(&registry.callbacks);
+        poison_mutex(&registry.release_count);
+        poison_mutex(&registry.last_release);
+
+        assert_eq!(registry.callback_count(), 1);
+        let debug = format!("{registry:?}");
+        assert!(debug.contains("LowMemoryRegistry"));
+        registry.release_all();
+        assert_eq!(registry.release_count(), 1);
+        assert!(registry.last_release().is_some());
     }
 }

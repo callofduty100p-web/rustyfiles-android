@@ -12,6 +12,28 @@ use thiserror::Error;
 use xxhash_rust::xxh3::xxh3_64;
 
 use crate::cache_mem::ThumbRequestKey;
+use crate::lock::lock_unpoisoned;
+
+/// Converts a `Duration` to milliseconds since the epoch, saturating at
+/// `u64::MAX` instead of wrapping/truncating for extreme clocks.
+fn duration_millis(duration: std::time::Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Converts an absolute time to milliseconds since `UNIX_EPOCH`. A clock set
+/// before 1970 (pre-epoch / reverse `duration_since`) yields `0` rather than
+/// panicking.
+fn unix_millis(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map(duration_millis)
+        .unwrap_or(0)
+}
+
+/// Current wall-clock time in milliseconds since `UNIX_EPOCH`, panic-free for
+/// pre-epoch or out-of-range clocks.
+fn now_unix_ms() -> u64 {
+    unix_millis(SystemTime::now())
+}
 
 /// Configuration for the disk cache.
 #[derive(Clone, Debug)]
@@ -60,10 +82,7 @@ impl DiskCacheEntry {
     /// Creates a new entry from a bitmap and key.
     pub fn new(key: &ThumbRequestKey, bitmap: &Bitmap) -> Result<Self, DiskCacheError> {
         let encoded = encode_bitmap_png(bitmap)?;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
+        let now = now_unix_ms();
         let key_hash = compute_key_hash(key);
         let checksum = xxh3_64(&encoded);
 
@@ -97,10 +116,7 @@ impl DiskCacheEntry {
 
     /// Updates the last access time.
     pub fn touch(&mut self) {
-        self.last_access_ms = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
+        self.last_access_ms = now_unix_ms();
     }
 
     /// Returns the total size of this entry on disk (approximate).
@@ -174,6 +190,9 @@ pub struct DiskCache {
     config: DiskCacheConfig,
     index: Mutex<DiskCacheIndex>,
     metrics: Mutex<DiskCacheMetrics>,
+    /// `false` for a degraded, disk-I/O-free cache created as a fallback when
+    /// the cache directory is unavailable.
+    enabled: bool,
 }
 
 /// In-memory index of disk cache entries.
@@ -222,24 +241,60 @@ impl DiskCache {
             config,
             index: Mutex::new(index),
             metrics: Mutex::new(metrics),
+            enabled: true,
         })
+    }
+
+    /// Creates a degraded disk cache that performs no filesystem I/O: every
+    /// lookup misses, inserts/removals are no-ops returning `Ok(())`, and
+    /// metrics still report an empty cache. Used by
+    /// [`crate::WorkerPoolConfig::default`] when the default cache directory
+    /// cannot be opened, so construction never panics; callers can detect the
+    /// degraded state with [`DiskCache::is_disabled`].
+    pub fn disabled(config: DiskCacheConfig) -> Self {
+        let index = DiskCacheIndex {
+            entries: std::collections::HashMap::new(),
+            total_bytes: 0,
+            max_bytes: config.max_bytes,
+            access_clock: 0,
+        };
+        let metrics = DiskCacheMetrics {
+            max_bytes: config.max_bytes,
+            ..Default::default()
+        };
+        Self {
+            config,
+            index: Mutex::new(index),
+            metrics: Mutex::new(metrics),
+            enabled: false,
+        }
+    }
+
+    /// Returns `false` when this cache was constructed with
+    /// [`DiskCache::disabled`] and therefore stores nothing on disk.
+    pub fn is_disabled(&self) -> bool {
+        !self.enabled
     }
 
     /// Gets a cached entry, updating LRU and metrics.
     pub fn get(&self, key: &ThumbRequestKey) -> Option<DiskCacheEntry> {
+        if !self.enabled {
+            let mut metrics = lock_unpoisoned(&self.metrics);
+            metrics.total_requests += 1;
+            metrics.miss_count += 1;
+            return None;
+        }
         let key_hash = compute_key_hash(key);
-        let mut index = self.index.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut index = lock_unpoisoned(&self.index);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         metrics.total_requests += 1;
 
         // Check if entry exists
-        let entry_opt = index.entries.get(&key_hash);
-        if entry_opt.is_none() {
+        let Some(entry) = index.entries.get(&key_hash) else {
             metrics.miss_count += 1;
             return None;
-        }
-        let entry = entry_opt.unwrap();
+        };
 
         // Verify mtime and size match (invalidate if changed)
         if entry.mtime_ms != key.mtime_ms
@@ -260,7 +315,7 @@ impl DiskCache {
             Err(_) => {
                 // File missing, remove from index
                 index.entries.remove(&key_hash);
-                index.total_bytes -= disk_size;
+                index.total_bytes = index.total_bytes.saturating_sub(disk_size);
                 metrics.miss_count += 1;
                 return None;
             }
@@ -289,10 +344,7 @@ impl DiskCache {
 
         // Update LRU with a strictly increasing timestamp so entries inserted or
         // touched within the same millisecond still have a deterministic order.
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as u64;
+        let now = now_unix_ms();
         let access_time = index.next_access_time(now);
         if let Some(entry_mut) = index.entries.get_mut(&key_hash) {
             entry_mut.last_access_ms = access_time;
@@ -304,6 +356,9 @@ impl DiskCache {
 
     /// Inserts an entry, evicting LRU entries if necessary.
     pub fn insert(&self, key: &ThumbRequestKey, bitmap: &Bitmap) -> Result<(), DiskCacheError> {
+        if !self.enabled {
+            return Ok(());
+        }
         let entry = DiskCacheEntry::new(key, bitmap)?;
         let entry_size = entry.disk_size();
 
@@ -329,13 +384,13 @@ impl DiskCache {
         std::fs::rename(&temp_path, &file_path)?;
 
         // Update index
-        let mut index = self.index.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut index = lock_unpoisoned(&self.index);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         let access_time = index.next_access_time(entry.last_access_ms);
 
         // Evict LRU entries if needed
-        while index.total_bytes + entry_size > index.max_bytes {
+        while index.total_bytes.saturating_add(entry_size) > index.max_bytes {
             if let Some((_, oldest)) = index
                 .entries
                 .iter()
@@ -359,8 +414,10 @@ impl DiskCache {
             size: key.size,
             max_dimension: key.max_dimension,
         };
-        index.entries.insert(key_hash, index_entry);
-        index.total_bytes += entry_size;
+        if let Some(previous) = index.entries.insert(key_hash, index_entry) {
+            index.total_bytes = index.total_bytes.saturating_sub(previous.disk_size);
+        }
+        index.total_bytes = index.total_bytes.saturating_add(entry_size);
 
         metrics.current_bytes = index.total_bytes;
         metrics.entry_count = index.entries.len();
@@ -379,22 +436,25 @@ impl DiskCache {
             std::fs::remove_file(&file_path)?;
         }
         index.entries.remove(&entry.key_hash);
-        index.total_bytes -= entry.disk_size;
+        index.total_bytes = index.total_bytes.saturating_sub(entry.disk_size);
         Ok(())
     }
 
     /// Removes an entry by key.
     pub fn remove(&self, key: &ThumbRequestKey) -> Result<(), DiskCacheError> {
+        if !self.enabled {
+            return Ok(());
+        }
         let key_hash = compute_key_hash(key);
-        let mut index = self.index.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut index = lock_unpoisoned(&self.index);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         if let Some(entry) = index.entries.remove(&key_hash) {
             let file_path = self.config.root_dir.join(&entry.file_name);
             if file_path.exists() {
                 std::fs::remove_file(&file_path)?;
             }
-            index.total_bytes -= entry.disk_size;
+            index.total_bytes = index.total_bytes.saturating_sub(entry.disk_size);
             metrics.current_bytes = index.total_bytes;
             metrics.entry_count = index.entries.len();
         }
@@ -404,8 +464,8 @@ impl DiskCache {
     /// Releases metadata (clears index) but keeps files for faster recovery.
     /// Called on low-memory event - we drop the in-memory index to free memory.
     pub fn release_metadata(&self) {
-        let mut index = self.index.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut index = lock_unpoisoned(&self.index);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         index.entries.clear();
         index.total_bytes = 0;
@@ -415,10 +475,13 @@ impl DiskCache {
 
     /// Rebuilds the index from disk (called after release_metadata or on startup).
     pub fn rebuild_index(&self) -> Result<(), DiskCacheError> {
-        let mut index = self.index.lock().unwrap();
+        if !self.enabled {
+            return Ok(());
+        }
+        let mut index = lock_unpoisoned(&self.index);
         index.load(&self.config.root_dir)?;
 
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut metrics = lock_unpoisoned(&self.metrics);
         metrics.current_bytes = index.total_bytes;
         metrics.entry_count = index.entries.len();
         Ok(())
@@ -426,8 +489,9 @@ impl DiskCache {
 
     /// Returns current metrics.
     pub fn metrics(&self) -> DiskCacheMetrics {
-        let metrics = self.metrics.lock().unwrap();
-        let index = self.index.lock().unwrap();
+        // Lock index before metrics everywhere to avoid lock-order inversion.
+        let index = lock_unpoisoned(&self.index);
+        let metrics = lock_unpoisoned(&self.metrics);
         DiskCacheMetrics {
             current_bytes: index.total_bytes,
             ..*metrics
@@ -436,17 +500,17 @@ impl DiskCache {
 
     /// Returns the current byte usage.
     pub fn current_bytes(&self) -> usize {
-        self.index.lock().unwrap().total_bytes
+        lock_unpoisoned(&self.index).total_bytes
     }
 
     /// Returns the number of entries.
     pub fn len(&self) -> usize {
-        self.index.lock().unwrap().entries.len()
+        lock_unpoisoned(&self.index).entries.len()
     }
 
     /// Returns true if the cache is empty.
     pub fn is_empty(&self) -> bool {
-        self.index.lock().unwrap().entries.is_empty()
+        lock_unpoisoned(&self.index).entries.is_empty()
     }
 }
 
@@ -747,5 +811,82 @@ mod tests {
             .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("tmp"))
             .collect();
         assert_eq!(tmp_files.len(), 0);
+    }
+
+    fn poison_mutex<T>(mutex: &Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = mutex.lock().unwrap();
+            panic!("intentional test poison");
+        }));
+    }
+
+    #[test]
+    fn unix_millis_handles_pre_epoch_and_extreme_clocks() {
+        use std::time::{Duration, UNIX_EPOCH};
+        assert_eq!(unix_millis(UNIX_EPOCH - Duration::from_secs(1)), 0);
+        assert_eq!(unix_millis(UNIX_EPOCH + Duration::from_millis(1234)), 1234);
+        assert_eq!(duration_millis(Duration::from_secs(u64::MAX)), u64::MAX);
+    }
+
+    #[test]
+    fn disk_cache_failure_degrades_to_disabled_cache() {
+        let dir = tempdir().unwrap();
+        let blocker = dir.path().join("not_a_directory");
+        std::fs::write(&blocker, b"blocker").unwrap();
+        let config = DiskCacheConfig {
+            root_dir: blocker.join("thumb_cache"),
+            max_bytes: 4096,
+        };
+        assert!(DiskCache::new(config.clone()).is_err());
+
+        let cache = DiskCache::disabled(config);
+        assert!(cache.is_disabled());
+        let key = ThumbRequestKey::new("fallback.jpg", 1000, 100, 256);
+        let bitmap = Bitmap::new_rgba8(4, 4, vec![255; 64]).unwrap();
+        assert!(cache.insert(&key, &bitmap).is_ok());
+        assert!(cache.get(&key).is_none());
+        assert!(cache.remove(&key).is_ok());
+        assert!(cache.rebuild_index().is_ok());
+        cache.release_metadata();
+        assert!(cache.is_empty());
+        assert_eq!(cache.current_bytes(), 0);
+        let metrics = cache.metrics();
+        assert_eq!(metrics.max_bytes, 4096);
+        assert_eq!(metrics.current_bytes, 0);
+        assert_eq!(metrics.miss_count, 1);
+        assert!(!blocker.join("thumb_cache").exists());
+    }
+
+    #[test]
+    fn disk_cache_recovers_from_poisoned_locks() {
+        let dir = tempdir().unwrap();
+        let config = DiskCacheConfig {
+            root_dir: dir.path().to_path_buf(),
+            max_bytes: 1024 * 1024,
+        };
+        let cache = DiskCache::new(config).unwrap();
+        let key = ThumbRequestKey::new("poison.jpg", 1000, 100, 256);
+        let bitmap = Bitmap::new_rgba8(4, 4, vec![255; 64]).unwrap();
+        cache.insert(&key, &bitmap).unwrap();
+
+        poison_mutex(&cache.index);
+        poison_mutex(&cache.metrics);
+        {
+            let mut index = lock_unpoisoned(&cache.index);
+            index.total_bytes = 0;
+        }
+
+        let _ = cache.metrics();
+        assert_eq!(cache.current_bytes(), 0);
+        assert_eq!(cache.len(), 1);
+        assert!(!cache.is_empty());
+        assert!(cache.get(&key).is_some());
+        assert!(cache.remove(&key).is_ok());
+        cache.insert(&key, &bitmap).unwrap();
+        cache.release_metadata();
+        assert!(cache.is_empty());
+        cache.rebuild_index().unwrap();
+        assert_eq!(cache.len(), 1);
+        assert!(cache.get(&key).is_some());
     }
 }
