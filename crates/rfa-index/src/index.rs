@@ -280,9 +280,25 @@ impl NameIndex {
         IndexPersistence::save(self, path)
     }
 
+    /// Saves the index together with its root configurations.
+    pub fn save_with_roots(
+        &self,
+        path: &std::path::Path,
+        roots: &[crate::types::RootConfig],
+    ) -> Result<(), PersistError> {
+        IndexPersistence::save_with_roots(self, roots, path)
+    }
+
     /// Loads an index from disk.
     pub fn load(path: &std::path::Path) -> Result<Self, PersistError> {
         IndexPersistence::load(path)
+    }
+
+    /// Loads an index and its persisted roots from disk.
+    pub fn load_with_roots(
+        path: &std::path::Path,
+    ) -> Result<crate::persist::LoadedIndex, PersistError> {
+        IndexPersistence::load_with_roots(path)
     }
 }
 
