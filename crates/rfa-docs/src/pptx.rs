@@ -37,10 +37,10 @@ impl PptxReader {
     pub(crate) fn new(path: &Path, ctx: Ctx) -> Result<Self, DocsError> {
         let mut zip = ZipDoc::open(path, &ctx)?;
         let mut meta = DocumentMeta::new(DocumentKind::Pptx);
-        if let Err(err) = parse_dc_meta(&mut zip, "docProps/core.xml", &ctx, &mut meta) {
-            if err.is_cancelled() {
-                return Err(err);
-            }
+        if let Err(err) = parse_dc_meta(&mut zip, "docProps/core.xml", &ctx, &mut meta)
+            && err.is_cancelled()
+        {
+            return Err(err);
         }
         let slides = discover_slides(&mut zip, &ctx)?;
         if slides.is_empty() {
@@ -138,17 +138,15 @@ impl PptxReader {
                 }
             }
             "blip" => {
-                if let Some(rel_id) = attr(attrs, "embed").or_else(|| attr(attrs, "link")) {
-                    if let Some(target) = self.rels.get(rel_id).cloned() {
-                        if let Some(resolved) = resolve_part_path("ppt/slides", &target) {
-                            if let Some(size) = self.zip.entry_size_by_name(&resolved)? {
-                                self.images.push(BlockKind::ImageRef {
-                                    name: basename(&resolved).to_string(),
-                                    size,
-                                });
-                            }
-                        }
-                    }
+                if let Some(rel_id) = attr(attrs, "embed").or_else(|| attr(attrs, "link"))
+                    && let Some(target) = self.rels.get(rel_id).cloned()
+                    && let Some(resolved) = resolve_part_path("ppt/slides", &target)
+                    && let Some(size) = self.zip.entry_size_by_name(&resolved)?
+                {
+                    self.images.push(BlockKind::ImageRef {
+                        name: basename(&resolved).to_string(),
+                        size,
+                    });
                 }
             }
             _ => {}
@@ -159,19 +157,17 @@ impl PptxReader {
     fn end_tag(&mut self, name: &str) -> Result<(), DocsError> {
         match local(name) {
             "t" => self.t_depth = self.t_depth.saturating_sub(1),
-            "p" => {
-                if self.p_depth > 0 {
-                    self.p_depth -= 1;
-                    if self.p_depth == 0 {
-                        self.t_depth = 0;
-                        let raw = std::mem::take(&mut self.text);
-                        let text = collapse_ws(&raw);
-                        if !text.is_empty() {
-                            self.out.push_back(BlockKind::Paragraph(text));
-                        }
-                        let images = std::mem::take(&mut self.images);
-                        self.out.extend(images);
+            "p" if self.p_depth > 0 => {
+                self.p_depth -= 1;
+                if self.p_depth == 0 {
+                    self.t_depth = 0;
+                    let raw = std::mem::take(&mut self.text);
+                    let text = collapse_ws(&raw);
+                    if !text.is_empty() {
+                        self.out.push_back(BlockKind::Paragraph(text));
                     }
+                    let images = std::mem::take(&mut self.images);
+                    self.out.extend(images);
                 }
             }
             _ => {}
@@ -241,18 +237,14 @@ fn discover_slides(zip: &mut ZipDoc, ctx: &Ctx) -> Result<Vec<String>, DocsError
             let Some(event) = xml.next_event()? else {
                 break;
             };
-            if let XmlEvent::Start { name, attrs } | XmlEvent::Empty { name, attrs } = event {
-                if local(&name) == "sldId" {
-                    if let Some(rid) = attr_exact(&attrs, "r:id").or_else(|| attr(&attrs, "id")) {
-                        if let Some(target) = rels.get(rid) {
-                            if let Some(resolved) = resolve_part_path("ppt", target) {
-                                if zip.has_entry(&resolved) {
-                                    slides.push(resolved);
-                                }
-                            }
-                        }
-                    }
-                }
+            if let XmlEvent::Start { name, attrs } | XmlEvent::Empty { name, attrs } = event
+                && local(&name) == "sldId"
+                && let Some(rid) = attr_exact(&attrs, "r:id").or_else(|| attr(&attrs, "id"))
+                && let Some(target) = rels.get(rid)
+                && let Some(resolved) = resolve_part_path("ppt", target)
+                && zip.has_entry(&resolved)
+            {
+                slides.push(resolved);
             }
         }
     }

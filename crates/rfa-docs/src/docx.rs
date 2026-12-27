@@ -50,10 +50,10 @@ impl DocxReader {
             .index_of("word/document.xml")
             .ok_or_else(|| DocsError::Malformed("docx: missing word/document.xml".into()))?;
         let mut meta = DocumentMeta::new(DocumentKind::Docx);
-        if let Err(err) = parse_dc_meta(&mut zip, "docProps/core.xml", &ctx, &mut meta) {
-            if err.is_cancelled() {
-                return Err(err);
-            }
+        if let Err(err) = parse_dc_meta(&mut zip, "docProps/core.xml", &ctx, &mut meta)
+            && err.is_cancelled()
+        {
+            return Err(err);
         }
         let rels = load_rels(&mut zip, "word/_rels/document.xml.rels", &ctx)?;
         let stream = zip.open_entry(doc_index)?;
@@ -155,19 +155,19 @@ impl DocxReader {
                 }
             }
             "pStyle" => {
-                if self.p_depth > 0 {
-                    if let Some(value) = attr(attrs, "val") {
-                        if let Some(level) = heading_from_style(value) {
-                            self.heading = Some(level);
-                        }
-                    }
+                if self.p_depth > 0
+                    && let Some(value) = attr(attrs, "val")
+                    && let Some(level) = heading_from_style(value)
+                {
+                    self.heading = Some(level);
                 }
             }
             "outlineLvl" => {
-                if let Some(value) = attr(attrs, "val").and_then(|v| v.trim().parse::<u8>().ok()) {
-                    if value <= 8 && self.heading.is_none() {
-                        self.outline = Some(value.saturating_add(1));
-                    }
+                if let Some(value) = attr(attrs, "val").and_then(|v| v.trim().parse::<u8>().ok())
+                    && value <= 8
+                    && self.heading.is_none()
+                {
+                    self.outline = Some(value.saturating_add(1));
                 }
             }
             "numPr" => {
@@ -209,13 +209,13 @@ impl DocxReader {
             }
             "blip" | "imagedata" => {
                 let rel_id = attr(attrs, "embed").or_else(|| attr(attrs, "id"));
-                if let Some(rel_id) = rel_id {
-                    if let Some(image) = self.image_for_rel(rel_id)? {
-                        if self.p_depth > 0 {
-                            self.images.push(image);
-                        } else {
-                            self.out.push_back(image);
-                        }
+                if let Some(rel_id) = rel_id
+                    && let Some(image) = self.image_for_rel(rel_id)?
+                {
+                    if self.p_depth > 0 {
+                        self.images.push(image);
+                    } else {
+                        self.out.push_back(image);
                     }
                 }
             }
@@ -363,21 +363,18 @@ fn heading_from_style(style: &str) -> Option<u8> {
     if lower == "subtitle" {
         return Some(2);
     }
-    if let Some(rest) = lower.strip_prefix("heading") {
-        if let Ok(level) = rest.trim().trim_start_matches(['-', '_']).parse::<u8>() {
-            if (1..=9).contains(&level) {
-                return Some(level.min(6));
-            }
-        }
+    if let Some(rest) = lower.strip_prefix("heading")
+        && let Ok(level) = rest.trim().trim_start_matches(['-', '_']).parse::<u8>()
+        && (1..=9).contains(&level)
+    {
+        return Some(level.min(6));
     }
-    if let Some(rest) = lower.strip_prefix('h') {
-        if rest.len() == 1 {
-            if let Ok(level) = rest.parse::<u8>() {
-                if (1..=9).contains(&level) {
-                    return Some(level.min(6));
-                }
-            }
-        }
+    if let Some(rest) = lower.strip_prefix('h')
+        && rest.len() == 1
+        && let Ok(level) = rest.parse::<u8>()
+        && (1..=9).contains(&level)
+    {
+        return Some(level.min(6));
     }
     None
 }

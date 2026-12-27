@@ -39,10 +39,10 @@ impl OdpReader {
             .index_of("content.xml")
             .ok_or_else(|| DocsError::Malformed("odp: missing content.xml".into()))?;
         let mut meta = DocumentMeta::new(DocumentKind::Odp);
-        if let Err(err) = parse_dc_meta(&mut zip, "meta.xml", &ctx, &mut meta) {
-            if err.is_cancelled() {
-                return Err(err);
-            }
+        if let Err(err) = parse_dc_meta(&mut zip, "meta.xml", &ctx, &mut meta)
+            && err.is_cancelled()
+        {
+            return Err(err);
         }
         let stream = zip.open_entry(index)?;
         let xml = XmlStream::new(stream, &ctx.limits, &ctx.cancel);
@@ -146,15 +146,14 @@ impl OdpReader {
                 }
             }
             "image" => {
-                if let Some(href) = attr(attrs, "href") {
-                    if let Some(resolved) = resolve_part_path("", href) {
-                        if let Some(size) = self.zip.entry_size_by_name(&resolved)? {
-                            self.images.push(BlockKind::ImageRef {
-                                name: basename(&resolved).to_string(),
-                                size,
-                            });
-                        }
-                    }
+                if let Some(href) = attr(attrs, "href")
+                    && let Some(resolved) = resolve_part_path("", href)
+                    && let Some(size) = self.zip.entry_size_by_name(&resolved)?
+                {
+                    self.images.push(BlockKind::ImageRef {
+                        name: basename(&resolved).to_string(),
+                        size,
+                    });
                 }
             }
             _ => {}

@@ -376,12 +376,12 @@ fn container_opf_path(zip: &mut ZipDoc, ctx: &Ctx) -> Result<String, DocsError> 
         let Some(event) = xml.next_event()? else {
             break;
         };
-        if let XmlEvent::Start { name, attrs } | XmlEvent::Empty { name, attrs } = event {
-            if local(&name) == "rootfile" && found.is_none() {
-                if let Some(path) = attr(&attrs, "full-path").or_else(|| attr(&attrs, "fullpath")) {
-                    found = Some(path.to_string());
-                }
-            }
+        if let XmlEvent::Start { name, attrs } | XmlEvent::Empty { name, attrs } = event
+            && local(&name) == "rootfile"
+            && found.is_none()
+            && let Some(path) = attr(&attrs, "full-path").or_else(|| attr(&attrs, "fullpath"))
+        {
+            found = Some(path.to_string());
         }
     }
     let raw = found.ok_or_else(|| {

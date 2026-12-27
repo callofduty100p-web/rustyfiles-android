@@ -48,10 +48,10 @@ impl OdsReader {
             .index_of("content.xml")
             .ok_or_else(|| DocsError::Malformed("ods: missing content.xml".into()))?;
         let mut meta = DocumentMeta::new(DocumentKind::Ods);
-        if let Err(err) = parse_dc_meta(&mut zip, "meta.xml", &ctx, &mut meta) {
-            if err.is_cancelled() {
-                return Err(err);
-            }
+        if let Err(err) = parse_dc_meta(&mut zip, "meta.xml", &ctx, &mut meta)
+            && err.is_cancelled()
+        {
+            return Err(err);
         }
         let stream = zip.open_entry(index)?;
         let xml = XmlStream::new(stream, &ctx.limits, &ctx.cancel);
@@ -168,11 +168,9 @@ impl OdsReader {
                         .push_text(&mut self.cell_text, "\t", "text_bytes")?;
                 }
             }
-            "line-break" => {
-                if self.in_cell {
-                    self.ctx
-                        .push_text(&mut self.cell_text, "\n", "text_bytes")?;
-                }
+            "line-break" if self.in_cell => {
+                self.ctx
+                    .push_text(&mut self.cell_text, "\n", "text_bytes")?;
             }
             _ => {}
         }
@@ -183,13 +181,11 @@ impl OdsReader {
         match local(name) {
             "table-cell" | "covered-table-cell" => self.finish_cell()?,
             "table-row" => self.finish_row()?,
-            "table" => {
-                if self.table_depth > 0 {
-                    if self.table_depth == 1 {
-                        self.finish_row()?;
-                    }
-                    self.table_depth -= 1;
+            "table" if self.table_depth > 0 => {
+                if self.table_depth == 1 {
+                    self.finish_row()?;
                 }
+                self.table_depth -= 1;
             }
             _ => {}
         }

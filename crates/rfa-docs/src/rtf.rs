@@ -431,17 +431,19 @@ impl RtfReader {
                     }
                     "plain" => {}
                     "s" => {
-                        if let Some(level) = param {
-                            if (1..=6).contains(&level) && self.heading == 0 {
-                                self.heading = level as u8;
-                            }
+                        if let Some(level) = param
+                            && (1..=6).contains(&level)
+                            && self.heading == 0
+                        {
+                            self.heading = level as u8;
                         }
                     }
                     "outlinelevel" => {
-                        if let Some(level) = param {
-                            if (0..=8).contains(&level) && self.heading == 0 {
-                                self.heading = (level + 1).min(6) as u8;
-                            }
+                        if let Some(level) = param
+                            && (0..=8).contains(&level)
+                            && self.heading == 0
+                        {
+                            self.heading = (level + 1).min(6) as u8;
                         }
                     }
                     "ls" => self.list = true,
@@ -466,10 +468,10 @@ impl RtfReader {
                         }
                     }
                     "ansicpg" => {
-                        if let Some(cp) = param {
-                            if let Some(encoding) = encoding_for_codepage(cp) {
-                                self.codepage = encoding;
-                            }
+                        if let Some(cp) = param
+                            && let Some(encoding) = encoding_for_codepage(cp)
+                        {
+                            self.codepage = encoding;
                         }
                     }
                     "fonttbl" | "colortbl" | "stylesheet" | "info" | "pict" | "object"

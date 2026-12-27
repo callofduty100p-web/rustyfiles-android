@@ -53,10 +53,10 @@ impl XlsxReader {
     pub(crate) fn new(path: &Path, ctx: Ctx) -> Result<Self, DocsError> {
         let mut zip = ZipDoc::open(path, &ctx)?;
         let mut meta = DocumentMeta::new(DocumentKind::Xlsx);
-        if let Err(err) = parse_dc_meta(&mut zip, "docProps/core.xml", &ctx, &mut meta) {
-            if err.is_cancelled() {
-                return Err(err);
-            }
+        if let Err(err) = parse_dc_meta(&mut zip, "docProps/core.xml", &ctx, &mut meta)
+            && err.is_cancelled()
+        {
+            return Err(err);
         }
         let sheet_entries = parse_workbook(&mut zip, &ctx)?;
         if sheet_entries.is_empty() {
@@ -185,10 +185,11 @@ impl XlsxReader {
                     _ => {}
                 },
                 XmlEvent::Text(text) => {
-                    if in_t && in_rph == 0 {
-                        if let Some(current) = current.as_mut() {
-                            self.ctx.push_text(current, &text, "text_bytes")?;
-                        }
+                    if in_t
+                        && in_rph == 0
+                        && let Some(current) = current.as_mut()
+                    {
+                        self.ctx.push_text(current, &text, "text_bytes")?;
                     }
                 }
                 XmlEvent::Empty { .. } => {}
@@ -333,10 +334,8 @@ impl XlsxReader {
                     self.in_value = true;
                 }
             }
-            "t" => {
-                if self.has_cell {
-                    self.in_inline_t = true;
-                }
+            "t" if self.has_cell => {
+                self.in_inline_t = true;
             }
             _ => {}
         }
@@ -422,18 +421,18 @@ fn parse_workbook(zip: &mut ZipDoc, ctx: &Ctx) -> Result<Vec<(String, String)>, 
         let Some(event) = xml.next_event()? else {
             break;
         };
-        if let XmlEvent::Start { name, attrs } | XmlEvent::Empty { name, attrs } = event {
-            if local(&name) == "sheet" {
-                if sheets.len() as u64 >= ctx.limits.max_entries {
-                    return Err(DocsError::limit("entries", ctx.limits.max_entries));
-                }
-                let sheet_name = attr(&attrs, "name").unwrap_or("").to_string();
-                let rid = attr_exact(&attrs, "r:id")
-                    .or_else(|| attr(&attrs, "id"))
-                    .unwrap_or("")
-                    .to_string();
-                sheets.push((sheet_name, rid));
+        if let XmlEvent::Start { name, attrs } | XmlEvent::Empty { name, attrs } = event
+            && local(&name) == "sheet"
+        {
+            if sheets.len() as u64 >= ctx.limits.max_entries {
+                return Err(DocsError::limit("entries", ctx.limits.max_entries));
             }
+            let sheet_name = attr(&attrs, "name").unwrap_or("").to_string();
+            let rid = attr_exact(&attrs, "r:id")
+                .or_else(|| attr(&attrs, "id"))
+                .unwrap_or("")
+                .to_string();
+            sheets.push((sheet_name, rid));
         }
     }
     Ok(sheets)
