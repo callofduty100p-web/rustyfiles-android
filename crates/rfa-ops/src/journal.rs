@@ -1,8 +1,8 @@
 //! Persistent undo/redo journal with crash-safe writes.
 
-use crate::error::{JournalError, OpError, OpResult};
+use crate::error::{ConflictError, JournalError, OpError, OpResult};
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
@@ -476,6 +476,62 @@ impl Journal {
     }
 }
 
+/// One source→destination mapping for a multi-source copy/move into a directory.
+/// Additive helper type: existing `JournalEntry` still stores a single
+/// `destination` for backwards-compatible journal v1/v2 persistence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DestinationMapping {
+    pub source: PathBuf,
+    pub destination: PathBuf,
+}
+
+/// Builds safe per-source destinations for copying/moving multiple sources
+/// into `destination_dir` (each source keeps its own file name). Rejects empty
+/// source lists, duplicate destination names, missing/invalid names, and
+/// copying a directory into itself or one of its descendants.
+pub fn map_sources_into_directory(
+    sources: &[PathBuf],
+    destination_dir: &Path,
+) -> OpResult<Vec<DestinationMapping>> {
+    if sources.is_empty() {
+        return Err(OpError::InvalidState(
+            "multi-source operation requires at least one source".into(),
+        ));
+    }
+    let mut seen = HashSet::new();
+    let mut mappings = Vec::with_capacity(sources.len());
+    for source in sources {
+        let name = source.file_name().ok_or_else(|| {
+            OpError::InvalidName(format!("source has no file name: {}", source.display()))
+        })?;
+        crate::conflict::validate_name(name)
+            .map_err(|_| OpError::InvalidName(name.to_string_lossy().into_owned()))?;
+        let destination = destination_dir.join(name);
+        if source == &destination {
+            return Err(OpError::InvalidState(format!(
+                "source and destination are identical: {}",
+                source.display()
+            )));
+        }
+        if !seen.insert(destination.clone()) {
+            return Err(OpError::Conflict(ConflictError::FileExists { path: destination }));
+        }
+        let source_is_dir = fs::symlink_metadata(source).map(|m| m.is_dir()).unwrap_or(false);
+        if source_is_dir
+            && (destination.starts_with(source) || destination_dir.starts_with(source))
+        {
+            return Err(OpError::InvalidState(
+                "cannot copy or move a directory into itself".into(),
+            ));
+        }
+        mappings.push(DestinationMapping {
+            source: source.clone(),
+            destination,
+        });
+    }
+    Ok(mappings)
+}
+
 /// Creates an undo action from a journal entry.
 pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
     match entry.op_type {
@@ -863,5 +919,32 @@ mod tests {
         entry.trash_id = Some("trash-123".into());
         let action = create_undo_action(&entry).unwrap();
         assert!(matches!(action, UndoAction::RestoreFromTrash { .. }));
+    }
+
+    #[test]
+    fn test_map_sources_into_directory_rejects_self_copy_and_duplicates() {
+        let dir = tempdir().unwrap();
+        let src_dir = dir.path().join("folder");
+        fs::create_dir(&src_dir).unwrap();
+        let file = src_dir.join("a.txt");
+        fs::write(&file, b"x").unwrap();
+        let dest_dir = dir.path().join("dest");
+        fs::create_dir(&dest_dir).unwrap();
+
+        let mappings = map_sources_into_directory(&[file.clone()], &dest_dir).unwrap();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].destination, dest_dir.join("a.txt"));
+
+        // Copying a folder into itself or its descendant is rejected.
+        assert!(map_sources_into_directory(&[src_dir.clone()], &src_dir).is_err());
+        let nested = src_dir.join("nested");
+        assert!(map_sources_into_directory(&[src_dir.clone()], &nested).is_err());
+
+        // Duplicate base names conflict instead of silently overwriting.
+        let other_dir = dir.path().join("other");
+        fs::create_dir(&other_dir).unwrap();
+        let other_file = other_dir.join("a.txt");
+        fs::write(&other_file, b"y").unwrap();
+        assert!(map_sources_into_directory(&[file, other_file], &dest_dir).is_err());
     }
 }

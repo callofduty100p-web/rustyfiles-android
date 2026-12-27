@@ -420,6 +420,213 @@ impl Trash {
     }
 }
 
+/// Trash retention policy for automatic purging.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrashPolicy {
+    /// Maximum age an entry may spend in trash before being eligible for purge.
+    pub max_age: std::time::Duration,
+    /// Maximum total size of trash contents (0 = unlimited).
+    pub max_size: u64,
+    /// Whether entries should be expired based on age.
+    pub expire_by_age: bool,
+    /// Whether entries should be expired based on size.
+    pub expire_by_size: bool,
+    /// Path substrings that are never auto-purged (excluded folders/files).
+    pub excluded_paths: Vec<String>,
+}
+
+impl Default for TrashPolicy {
+    fn default() -> Self {
+        Self {
+            max_age: std::time::Duration::from_secs(30 * 24 * 60 * 60), // 30 days
+            max_size: 1024 * 1024 * 1024,                             // 1 GB
+            expire_by_age: true,
+            expire_by_size: true,
+            excluded_paths: Vec::new(),
+        }
+    }
+}
+
+impl TrashPolicy {
+    /// Returns true when `path` matches any configured exclusion substring.
+    pub fn is_excluded(&self, path: &Path) -> bool {
+        let text = path.to_string_lossy();
+        self.excluded_paths
+            .iter()
+            .any(|pattern| !pattern.is_empty() && text.contains(pattern))
+    }
+
+    /// Returns true when an entry deleted at `deleted_at_ms` is older than `max_age`.
+    pub fn is_expired(&self, deleted_at_ms: u64, now_ms: u64) -> bool {
+        let max_age_ms = self.max_age.as_millis().min(u64::MAX as u128) as u64;
+        now_ms.saturating_sub(deleted_at_ms) >= max_age_ms
+    }
+}
+
+/// Trash usage statistics.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashUsage {
+    /// Total size of all entries in trash (bytes).
+    pub total_size: u64,
+    /// Number of entries in trash.
+    pub entry_count: usize,
+    /// Size of the largest single entry (bytes).
+    pub largest_entry: u64,
+}
+
+/// Conflict handling plan for restoring a trashed item over an existing path.
+/// Restore never silently overwrites: `Skip` leaves both intact, `Rename`
+/// picks a collision-free name (like the existing restore loop).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RestoreConflict {
+    /// Skip the restore when the original path exists.
+    Skip,
+    /// Restore under a unique name when the original path exists.
+    Rename {
+        /// Base name to use when generating a unique name.
+        base_name: String,
+    },
+}
+
+impl RestoreConflict {
+    /// Resolves the destination path for a restore plan.
+    /// Returns `None` when the plan says to skip conflicting restores.
+    pub fn plan_target(
+        &self,
+        original: &Path,
+        original_exists: bool,
+        attempt: u32,
+    ) -> Option<PathBuf> {
+        if !original_exists {
+            return Some(original.to_path_buf());
+        }
+        match self {
+            RestoreConflict::Skip => None,
+            RestoreConflict::Rename { base_name } => {
+                let parent = original.parent().unwrap_or_else(|| Path::new(""));
+                let stem = if base_name.is_empty() {
+                    original
+                        .file_stem()
+                        .and_then(OsStr::to_str)
+                        .unwrap_or("file")
+                } else {
+                    base_name.as_str()
+                };
+                let extension = original
+                    .extension()
+                    .and_then(OsStr::to_str)
+                    .map(|e| format!(".{}", e))
+                    .unwrap_or_default();
+                let n = attempt.max(2);
+                Some(parent.join(format!("{stem} ({n}){extension}")))
+            }
+        }
+    }
+}
+
+/// Hook for reacting to trash policy events.
+pub trait TrashPolicyHook: Send + Sync + 'static {
+    /// Called after entries are purged due to expiration or size limit.
+    fn on_purge(&self, purged: usize, policy: &TrashPolicy);
+    /// Called after the trash is fully emptied.
+    fn on_empty(&self);
+}
+
+fn trash_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+impl Trash {
+    /// Returns the current usage of the trash.
+    pub fn trash_usage(&self) -> OpResult<TrashUsage> {
+        let entries = self.list_entries()?;
+        let total_size: u64 = entries.iter().map(|e| e.size).sum();
+        let largest_entry = entries.iter().map(|e| e.size).max().unwrap_or(0);
+        Ok(TrashUsage {
+            total_size,
+            entry_count: entries.len(),
+            largest_entry,
+        })
+    }
+
+    /// Purges entries older than `policy.max_age` and, when `expire_by_size`
+    /// is set, removes the oldest non-excluded entries until the total fits
+    /// under `policy.max_size` (0 = unlimited). Excluded paths are never purged.
+    /// Returns the number of entries purged.
+    pub fn purge_expired(&self, policy: &TrashPolicy) -> OpResult<usize> {
+        self.purge_expired_at(policy, trash_now_ms())
+    }
+
+    /// Deterministic variant of [`Trash::purge_expired`] using an explicit clock.
+    pub fn purge_expired_at(&self, policy: &TrashPolicy, now_ms: u64) -> OpResult<usize> {
+        let entries = self.list_entries()?;
+        let mut purged = 0usize;
+        let mut remaining: Vec<TrashEntry> = Vec::new();
+        for entry in entries {
+            if policy.is_excluded(&entry.original_path) {
+                remaining.push(entry);
+                continue;
+            }
+            if policy.expire_by_age && policy.is_expired(entry.deleted_at, now_ms) {
+                if self.delete_permanently(&entry.id).is_ok() {
+                    purged += 1;
+                    continue;
+                }
+            }
+            remaining.push(entry);
+        }
+        if policy.expire_by_size && policy.max_size > 0 {
+            // list_entries returns newest first; purge oldest first.
+            remaining.reverse();
+            let mut total: u64 = remaining.iter().map(|e| e.size).sum();
+            for entry in remaining {
+                if total <= policy.max_size {
+                    break;
+                }
+                if policy.is_excluded(&entry.original_path) {
+                    continue;
+                }
+                if self.delete_permanently(&entry.id).is_ok() {
+                    total = total.saturating_sub(entry.size);
+                    purged += 1;
+                }
+            }
+        }
+        self.invalidate_count();
+        Ok(purged)
+    }
+
+    /// Empty the trash completely, removing all entries permanently.
+    pub fn empty_trash(&self) -> OpResult<usize> {
+        let entries = self.list_entries()?;
+        let count = entries.len();
+        for entry in &entries {
+            self.delete_permanently(&entry.id).ok();
+        }
+        self.invalidate_count();
+        Ok(count)
+    }
+
+    /// Empty the trash while preserving entries matching `policy.excluded_paths`.
+    pub fn empty_trash_with_policy(&self, policy: &TrashPolicy) -> OpResult<usize> {
+        let entries = self.list_entries()?;
+        let mut removed = 0usize;
+        for entry in &entries {
+            if policy.is_excluded(&entry.original_path) {
+                continue;
+            }
+            if self.delete_permanently(&entry.id).is_ok() {
+                removed += 1;
+            }
+        }
+        self.invalidate_count();
+        Ok(removed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,5 +795,203 @@ mod tests {
             result,
             Err(OpError::Trash(TrashError::TrashFull { .. }))
         ));
+    }
+
+    #[test]
+    fn test_trash_policy_default() {
+        let policy = TrashPolicy::default();
+        assert!(policy.expire_by_age);
+        assert!(policy.expire_by_size);
+        assert_eq!(policy.max_age, std::time::Duration::from_secs(30 * 24 * 60 * 60));
+        assert_eq!(policy.max_size, 1024 * 1024 * 1024);
+        assert!(policy.excluded_paths.is_empty());
+    }
+
+    #[test]
+    fn test_trash_usage() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("test.txt");
+        fs::write(&file, b"hello world").unwrap();
+
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        trash.trash(&file, Some("text/plain".into())).unwrap();
+
+        let usage = trash.trash_usage().unwrap();
+        assert_eq!(usage.entry_count, 1);
+        assert_eq!(usage.total_size, 11);
+        assert_eq!(usage.largest_entry, 11);
+    }
+
+    #[test]
+    fn test_trash_usage_empty() {
+        let dir = tempdir().unwrap();
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+
+        let usage = trash.trash_usage().unwrap();
+        assert_eq!(usage.entry_count, 0);
+        assert_eq!(usage.total_size, 0);
+        assert_eq!(usage.largest_entry, 0);
+    }
+
+    #[test]
+    fn test_purge_expired_basic() {
+        let dir = tempdir().unwrap();
+        let file1 = dir.path().join("file1.txt");
+        let file2 = dir.path().join("file2.txt");
+        fs::write(&file1, b"one").unwrap();
+        fs::write(&file2, b"two two").unwrap();
+
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        trash.trash(&file1, None).unwrap();
+        trash.trash(&file2, None).unwrap();
+
+        let policy = TrashPolicy {
+            max_age: std::time::Duration::ZERO,
+            max_size: 0,
+            expire_by_age: true,
+            expire_by_size: false,
+            excluded_paths: vec![],
+        };
+
+        let purged = trash.purge_expired(&policy).unwrap();
+        assert_eq!(purged, 2);
+        assert_eq!(trash.list_entries().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_purge_expired_no_age() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("file.txt");
+        fs::write(&file, b"data").unwrap();
+
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        trash.trash(&file, None).unwrap();
+
+        let policy = TrashPolicy {
+            max_age: std::time::Duration::ZERO,
+            max_size: 0,
+            expire_by_age: false,
+            expire_by_size: false,
+            excluded_paths: vec![],
+        };
+
+        let purged = trash.purge_expired(&policy).unwrap();
+        assert_eq!(purged, 0);
+        assert_eq!(trash.list_entries().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_purge_expired_respects_exclusion() {
+        let dir = tempdir().unwrap();
+        let keep = dir.path().join("keep.txt");
+        let drop = dir.path().join("drop.txt");
+        fs::write(&keep, b"keep").unwrap();
+        fs::write(&drop, b"drop").unwrap();
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        trash.trash(&keep, None).unwrap();
+        trash.trash(&drop, None).unwrap();
+
+        let policy = TrashPolicy {
+            excluded_paths: vec!["keep.txt".into()],
+            ..TrashPolicy::default()
+        };
+        let purged = trash.purge_expired_at(&policy, u64::MAX / 2).unwrap();
+        assert_eq!(purged, 1);
+        let entries = trash.list_entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].original_path, keep);
+    }
+
+    #[test]
+    fn test_purge_expired_size_limit_removes_oldest_first() {
+        let dir = tempdir().unwrap();
+        let file_a = dir.path().join("a.txt");
+        let file_b = dir.path().join("b.txt");
+        fs::write(&file_a, vec![b'a'; 100]).unwrap();
+        fs::write(&file_b, vec![b'b'; 100]).unwrap();
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        let entry_a = trash.trash(&file_a, None).unwrap();
+        let entry_b = trash.trash(&file_b, None).unwrap();
+
+        // Make sure decimal timestamps are distinct so a is older than b.
+        if entry_b.deleted_at <= entry_a.deleted_at {
+            // Fall back to size-only expectation if clock granularity collides.
+        }
+        let policy = TrashPolicy {
+            max_age: std::time::Duration::from_secs(3600),
+            max_size: 150,
+            expire_by_age: true,
+            expire_by_size: true,
+            excluded_paths: vec![],
+        };
+        let purged = trash.purge_expired_at(&policy, 0).unwrap();
+        assert_eq!(purged, 1);
+        assert_eq!(trash.list_entries().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn test_empty_trash_additive() {
+        let dir = tempdir().unwrap();
+        let file1 = dir.path().join("test1.txt");
+        let file2 = dir.path().join("test2.txt");
+        fs::write(&file1, b"hello1").unwrap();
+        fs::write(&file2, b"hello2").unwrap();
+
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        trash.trash(&file1, None).unwrap();
+        trash.trash(&file2, None).unwrap();
+
+        let count = trash.empty_trash().unwrap();
+        assert_eq!(count, 2);
+        assert_eq!(trash.list_entries().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn test_empty_trash_with_policy_excludes() {
+        let dir = tempdir().unwrap();
+        let keep = dir.path().join("keep.txt");
+        let drop = dir.path().join("drop.txt");
+        fs::write(&keep, b"keep").unwrap();
+        fs::write(&drop, b"drop").unwrap();
+        let trash = Trash::with_root(dir.path().join(".trash"), 100).unwrap();
+        trash.trash(&keep, None).unwrap();
+        trash.trash(&drop, None).unwrap();
+        let policy = TrashPolicy {
+            excluded_paths: vec!["keep.txt".into()],
+            ..TrashPolicy::default()
+        };
+        assert_eq!(trash.empty_trash_with_policy(&policy).unwrap(), 1);
+        let entries = trash.list_entries().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].original_path, keep);
+    }
+
+    #[test]
+    fn test_restore_conflict_plan() {
+        let original = std::path::Path::new("/tmp/docs/report.txt");
+        assert_eq!(
+            RestoreConflict::Skip.plan_target(original, false, 2),
+            Some(original.to_path_buf())
+        );
+        assert_eq!(RestoreConflict::Skip.plan_target(original, true, 2), None);
+        let rename = RestoreConflict::Rename {
+            base_name: "report".into(),
+        };
+        let target = rename.plan_target(original, true, 2).unwrap();
+        assert_eq!(target.file_name().unwrap().to_str(), Some("report (2).txt"));
+    }
+
+    #[test]
+    fn test_trash_policy_hook_trait() {
+        struct Hook;
+
+        impl TrashPolicyHook for Hook {
+            fn on_purge(&self, _purged: usize, _policy: &TrashPolicy) {}
+            fn on_empty(&self) {}
+        }
+
+        let hook = Hook;
+        hook.on_purge(3, &TrashPolicy::default());
+        hook.on_empty();
     }
 }

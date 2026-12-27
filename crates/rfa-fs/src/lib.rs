@@ -21,6 +21,7 @@ mod direct;
 mod error;
 mod saf;
 mod util;
+mod volume_caps;
 mod volume_stats;
 mod volumes;
 mod watch;
@@ -29,6 +30,9 @@ pub use direct::{DIRECT_BACKEND_ID, DirectFs};
 pub use error::{invalid_name, map_io_error, map_saf_error, symlink_loop};
 pub use saf::{SafFs, decode_saf_location, encode_saf_location};
 pub use util::{child_location, validate_name};
+pub use volume_caps::{
+    MountState, SafeEjectIntent, VolumeCapabilities, VolumeCatalogue,
+};
 pub use volume_stats::{VolumeStats, parse_dfn_line, volume_stats, volume_stats_from_blocks};
 pub use volumes::Volumes;
 pub use watch::{DirStamp, WatchBatch, WatchGuard, watch, watch_with_poll};
