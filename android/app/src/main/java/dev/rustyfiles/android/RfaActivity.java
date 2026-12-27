@@ -10,10 +10,14 @@ import android.os.Bundle;
  * All application logic remains in Rust.
  */
 public class RfaActivity extends NativeActivity {
+    private static final String KEY_PENDING_URI = "pending_uri";
+    private static final String KEY_PENDING_MIME = "pending_mime";
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        Bridge.attach(this);
+        // Restore pending intent URI/mime across configuration changes, if previously saved.
+        Bridge.restorePendingIntent(state);
         Bridge.onIncomingIntent(getIntent());
     }
 
@@ -22,6 +26,13 @@ public class RfaActivity extends NativeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         Bridge.onIncomingIntent(intent);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        // Persist pending intent URI/mime so it survives activity recreation.
+        Bridge.savePendingIntent(outState);
     }
 
     @Override
