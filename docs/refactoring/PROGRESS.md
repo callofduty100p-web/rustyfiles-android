@@ -106,3 +106,11 @@ production change until Stage 2 is complete and the owner approves the specific 
 ## Post-audit orchestrator note (2026-12-26)
 
 - **DL-1 fixed separately** on commit `4590a4c` (present on `main`): cross-volume move now verifies the actual copied destination and leaves the source intact when `Skip` produces no copy; regression tests cover file/dir Skip and KeepBoth. Workspace verification passed (550 tests, 0 failed, 13 ignored; clippy/fmt pass; Host Tests `51854331896` and Android Build Check `51854331900` green). Other findings (SEC-1, DL-2, BUG-1..10) remain open and are not fixed by this audit.
+
+## Repair branch work outside §9 phases (2026-12-27/28)
+
+- Stage 2 adversarial review and Stage 3 refactor phases remain **NOT STARTED**; the work below happened on `repair/android-audit` (PR #2 to `main`) as bug fixes plus read-only real-storage feature work, not as refactor phases.
+- Engine/security fixes landed (commits `fd02f5e`, `c252cf4`, `efa75b8`, `aa65216`, `71a5acf`/merge `53d0357`): SEC-1 JNI cursor-map synchronization, BUG-2 cancel deadlock, BUG-3 index load bounds/atomic save, BUG-4 trash restore no-replace, BUG-5 cancel/error, SEC/panic guards in `rfa-android`; DL-2 copy-with-replace undo now restores the replaced original via a journaled backup (`JournalEntry::replaced_backup`, journal v2 with v1 compatibility; `crates/rfa-ops/tests/dl2_copy_undo.rs`). Remaining: BUG-1, BUG-7, BUG-8, BUG-10 (in progress via subagent), move-with-replace undo, hardcoded `BackendId(1)` in undo/redo.
+- Feature integration: `repair/autonomous-qa` merged into `repair/android-audit` (`7b78555`), plus worker-backed **read-only** real-storage mode in new `rfa-app` crate (`12ba480`) and bounded cancellable real-file search (`0342e75`, merged `00f9a39`; UI wiring in progress). Mutations remain blocked in real mode until device validation.
+- Docs: prompt/guidance minimized and reviewed (`051fd43`, `25d8807`); branding/logo assets and adaptive/monochrome launcher icons added (`fd02f5e`, `ca06f53`).
+- Verification is cloud-only (owner request due to phone heating): GitHub Actions `Host Tests`, `Android Build Check`, `Android APK`; `docs/repair/final-report.md` and `progress.md` log run IDs and pending checks.

@@ -233,6 +233,9 @@ impl Host {
                             }
                         }
                     },
+                    // Real-file search is not wired into the Search screen yet
+                    // (tracked separately); ignore stray responses until then.
+                    Response::Searched { .. } => {}
                 }
             }
         }

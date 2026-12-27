@@ -1,8 +1,15 @@
 # RustyFiles Android — Repair Issue Tracker
 
-Branch: `repair/android-audit` (created from `main` at `4008522`).
+Branch: `repair/android-audit` @ `00f9a39` (created from `main` at `4008522`; pushed, draft PR #2).
 Baseline installed APK: `v0.1.0-wp9-ui-debug` (commit `a69d1fb`, SHA-256 `8fa356c0…9b95d3`).
-Latest source: `4008522` + local uncommitted icon/regression-test fixes.
+Latest source: `repair/android-audit` @ `00f9a39` (worker-backed read-only real storage, logo/branding, real-file search engine, repair-loop integration; cloud CI in progress).
+
+> **Status update 28 Dec 2026:** this tracker was started as a 26–27 Dec audit snapshot.
+> Statuses in the entries below were refreshed for the latest branch state; the detailed
+> reproduction/evidence text from the original audit is kept as historical context.
+> Engine/security findings (SEC-1, DL-1, DL-2, BUG-1..10) are tracked in
+> `docs/refactoring/AUDIT.md` / `RISKS.md`; `docs/repair/final-report.md` and `progress.md`
+> summarize the current state.
 
 Severity: **Critical** = crash/data loss/unusable app; **High** = broken core
 functionality; **Medium** = broken interaction/navigation; **Low** = visual/cosmetic.
@@ -18,7 +25,7 @@ tested on device/emulator with evidence.
 | Field | Value |
 | --- | --- |
 | Severity | **Critical** (app unusable as a file manager) |
-| Status | **Confirmed on physical device**; unfixed (major architecture change, approval required) |
+| Status | **Substantially fixed for read-only real mode** `12ba480`; SAF picker/onboarding and real mutations pending; latest APK emulator/device verification pending |
 | Screens | Home, Browser, Recent, Search, Big files, Favorites, Trash, Archives, Settings, all operations |
 | Evidence | `docs/repair/evidence/physical_home_installed_a69d1fb.png`; `adb shell appops get dev.rustyfiles.android MANAGE_EXTERNAL_STORAGE` → `allow`; `adb shell df -h /storage/emulated/0` → 110G total / 41G used / 68G free; app shows “128 GB free / 180 MB used of 128 GB”. Installed APK SHA-256 matches old release `v0.1.0-wp9-ui-debug`. |
 
@@ -69,7 +76,7 @@ Major feature/architecture work (do not rush):
 | Field | Value |
 | --- | --- |
 | Severity | **High** |
-| Status | **Confirmed by source** + consistent runtime evidence |
+| Status | **Real-mode mutations blocked read-only** `12ba480`; wiring real operations through `rfa-ops` with undo pending; demo mode remains in-memory by design |
 | Screens | Browser selection actions, Rename/New folder dialogs, Copy/Move picker, Trash, Compress/Extract, Undo/Redo |
 
 **Expected:** Copy/Move/Rename/Delete/Trash/Compress affect real files with conflict/error handling and undo.
@@ -123,7 +130,7 @@ Major feature/architecture work (do not rush):
 | Field | Value |
 | --- | --- |
 | Severity | **High** (selection actions inaccessible) |
-| Status | **Partially fixed in `4008522`; remaining action-bar layout bug fixed locally on `repair/android-audit`; physical install blocked** |
+| Status | **Fixed in source** `4008522` + SelectionAction layout fix merged in `7b78555`; emulator verification pending on latest APK |
 | Screens | Browser selection mode (phone) |
 | Evidence | `docs/repair/evidence/emulator_selected_2c5e466.png` (action bar missing); `docs/repair/evidence/emulator_selected_4008522_partial_actions.png` (bar visible, only “Copy” shown) |
 | Source | `crates/rfa-ui/ui/browser.slint` |
@@ -188,7 +195,7 @@ Major feature/architecture work (do not rush):
 | Field | Value |
 | --- | --- |
 | Severity | **Medium** (visual/UX) |
-| Status | **Confirmed on physical device; fixed locally on `repair/android-audit` (uncommitted); needs build** |
+| Status | **Fixed in source** (`7b78555` / earlier `fd02f5e`); build + emulator smoke pending |
 | Screens | Home → Tools → Operations (blank icon); Operations screen job/journal icons |
 | Evidence | `docs/repair/evidence/physical_home_installed_a69d1fb.png` (Operations row icon blank); source scan: Rust `vm.rs` references `icon: s("layers")` and `icon: s("history")`; `icons.slint` lacked both (79 defined icons). |
 | Source | `crates/rfa-ui/ui/icons.slint`, `scripts/gen-icons.mjs`, `crates/rfa-ui/src/vm.rs` |
@@ -203,7 +210,7 @@ Major feature/architecture work (do not rush):
 | Field | Value |
 | --- | --- |
 | Severity | **Medium** |
-| Status | **Confirmed by source** (screenshot shows Dark selected on a light UI) |
+| Status | **Theme.* conversions adopted from `7b78555`**; visual verification of Light/Dark toggle pending |
 | Screens | Settings → Appearance → Theme / Dynamic color |
 | Source | `crates/rfa-ui/ui/*.slint`, `crates/rfa-ui/ui/theme.slint`, `crates/rfa-ui/src/vm.rs` |
 
@@ -218,8 +225,7 @@ Major feature/architecture work (do not rush):
 | Field | Value |
 | --- | --- |
 | Severity | **Low** |
-| Status | **Confirmed by source** |
-| Screens | Launcher/app drawer |
+| Status | **Fixed source** `fd02f5e` (adaptive icon) + new logo adaptive/monochrome icons `ca06f53`; launch check on latest APK pending |
 | Source | `android/app/src/main/AndroidManifest.xml` (`<application>` has no `android:icon`/`roundIcon`) |
 
 **Proposed fix:** Add adaptive launcher icon resources and manifest `android:icon`/`roundIcon`. Not attempted to preserve scope.
