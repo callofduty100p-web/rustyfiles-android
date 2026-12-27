@@ -665,7 +665,7 @@ fn tampered_vault_data_is_rejected_with_typed_errors() {
     // 5. Tampered header fields.
     let header_path = root.join("vault.json");
     let original_header = fs::read_to_string(&header_path).expect("read header");
-    let mut header_value: serde_json::Value =
+    let header_value: serde_json::Value =
         serde_json::from_str(&original_header).expect("header json");
 
     let mut bad_format = header_value.clone();
@@ -1094,7 +1094,7 @@ fn concurrent_vault_access_is_serialized_and_consistent() {
     for handle in handles {
         expected.push(handle.join().expect("join"));
     }
-    let mut guard = vault.lock().expect("vault mutex");
+    let guard = vault.lock().expect("vault mutex");
     assert_eq!(guard.list().expect("list").len(), 4);
     for (name, sha) in expected {
         let list = guard.list().expect("list");
