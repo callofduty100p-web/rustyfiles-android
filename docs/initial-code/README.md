@@ -12,17 +12,17 @@ an error report for the next agent to fix. No refactoring phases from §9 are st
 
 | Area | Branch | Worktree | Status |
 |---|---|---|---|
-| Lead integration | `feat/prompt-initial` | `rustyfiles-wt/prompt-initial` | local lead work in progress |
-| Smooth scrolling UI (virtualized `ListView`, settings) | `feat/init-ui-smooth-scroll` | `rustyfiles-wt/init-ui` | subagent running |
-| `rfa-docs` streaming readers (P8) | `feat/init-rfa-docs` | `rustyfiles-wt/init-docs` | done & pushed @ `a953753` (not yet verified) |
-| `rfa-index` search/analyzer/duplicates/cleanup (P5) | `feat/init-index-tools` | `rustyfiles-wt/init-search` | done & pushed @ `d254b93` (not yet verified) |
-| `rfa-preview` + `rfa-thumb` (P4/P7) | `feat/init-preview-thumb` | `rustyfiles-wt/init-preview` | done & pushed @ `7f1dbdf` (not yet verified) |
-| `rfa-ops` + `rfa-fs` operation center/trash/volumes (P1/P2) | `feat/init-ops-fs` | `rustyfiles-wt/init-ops` | subagent running |
-| `rfa-archive` P6 completion | `feat/init-archive` | `rustyfiles-wt/init-archive` | subagent running |
-| Android platform adapters (P1/P8/P9/P11/P13) | `feat/init-android-platform` | `rustyfiles-wt/init-android` | subagent running |
-| `rfa-net` + transfer receiver (P12) | `feat/init-net-transfer` | `rustyfiles-wt/init-net` | done & pushed @ `765cc9b` (not yet verified) |
-| `rfa-vault` vault/backup/sync (P13) | `feat/init-vault-backup` | `rustyfiles-wt/init-vault` | done & pushed @ `990e0bd` (not yet verified) |
-| Real search UI wiring (existing PR #3) | `feat/rfa-ui-real-search` | `rustyfiles-wt/ui-search` | subagent fixing 2 failing tests |
+| Lead integration | `feat/prompt-initial` | `rustyfiles-wt/prompt-initial` | merged all workstreams; cloud verification via PR #4 |
+| Smooth scrolling UI (virtualized `ListView`) | `feat/init-finish` (folded in from `init-ui`/`init-finish`) | `rustyfiles-wt/finish` | done & merged @ `e947104` (not yet verified) |
+| `rfa-docs` streaming readers (P8) | `feat/init-rfa-docs` | `rustyfiles-wt/init-docs` | done & merged @ `a953753` (not yet verified) |
+| `rfa-index` search/analyzer/duplicates/cleanup (P5) | `feat/init-index-tools` | `rustyfiles-wt/init-search` | done & merged @ `d254b93` (not yet verified) |
+| `rfa-preview` + `rfa-thumb` (P4/P7) | `feat/init-preview-thumb` | `rustyfiles-wt/init-preview` | done & merged @ `7f1dbdf` (not yet verified) |
+| `rfa-ops` + `rfa-fs` operation center/trash/volumes (P1/P2) | `feat/init-ops-fs` | `rustyfiles-wt/init-ops` | done & merged @ `bb12876` (not yet verified) |
+| `rfa-archive` P6 completion | `feat/init-finish` | `rustyfiles-wt/finish` | done & merged @ `e947104` (not yet verified) |
+| Android platform adapters (P1/P8/P9/P11/P13) | `feat/init-finish` | `rustyfiles-wt/finish` | done & merged @ `e947104` (not yet verified) |
+| `rfa-net` + transfer receiver (P12) | `feat/init-net-transfer` | `rustyfiles-wt/init-net` | done & merged @ `765cc9b` (not yet verified) |
+| `rfa-vault` vault/backup/sync (P13) | `feat/init-vault-backup` | `rustyfiles-wt/init-vault` | done & merged @ `990e0bd`; first cloud compile fixes in `e947104` |
+| Real search UI wiring (existing PR #3) | `feat/rfa-ui-real-search` | `rustyfiles-wt/ui-search` | rebased with `repair/android-audit` @ `9c61cd9`; cloud re-check |
 
 > Retry note: subagents hitting the plan's concurrent-request limit are relaunched on
 > fallback models instead of DeepSeek. Per owner instruction, future failed subagents use
