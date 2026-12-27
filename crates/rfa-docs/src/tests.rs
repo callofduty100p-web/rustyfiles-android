@@ -1029,3 +1029,41 @@ fn release_stops_reader_and_is_idempotent() {
     reader.release();
     assert_eq!(reader.kind(), DocumentKind::PlainText);
 }
+
+#[test]
+fn zip_crc_mismatch_is_rejected() {
+    let dir = temp_dir();
+    let cancel = CancelToken::new();
+    let xml = b"<w:document><w:body><w:p><w:r><w:t>Hi</w:t></w:r></w:p></w:body></w:document>";
+    let mut bytes = raw_stored_zip(&[("word/document.xml", xml.as_slice(), false, 0)]);
+    // Flip the CRC32 in the central directory header only.
+    let central = bytes
+        .windows(4)
+        .position(|w| w == [0x50, 0x4b, 0x01, 0x02])
+        .expect("central directory header");
+    bytes[central + 16] ^= 0xff;
+    let path = write_file(dir.path(), "bad-crc.docx", &bytes);
+    let mut reader = DocumentReader::open_with_kind(
+        &path,
+        DocumentKind::Docx,
+        DocumentLimits::default(),
+        &cancel,
+    )
+    .expect("open");
+    let mut saw_checksum = false;
+    loop {
+        match reader.next_block() {
+            Ok(Some(_)) => continue,
+            Ok(None) => break,
+            Err(err) => {
+                saw_checksum = matches!(err, DocsError::Checksum { .. });
+                assert!(
+                    saw_checksum || err.to_string().to_lowercase().contains("crc"),
+                    "expected checksum error, got {err:?}"
+                );
+                break;
+            }
+        }
+    }
+    assert!(saw_checksum, "CRC mismatch must surface as DocsError::Checksum");
+}

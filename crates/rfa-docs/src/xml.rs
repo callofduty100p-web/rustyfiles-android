@@ -96,7 +96,7 @@ impl XmlStream {
             let event = self
                 .reader
                 .read_event_into(&mut self.buf)
-                .map_err(|err| DocsError::Xml(err.to_string()))?;
+                .map_err(map_xml_error)?;
             if self.buf.len() as u64 > self.max_buffer {
                 return Err(DocsError::limit("xml_buffer", self.max_buffer));
             }
@@ -180,13 +180,29 @@ impl XmlStream {
                     return Ok(Some(XmlEvent::Text(text)));
                 }
                 Event::Decl(_) | Event::PI(_) => continue,
-Event::DocType(_) => return Err(DocsError::Xml("DOCTYPE declaration rejected".into())),
+                Event::DocType(_) => {
+                    return Err(DocsError::Xml("DOCTYPE declaration rejected".into()));
+                }
                 Event::Eof => {
                     self.finished = true;
                     return Ok(None);
                 }
             }
         }
+    }
+}
+
+fn map_xml_error(err: quick_xml::Error) -> DocsError {
+    match err {
+        quick_xml::Error::Io(io) => {
+            if let Some(inner) = io.get_ref() {
+                if let Some(docs) = inner.downcast_ref::<DocsError>() {
+                    return docs.clone();
+                }
+            }
+            DocsError::Io(io.to_string())
+        }
+        other => DocsError::Xml(other.to_string()),
     }
 }
 
