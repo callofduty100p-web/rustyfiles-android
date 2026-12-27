@@ -92,12 +92,13 @@ impl XmlStream {
                 return Err(DocsError::Cancelled);
             }
             self.buf.clear();
-            let decoder = self.reader.decoder();
+            let decoder = self.reader.decoder().to_owned();
             let event = self
                 .reader
                 .read_event_into(&mut self.buf)
                 .map_err(map_xml_error)?;
-            if self.buf.len() as u64 > self.max_buffer {
+            let buffer_len = self.buf.len() as u64;
+            if buffer_len > self.max_buffer {
                 return Err(DocsError::limit("xml_buffer", self.max_buffer));
             }
             match event {

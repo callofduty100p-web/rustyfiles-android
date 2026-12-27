@@ -745,7 +745,7 @@ impl Analyzer {
                 Ok(m) if m.is_dir() => m,
                 Ok(_) => {
                     aggregate.inaccessible = aggregate.inaccessible.saturating_add(1);
-                    state.note_error(root, "not a directory");
+                    state.note_error(&root, "not a directory");
                     roots_report.push(RootAnalysis {
                         root: root.clone(),
                         space: None,
@@ -762,7 +762,7 @@ impl Analyzer {
                 }
                 Err(e) => {
                     aggregate.inaccessible = aggregate.inaccessible.saturating_add(1);
-                    state.record_error(root, &e);
+                    state.record_error(&root, &e);
                     roots_report.push(RootAnalysis {
                         root: root.clone(),
                         space: None,
@@ -779,7 +779,7 @@ impl Analyzer {
                 }
             };
             let space = if self.config.compute_volume_stats {
-                self.stats_provider.stats_for(root)
+                self.stats_provider.stats_for(&root)
             } else {
                 None
             };
@@ -789,7 +789,7 @@ impl Analyzer {
                     state.visited_dirs.insert(canon);
                 }
             }
-            let subtree = self.scan_dir(root, &root_meta, 0, &exclusions, &mut state);
+            let subtree = self.scan_dir(&root, &root_meta, 0, &exclusions, &mut state);
             if cancel.is_cancelled() {
                 state.cancelled = true;
             }
@@ -888,12 +888,12 @@ impl Analyzer {
             };
         }
 
-        let dir_fingerprint = dir_fingerprint(dir);
+        let current_fingerprint = dir_fingerprint(dir);
         if let Some(cache) = &self.cache {
             if let Some(cached) = cache.load(dir) {
                 if cached.complete
                     && cached.path.as_path() == dir
-                    && cached.dir_fingerprint == dir_fingerprint
+                    && cached.dir_fingerprint == current_fingerprint
                 {
                     state.cache_hits = state.cache_hits.saturating_add(1);
                     state.bytes_scanned = state.bytes_scanned.saturating_add(cached.size_bytes);
@@ -1064,10 +1064,9 @@ impl Analyzer {
             stats.largest_files.truncate(self.config.top_files);
             stats.largest_folders.sort_by(folder_cmp);
             stats.largest_folders.truncate(self.config.top_folders);
-            let fp = dir_fingerprint(dir);
             let dir_mtime_ms = metadata_modified_ms(dir_meta);
             if let Some(cache) = &self.cache {
-                cache.store(stats.to_cached(dir, fp, dir_mtime_ms, state.now_ms));
+                cache.store(stats.to_cached(dir, current_fingerprint, dir_mtime_ms, state.now_ms));
             }
         }
         stats
