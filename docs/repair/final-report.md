@@ -1,6 +1,6 @@
 # RustyFiles Android — Repair Final Report (living draft)
 
-**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `00f9a39`, draft PR #2 to `main`).
+**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `13b7924`, draft PR #2 to `main`).
 
 ## Scope and environment
 
@@ -47,7 +47,7 @@ Refactor-audit bugs (SEC-1, DL-1, DL-2, BUG-1..10) are tracked in `docs/refactor
 
 ### Cloud CI (GitHub Actions)
 
-- **Latest merged state:** `repair/android-audit` @ `00f9a39` (draft PR #2: `https://github.com/callofduty100p-web/rustyfiles-android/pull/2`).
+- **Latest merged state:** `repair/android-audit` @ `13b7924` (draft PR #2: `https://github.com/callofduty100p-web/rustyfiles-android/pull/2`); includes DL-2 merge `53d0357`, the `rfa-ui` `Response::Searched` compile fix, and the APK stale-library cleanup. Cloud CI runs on `13b7924`: Host Tests `52149182079`, Android APK `52149184442` (queued at update time).
 - **Known green at update time:** `Android Build Check` on `ca06f53` (`52147055298`), earlier `Android Build Check` on `b39eb50` (`52145567406`).
 - **`Host Tests` on `00f9a39` (`52148457324`):** clippy/tests passed, then failed to compile `rfa-ui` because its `Response` match did not cover the new `Response::Searched` variant; fixed on `repair/android-audit` before the next push (`Response::Searched { .. }` placeholder arm until the UI wiring lands). `Host Tests` on `ca06f53` (`52147051009`) had failed on the Unicode bulk-rename test, fixed in `ec5ca8e` (standalone rustc check passed).
 - **`Android APK` after JNI symbol-check update:** the earlier `ec5ca8e` run (`52147901128`) failed in "Check native libraries" before symbol inspection because a cached `librfa_android.so` was copied alongside `librfa_ui.so`; the build step now deletes any non-`librfa_ui.so` library from `jniLibs` (single-library packaging), then checks exports (per-symbol OK/MISSING for `android_main`, `JNI_OnLoad` and the 8 `Java_dev_rustyfiles_android_Bridge_*` exports). Re-run pending.

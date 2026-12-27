@@ -1,8 +1,8 @@
 # RustyFiles Android — Repair Issue Tracker
 
-Branch: `repair/android-audit` @ `00f9a39` (created from `main` at `4008522`; pushed, draft PR #2).
+Branch: `repair/android-audit` @ `13b7924` (created from `main` at `4008522`; pushed, draft PR #2).
 Baseline installed APK: `v0.1.0-wp9-ui-debug` (commit `a69d1fb`, SHA-256 `8fa356c0…9b95d3`).
-Latest source: `repair/android-audit` @ `00f9a39` (worker-backed read-only real storage, logo/branding, real-file search engine, repair-loop integration; cloud CI in progress).
+Latest source: `repair/android-audit` @ `13b7924` (worker-backed read-only real storage, logo/branding, real-file search engine + DL-2 undo fix, repair-loop integration; cloud CI runs `52149182079`/`52149184442` queued).
 
 > **Status update 28 Dec 2026:** this tracker was started as a 26–27 Dec audit snapshot.
 > Statuses in the entries below were refreshed for the latest branch state; the detailed

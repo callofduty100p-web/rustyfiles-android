@@ -4,7 +4,7 @@
 
 ## Current status
 
-- **Branch:** `repair/android-audit` @ `00f9a39`, pushed to origin; draft PR #2 against `main` (`https://github.com/callofduty100p-web/rustyfiles-android/pull/2`). `main` is still `4008522`.
+- **Branch:** `repair/android-audit` @ `13b7924`, pushed to origin; draft PR #2 against `main` (`https://github.com/callofduty100p-web/rustyfiles-android/pull/2`). `main` is still `4008522`.
 - **Working tree:** clean; repair docs update being committed as docs-only.
 - **Mode:** cloud-only builds/tests (GitHub Actions) and cloud coding subagents (DeepSeek) per owner request on 28 Dec to avoid phone heating. No local `cargo` builds/tests; `rfa-ui` cannot build locally anyway (no Android SDK/Java).
 - **Device:** physical phone offline; MIUI restrictions remain for install/input. Emulator smoke runs via `android-ui-smoke.yml` are manual `workflow_dispatch` using an APK workflow `run_id`.
@@ -23,8 +23,8 @@
 ## Cloud CI status
 
 - `Android Build Check`: green on `ca06f53` (`52147055298`), `ec5ca8e` (`52147906474`) and `b39eb50` (`52145567406`).
-- `Host Tests`: failed on `ca06f53` (`52147051009`) at Unicode bulk-rename (fixed `ec5ca8e`); failed on `00f9a39` (`52148457324`) because `rfa-ui` did not match the new `Response::Searched` variant (placeholder match arm added; clippy/tests had passed); next run pending on the updated branch.
-- `Android APK`: `ec5ca8e` run (`52147901128`) failed in "Check native libraries" because a cached `librfa_android.so` was copied alongside `librfa_ui.so`; workflow now deletes non-`librfa_ui.so` libraries from `jniLibs` before the symbol check. Re-run pending.
+- `Host Tests`: failed on `ca06f53` (`52147051009`) at Unicode bulk-rename (fixed `ec5ca8e`); failed on `00f9a39` (`52148457324`) because `rfa-ui` did not match the new `Response::Searched` variant (placeholder match arm added in `13b7924`; clippy/tests had passed); re-run `52149182079` queued for `13b7924`.
+- `Android APK`: `ec5ca8e` run (`52147901128`) failed in "Check native libraries" because a cached `librfa_android.so` was copied alongside `librfa_ui.so`; `13b7924` deletes non-`librfa_ui.so` libraries from `jniLibs` before the symbol check; re-run `52149184442` queued.
 - No APK for the merged branch smoke-tested yet; run `android-ui-smoke.yml` once an APK run is green.
 
 ## Active cloud subagents (DeepSeek coding)
