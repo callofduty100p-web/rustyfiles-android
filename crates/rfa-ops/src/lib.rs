@@ -105,7 +105,7 @@ impl OperationsEngine {
     fn run_job(
         &self,
         title: &str,
-        mut job: JobHandle,
+        job: JobHandle,
         progress_rx: Receiver<ProgressUpdate>,
         body: impl FnOnce(&JobHandle) -> OpResult<()> + Send + 'static,
     ) -> OpResult<JobHandle> {
@@ -142,7 +142,7 @@ impl OperationsEngine {
                             if let Some(ref h) = host {
                                 h.job_progress(job_id, update.bytes_done, update.bytes_total);
                             }
-                            if let (Some(ref c), Some(cid)) = (&center_for_progress, center_job_id) {
+                            if let (Some(c), Some(cid)) = (&center_for_progress, center_job_id) {
                                 let _ = c.update_bytes_progress(
                                     cid,
                                     update.bytes_done,
@@ -221,7 +221,7 @@ impl OperationsEngine {
 
         std::thread::spawn(move || {
             // Wait for a concurrency slot when attached to the center.
-            if let (Some(ref c), Some(cid)) = (&center, center_job_id) {
+            if let (Some(c), Some(cid)) = (&center, center_job_id) {
                 loop {
                     match c.state(cid) {
                         Some(OperationState::Queued) => {
@@ -252,7 +252,7 @@ impl OperationsEngine {
                 // Cancellation is sticky and takes precedence over the partial
                 // operation's Ok/Err result (BUG-5).
                 job_state.set_state(JobState::Cancelled);
-                if let (Some(ref c), Some(cid)) = (&center, center_job_id) {
+                if let (Some(c), Some(cid)) = (&center, center_job_id) {
                     let _ = c.cancel(cid);
                     let _ = c.admit_next();
                 }
@@ -261,7 +261,7 @@ impl OperationsEngine {
             match result {
                 Ok(()) => {
                     job_state.set_state(JobState::Completed);
-                    if let (Some(ref c), Some(cid)) = (&center, center_job_id) {
+                    if let (Some(c), Some(cid)) = (&center, center_job_id) {
                         let _ = c.complete(cid);
                         let _ = c.admit_next();
                     }
@@ -269,7 +269,7 @@ impl OperationsEngine {
                 Err(error) => {
                     job_state.set_error(error.to_string());
                     job_state.set_state(JobState::Failed);
-                    if let (Some(ref c), Some(cid)) = (&center, center_job_id) {
+                    if let (Some(c), Some(cid)) = (&center, center_job_id) {
                         let _ = c.fail_message(cid, error.to_string());
                         let _ = c.admit_next();
                     }
