@@ -237,6 +237,7 @@ impl Default for AnalysisConfig {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CachedAnalysis {
     pub path: PathBuf,
+    pub dir_fingerprint: Option<u64>,
     pub dir_mtime_ms: Option<i64>,
     pub size_bytes: u64,
     pub file_count: u64,
@@ -322,11 +323,102 @@ pub fn file_extension_lower(name: &str) -> Option<String> {
     Some(ext.to_lowercase())
 }
 
-pub(crate) fn metadata_modified_ms(meta: &Metadata) -> Option<i64> {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .and_then(|d| i64::try_from(d.as_millis()).ok())
+/// Validate and deduplicate a list of roots.
+/// If one root's path is a prefix of another enabled root's path (i.e.
+/// the shorter root is an ancestor directory of the longer one), the
+/// shorter root is disabled so its entries are not double‑counted.
+/// The input vector is modified in-place: any root whose path is a
+/// subdirectory of another enabled root has `enabled` set to `false`.
+pub(crate) fn dedupe_roots(mut roots: Vec<RootConfig>) {
+    let mut disabled: Vec<bool> = vec![false; roots.len()];
+    for i in 0..roots.len() {
+        if roots[i].enabled && !disabled[i] {
+            for j in (i + 1)..roots.len() {
+                if roots[j].enabled && !disabled[j] {
+                    // Check if i's path is a prefix of j's path
+                    let prefix = &roots[i].location.path;
+                    let candidate = &roots[j].location.path;
+                    if candidate.starts_with(prefix) {
+                        // j is under i: disable j
+                        disabled[j] = true;
+                    } else if prefix.starts_with(candidate) {
+                        // i is under j: disable i and stop checking j
+                        disabled[i] = true;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    for (i, &d) in disabled.iter().enumerate() {
+        if d {
+            roots[i].enabled = false;
+        }
+    }
+}
+    const MAX_CHILDREN: usize = 512;
+    // Gather metadata into a Vec so we can sort and hash consistently.
+    let mut entries: Vec<(String, Option<i64>, u64)> = Vec::new();
+    // Encode the directory's own metadata.
+    if let Ok(meta) = fs::symlink_metadata(dir) {
+        if let Some(mm) = metadata_modified_ms(&meta) {
+            entries.push(("__dir_mtime".into(), Some(mm), 0));
+        }
+        if let Some(size) = meta.len() {
+            entries.push(("__dir_size".into(), None, size));
+        }
+    }
+    // Read immediate children (name + mtime + size), capped at MAX_CHILDREN.
+    if let Ok(reader) = fs::read_dir(dir) {
+        for entry_res in reader {
+            if let Ok(entry) = entry_res {
+                let name = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned();
+                if name == "." || name == ".." {
+                    continue;
+                }
+                let child_meta = match fs::symlink_metadata(entry.path()) {
+                    Ok(m) => m,
+                    Err(_) => {
+                        entries.push((name, None, 0));
+                        continue;
+                    }
+                };
+                let mtime = metadata_modified_ms(&child_meta);
+                let size = child_meta.len();
+                entries.push((name, mtime, size));
+            }
+            if entries.len() > MAX_CHILDREN + 2 {
+                // keep only the first MAX_CHILDREN + 2 (dir markers); excess entries
+                // are simply omitted from the fingerprint so the cost is bounded.
+                break;
+            }
+        }
+    }
+    // Sort by name so the fingerprint is deterministic regardless of filesystem order.
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    // Compute a deterministic u64 hash by mixing all entry data.
+    let mut h: u64 = 0;
+    for (name, mtime, size) in &entries {
+        // Skip our own marker entries.
+        if name.starts_with("__dir_") {
+            continue;
+        }
+        let name_bytes = name.as_bytes();
+        // Simple xxh3-like mixing using the golden ratio constant.
+        h = h.wrapping_mul(0x9e3779b9).wrapping_add(name_bytes.len() as u64);
+        for &b in name_bytes {
+            h = h.wrapping_mul(0x9e3779b9).wrapping_add(b as u64);
+        }
+        h = h.wrapping_mul(0x9e3779b9).wrapping_add(0u64); // null byte
+        if let Some(mm) = mtime {
+            h = h.wrapping_mul(0x9e3779b9).wrapping_add(mm as u64);
+        }
+        h = h.wrapping_mul(0x9e3779b9).wrapping_add(*size as u64);
+    }
+    Some(h)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -369,9 +461,10 @@ impl SubtreeStats {
         }
     }
 
-    fn to_cached(&self, path: &Path, dir_mtime_ms: Option<i64>, scanned_at_ms: i64) -> CachedAnalysis {
+    fn to_cached(&self, path: &Path, dir_fingerprint: Option<u64>, dir_mtime_ms: Option<i64>, scanned_at_ms: i64) -> CachedAnalysis {
         CachedAnalysis {
             path: path.to_path_buf(),
+            dir_fingerprint,
             dir_mtime_ms,
             size_bytes: self.size_bytes,
             file_count: self.file_count,
@@ -802,12 +895,12 @@ impl Analyzer {
             };
         }
 
-        let dir_mtime_ms = metadata_modified_ms(dir_meta);
+        let dir_fingerprint = dir_fingerprint(dir);
         if let Some(cache) = &self.cache {
             if let Some(cached) = cache.load(dir) {
                 if cached.complete
                     && cached.path.as_path() == dir
-                    && cached.dir_mtime_ms == dir_mtime_ms
+                    && cached.dir_fingerprint == dir_fingerprint
                 {
                     state.cache_hits = state.cache_hits.saturating_add(1);
                     state.bytes_scanned = state.bytes_scanned.saturating_add(cached.size_bytes);
@@ -996,8 +1089,9 @@ impl Analyzer {
             stats.largest_files.truncate(self.config.top_files);
             stats.largest_folders.sort_by(folder_cmp);
             stats.largest_folders.truncate(self.config.top_folders);
+            let fp = dir_fingerprint(dir);
             if let Some(cache) = &self.cache {
-                cache.store(stats.to_cached(dir, dir_mtime_ms, state.now_ms));
+                cache.store(stats.to_cached(dir, fp, dir_mtime_ms, state.now_ms));
             }
         }
         stats

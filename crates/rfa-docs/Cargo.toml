@@ -12,6 +12,7 @@ zip = { version = "9.3", default-features = false, features = ["deflate-flate2-z
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 quick-xml = { version = "0.41", default-features = false, features = ["encoding"] }
 encoding_rs = { version = "0.8", default-features = false, features = ["alloc"] }
+crc32fast = "1.5"
 
 [dev-dependencies]
 tempfile = "3"

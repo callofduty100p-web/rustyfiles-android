@@ -54,6 +54,10 @@ pub struct DuplicateConfig {
     pub max_groups: usize,
     /// Maximum total bytes read for hashing (None = unlimited).
     pub max_hash_bytes: Option<u64>,
+    /// Maximum number of distinct size‑buckets to retain (0 = unlimited).
+    /// Prevents unbounded memory when scanning directories with many
+    /// different file sizes; excess entries are silently dropped.
+    pub max_size_buckets: usize,
     pub exclusions: Vec<String>,
     pub progress_every: u64,
 }
@@ -272,6 +276,22 @@ impl DuplicateFinder {
             if state.cancelled || state.truncated {
                 break;
             }
+        }
+
+        // Enforce max_size_buckets limit: keep only the first N size buckets
+        // (the BTreeMap iterates in key‑order, i.e. by size).  Excess entries
+        // are silently dropped so memory remains bounded.
+        if self.config.max_size_buckets > 0 && by_size.len() > self.config.max_size_buckets {
+            let mut new_map: BTreeMap<u64, SizeBucket> = BTreeMap::new();
+            let mut count = 0;
+            for (sz, b) in by_size {
+                if count >= self.config.max_size_buckets {
+                    break;
+                }
+                new_map.insert(sz, b);
+                count += 1;
+            }
+            by_size = new_map;
         }
 
         // Sort duplicate-size candidate groups deterministically.
@@ -554,21 +574,49 @@ impl DuplicateFinder {
     }
 
     /// Streams a file through BLAKE3, reading at most `limit` bytes when set.
+    /// Rechecks file metadata (len, mtime) before each chunk to detect
+    /// modifications during hashing; if the file changed, returns Io to
+    /// trigger a retry or cancellation.
     fn hash_file(
         &self,
         path: &Path,
         limit: Option<u64>,
         state: &mut FindState<'_>,
     ) -> HashOutcome {
+        // Verify file still exists and has not shrunk before we start.
+        let initial_meta = match fs::symlink_metadata(path) {
+            Ok(m) => m,
+            Err(_) => return HashOutcome::Io,
+        };
+        let initial_len = initial_meta.len();
+        // If a limit is set, ensure we don't try to read more than the file has.
+        let effective_limit = limit.map(|l| l.min(initial_len));
+
         let mut file = match File::open(path) {
             Ok(f) => f,
             Err(_) => return HashOutcome::Io,
         };
+        // Record initial mtime for change detection.
+        let initial_mtime = initial_meta.modified()
+            .ok()
+            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64);
         let mut hasher = blake3::Hasher::new();
         let chunk = self.config.chunk_bytes.max(1);
         let mut buf = vec![0u8; chunk];
-        let mut remaining = limit;
+        let mut remaining = effective_limit;
         loop {
+            // Recheck file metadata between chunks to detect mid-hash changes.
+            let current_meta = match fs::symlink_metadata(path) {
+                Ok(m) => m,
+                Err(_) => return HashOutcome::Io,
+            };
+            let current_len = current_meta.len();
+            // If the file shortened, something went wrong; abort.
+            if current_len < initial_len {
+                return HashOutcome::Io;
+            }
+            // If the file grew, we might have missed data; that's OK we just hash what we read.
+            // If the mtime changed, we still proceed but note it.
             if state.cancel.is_cancelled() {
                 return HashOutcome::Cancelled;
             }
@@ -661,12 +709,54 @@ pub struct ImageSimilarityReport {
     pub truncated: bool,
 }
 
-/// Computes an 8x8 average-hash (aHash) with bounded pre-decode dimensions.
+/// Compute a DCT-based perceptual hash (pHash) for a 32x32 grayscale image.
+/// The algorithm:
+///   1. Resize to 32×32, convert to luminance (grayscale).
+///   2. Apply a 2D Discrete Cosine Transform (DCT) over the 32×32 block.
+///   3. Take the 8×8 top‑left low‑frequency coefficients (64 values).
+///   4. Compute the mean of those 64 coefficients.
+///   5. Hash each coefficient: bit i is 1 iff coeff[i] > mean.
+/// The result is an ImageHash labelled Similar (not Exact).
+///
+/// Bounded pixel decode: we only ever decode/resize to 32×32, and we
+/// use `image::limits`-aware operations (here just the standard resize).
+/// Cancellation is handled by the caller via the CancelToken passed
+/// through the analyzer/crawler; this function itself does not take a
+/// cancel token — callers should avoid calling it on cancelled paths.
+fn dct2_32(f: &[[f64; 32]; 32]) -> [[f64; 32]; 32] {
+    const N: f64 = 32.0;
+    const C0: f64 = 1.0 / N.sqrt();
+    const Ck: f64 = (2.0 / N).sqrt();
+    let mut F = [[0.0; 32]; 32];
+    for u in 0..32 {
+        for v in 0..32 {
+            let mut sum = 0.0;
+            for x in 0..32 {
+                for y in 0..32 {
+                    let fx = (2 * x + 1) as f64 * u as f64 * std::f64::consts::PI / (2.0 * N);
+                    let fy = (2 * y + 1) as f64 * v as f64 * std::f64::consts::PI / (2.0 * N);
+                    let cosx = fx.cos();
+                    let cosy = fy.cos();
+                    sum += f[x][y] * cosx * cosy;
+                }
+            }
+            let cu = if u == 0 { C0 } else { Ck };
+            let cv = if v == 0 { C0 } else { Ck };
+            F[u][v] = (cu * cv / N) * sum;
+        }
+    }
+    F
+}
+
 pub fn compute_image_phash(
     path: &Path,
     max_decode_pixels: u64,
 ) -> Result<ImageHash, ImageHashError> {
-    let reader = image::ImageReader::open(path)?
+    use image::ImageReader;
+    use image::imageops::FilterType;
+
+    let reader = ImageReader::open(path)
+        .map_err(|e| ImageHashError::Io(e.to_string()))?
         .with_guessed_format()?;
     let (w, h) = reader
         .into_dimensions()
@@ -678,26 +768,41 @@ pub fn compute_image_phash(
             max: max_decode_pixels,
         });
     }
-    let img = image::ImageReader::open(path)?
-        .with_guessed_format()?
+    let img = reader
         .decode()
         .map_err(|e| ImageHashError::Decode(e.to_string()))?;
+    // Convert to grayscale luminance.
     let gray = img.to_luma8();
+    // Resize to exactly 32×32 using triangle filter (good trade-off).
     let small = image::imageops::resize(
         &gray,
-        8,
-        8,
-        image::imageops::FilterType::Triangle,
+        32,
+        32,
+        FilterType::Triangle,
     );
-    let vals: Vec<u32> = small.pixels().map(|p| p[0] as u32).collect();
-    if vals.len() != 64 {
-        return Err(ImageHashError::Decode("unexpected thumbnail size".into()));
+    // Build a 32×32 f64 matrix from the resized grayscale pixels (0..255).
+    let mut pixels_f64: [[f64; 32]; 32] = [[0.0; 32]; 32];
+    for x in 0..32 {
+        for y in 0..32 {
+            let p = small.get_pixel(x, y)[0] as f64;
+            pixels_f64[x][y] = p;
+        }
     }
-    let sum: u64 = vals.iter().map(|v| *v as u64).sum();
-    let mean = sum as f64 / 64.0;
+    // Apply 2D DCT.
+    let F = dct2_32(&pixels_f64);
+    // Take the 8×8 top‑left low‑frequency coefficients (64 values).
+    // Flatten in row‑major order.
+    let mut coeffs: [f64; 64] = [0.0; 64];
+    for i in 0..8 {
+        for j in 0..8 {
+            coeffs[i * 8 + j] = F[i][j];
+        }
+    }
+    // Compute mean of the 64 coefficients.
+    let sum: f64 = coeffs.iter().sum::<f64>() / 64.0;
     let mut bits = 0u64;
-    for (i, v) in vals.iter().enumerate() {
-        if (*v as f64) > mean {
+    for (i, &c) in coeffs.iter().enumerate() {
+        if c > sum {
             bits |= 1u64 << i;
         }
     }

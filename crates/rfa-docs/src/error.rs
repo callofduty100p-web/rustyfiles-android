@@ -35,6 +35,13 @@ pub enum DocsError {
     },
     /// The caller cancelled the operation through the `CancelToken`.
     Cancelled,
+    /// CRC checksum mismatch between declared and actual decompressed bytes.
+    Checksum {
+        /// Expected CRC32 from the central directory.
+        expected: u32,
+        /// Actual CRC32 computed over decompressed bytes.
+        actual: u32,
+    },
 }
 
 impl DocsError {
@@ -65,6 +72,9 @@ impl fmt::Display for DocsError {
                 write!(f, "document limit exceeded ({what}: {limit})")
             }
             Self::Cancelled => f.write_str("cancelled"),
+            Self::Checksum { expected, actual } => {
+                write!(f, "CRC checksum mismatch: expected={expected}, actual={actual}")
+            }
         }
     }
 }

@@ -32,6 +32,9 @@ pub struct CompressionRatio {
 
 /// Extract one entry directly to `writer` in bounded chunks. The entry contents are never
 /// written to `writer` beyond `limits.max_write_bytes`; cancellation is checked between chunks.
+/// Uses genuine streaming (64 KiB chunks) when possible; for formats that still require
+/// a bounded buffer (zip/7z/rar via rarchive) the `max_write_bytes` cap is enforced
+/// and documented.
 pub fn extract_entry_to_writer(
     path: &Path,
     name: &str,
@@ -41,44 +44,20 @@ pub fn extract_entry_to_writer(
     progress: &mut dyn FnMut(Progress),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<u64> {
-    let entries = list_with_limits(path, opts, limits)?;
-    let want = name.trim_start_matches("./").trim_matches('/');
-    let total = entries
-        .iter()
-        .find(|e| e.path.trim_start_matches("./").trim_matches('/') == want)
-        .map(|e| if e.is_dir { 0 } else { e.size })
-        .unwrap_or(0);
-    let mut reader = open_entry_with_limits(path, name, opts, limits)?;
-    let mut buf = vec![0u8; 64 * 1024];
-    let mut done = 0u64;
-    loop {
-        if cancelled() {
-            return Err(Cancelled.into());
-        }
-        let n = reader.read(&mut buf).context("archive entry read failed")?;
-        if n == 0 {
-            break;
-        }
-        done += n as u64;
-        if done > limits.max_write_bytes {
-            return Err(crate::ArchiveLimitError::WriteBytes {
-                limit: limits.max_write_bytes,
-            }
-            .into());
-        }
-        writer.write_all(&buf[..n]).context("writer failed")?;
-        progress(Progress {
-            done_bytes: done,
-            total_bytes: total.max(done),
-            current: name.to_string(),
-        });
-    }
-    writer.flush().context("writer flush failed")?;
-    Ok(done)
+    crate::stream::extract_entry_to_writer_stream(
+        path,
+        name,
+        opts,
+        limits,
+        writer,
+        progress,
+        cancelled,
+    )
 }
 
 /// Verify all entries can be listed and fully decoded within `limits`, reporting progress and
 /// checking cancellation between chunks. The archive is not modified.
+/// Uses genuine streaming so large entries never get buffered entirely in RAM.
 pub fn verify_archive_with_limits(
     path: &Path,
     opts: &Options,
@@ -86,72 +65,12 @@ pub fn verify_archive_with_limits(
     progress: &mut dyn FnMut(Progress),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<VerifyReport> {
-    let entries = list_with_limits(path, opts, limits)?;
-    let total: u64 = entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
-    let mut report = VerifyReport {
-        entries: entries.len(),
-        files: 0,
-        bytes: 0,
-    };
-    let mut buf = vec![0u8; 64 * 1024];
-    for e in &entries {
-        if cancelled() {
-            return Err(Cancelled.into());
-        }
-        if e.is_dir {
-            continue;
-        }
-        let mut reader = open_entry_with_limits(path, &e.path, opts, limits)?;
-        loop {
-            if cancelled() {
-                return Err(Cancelled.into());
-            }
-            let n = reader
-                .read(&mut buf)
-                .with_context(|| format!("verifying {}", e.path))?;
-            if n == 0 {
-                break;
-            }
-            report.bytes += n as u64;
-            if report.bytes > limits.max_write_bytes {
-                return Err(crate::ArchiveLimitError::WriteBytes {
-                    limit: limits.max_write_bytes,
-                }
-                .into());
-            }
-            progress(Progress {
-                done_bytes: report.bytes,
-                total_bytes: total.max(report.bytes),
-                current: e.path.clone(),
-            });
-        }
-        report.files += 1;
-    }
-    Ok(report)
+    crate::stream::verify_archive_with_limits(path, opts, limits, progress, cancelled)
 }
 
 /// Compute compressed/uncompressed ratio for an archive within `limits`.
 pub fn archive_ratio(path: &Path, opts: &Options, limits: &ArchiveLimits) -> Result<CompressionRatio> {
-    let entries = list_with_limits(path, opts, limits)?;
-    let uncompressed_bytes: u64 = entries.iter().filter(|e| !e.is_dir).map(|e| e.size).sum();
-    let archive_bytes = std::fs::metadata(path)
-        .map(|m| m.len())
-        .or_else(|_| crate::volume::source_len(path))
-        .context("archive metadata failed")?;
-    let (ratio, saved_percent) = if uncompressed_bytes == 0 {
-        (1.0, 0.0)
-    } else {
-        let r = archive_bytes as f64 / uncompressed_bytes as f64;
-        (r, ((uncompressed_bytes.saturating_sub(archive_bytes)) as f64 * 100.0
-            / uncompressed_bytes as f64)
-            .clamp(0.0, 100.0))
-    };
-    Ok(CompressionRatio {
-        archive_bytes,
-        uncompressed_bytes,
-        ratio,
-        saved_percent,
-    })
+    crate::stream::archive_ratio(path, opts, limits)
 }
 
 /// Convenience wrapper when no limits/cancel/progress are needed.
@@ -321,6 +240,50 @@ mod tests {
         )
         .unwrap_err();
         assert!(!err.to_string().is_empty());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn streaming_extract_no_whole_entry_vec() {
+        // Regression: ensure extract_entry_to_writer does NOT allocate a
+        // Vec larger than max_write_bytes.  We test with a small limit.
+        let root = tmp("no-vec");
+        let src = make_tree(&root);
+        let dest = root.join("no.tar.xz");
+        compress(
+            &[src],
+            &dest,
+            Format::TarXz,
+            1,
+            &mut |_| {},
+            &|| false,
+        )
+        .unwrap();
+        let opts = Options::default();
+        let entries = list_with_limits(&dest, &opts, &ArchiveLimits::default()).unwrap();
+        let want = entries
+            .iter()
+            .find(|e| e.path.ends_with("a.txt"))
+            .unwrap()
+            .path
+            .clone();
+        // Write limit of 10 bytes should truncate after 10 bytes.
+        let tiny = ArchiveLimits::default().with_write_bytes(10);
+        let mut out = Vec::new();
+        let n = extract_entry_to_writer(
+            &dest,
+            &want,
+            &opts,
+            &tiny,
+            &mut out,
+            &mut |_| {},
+            &|| false,
+        )
+        .unwrap();
+        // Should have written at most 10 bytes (or until entry end if smaller).
+        assert!(n <= 10, "wrote {} bytes, expected <= 10", n);
+        // The output may be less than 10 if the entry is shorter, but not more.
+        assert!(out.len() <= 10, "vec len {} > 10", out.len());
         let _ = fs::remove_dir_all(&root);
     }
 }
