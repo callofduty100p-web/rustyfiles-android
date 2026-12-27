@@ -163,7 +163,7 @@ fn open_single(path: &Path, want: &str, limits: &ArchiveLimits) -> Result<Box<dy
 // ---------------------------------------------------------------------
 
 /// Stream one tar entry in 64 KiB chunks to `writer`.
-fn stream_tar_entry<R: Read, W: Write>(
+fn stream_tar_entry<R: Read, W: Write + ?Sized>(
     ar: &mut tar::Archive<R>,
     want: &str,
     writer: &mut W,
@@ -172,7 +172,6 @@ fn stream_tar_entry<R: Read, W: Write>(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<u64> {
     let mut buf = [0u8; 64 * 1024];
-    let mut found = false;
 
     for entry_result in ar.entries().context("tar read failed")? {
         if cancelled() {
@@ -187,7 +186,6 @@ fn stream_tar_entry<R: Read, W: Write>(
         if name_clean != want {
             continue;
         }
-        found = true;
         let total = entry.size();
         let mut done = 0u64;
         loop {
@@ -216,15 +214,12 @@ fn stream_tar_entry<R: Read, W: Write>(
         return Ok(done);
     }
 
-    if !found {
-        bail!("entry not found: {want}");
-    }
-    unreachable!()
+    bail!("entry not found: {want}")
 }
 
 /// Stream one single-file compressed archive (gz/xz/zst/bz2) in 64 KiB
 /// chunks to `writer`.
-fn stream_single_entry<W: Write>(
+fn stream_single_entry<W: Write + ?Sized>(
     kind: crate::Kind,
     path: &Path,
     want: &str,
@@ -269,7 +264,7 @@ fn stream_single_entry<W: Write>(
 
 /// Push-based `rarchive::Sink` that forwards decompressed chunks straight to
 /// the caller's writer with cancellation, write-limit and progress tracking.
-struct WriterSink<'a, W: Write> {
+struct WriterSink<'a, W: Write + ?Sized> {
     want: &'a str,
     writer: &'a mut W,
     progress: &'a mut dyn FnMut(Progress),
@@ -280,7 +275,7 @@ struct WriterSink<'a, W: Write> {
     matched: bool,
 }
 
-impl<W: Write> rarchive::Sink for WriterSink<'_, W> {
+impl<W: Write + ?Sized> rarchive::Sink for WriterSink<'_, W> {
     fn begin(&mut self, e: &rarchive::Entry) -> std::io::Result<bool> {
         if crate::own::display_name(e) == self.want {
             self.matched = true;
@@ -323,7 +318,7 @@ impl<W: Write> rarchive::Sink for WriterSink<'_, W> {
 
 /// Stream one ZIP/7z/RAR entry via `rarchive` without buffering the whole
 /// entry in memory.
-fn stream_rarchive_entry<W: Write>(
+fn stream_rarchive_entry<W: Write + ?Sized>(
     path: &Path,
     want: &str,
     opts: &Options,
@@ -353,8 +348,6 @@ fn stream_rarchive_entry<W: Write>(
         matched: false,
     };
     a.extract(&mut sink).map_err(|e| {
-        // Preserve cancellation/limit errors raised inside the sink; rarchive
-        // wraps sink I/O errors, so surface our typed errors when present.
         let text = e.to_string();
         if text.contains("cancelled") {
             Cancelled.into()
@@ -367,11 +360,17 @@ fn stream_rarchive_entry<W: Write>(
             crate::own::map_err(e)
         }
     })?;
-    if !sink.matched {
+    let WriterSink {
+        matched,
+        done,
+        writer: sink_writer,
+        ..
+    } = sink;
+    if !matched {
         bail!("entry not found: {want}");
     }
-    writer.flush().context("writer flush failed")?;
-    Ok(sink.done)
+    sink_writer.flush().context("writer flush failed")?;
+    Ok(done)
 }
 
 /// Extract one entry directly to `writer` in 64 KiB chunks, polling
