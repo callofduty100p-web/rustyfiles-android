@@ -411,8 +411,18 @@ fn extract_preserves_mtime() {
     .unwrap();
     let meta = fs::metadata(dest.join("src/plain.txt")).unwrap();
     let modified = meta.modified().unwrap();
-    // Should be close to the original time (filesystem precision varies, allow up to 3 days for CI)
-    let base_time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    // Compare against the timestamp stored in the archive (ZIP has 2 s
+    // precision; allow up to 3 days for filesystem/timezone precision).
+    let entries = list(generated_dir().join("test.zip")).unwrap();
+    let entry = entries
+        .iter()
+        .find(|e| e.path == "src/plain.txt")
+        .expect("fixture entry src/plain.txt");
+    let base_time = if entry.modified_ms > 0 {
+        std::time::UNIX_EPOCH + std::time::Duration::from_millis(entry.modified_ms as u64)
+    } else {
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)
+    };
     let diff = modified
         .duration_since(base_time)
         .unwrap_or_else(|e| e.duration());
