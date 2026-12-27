@@ -62,6 +62,12 @@ new crates `crates/rfa-docs`, `crates/rfa-vault` and new dependency edges in `rf
 - `52158246451` Android Build Check and `52158250825` Android APK were dispatched against
   `8cb600a` (before the `rfa-fs` import fixes); inspect/re-dispatch after Host Tests passes.
 
+### Run `52161565506` — Host Tests on PR #4 @ `b147cf8` (also `85c3fcc` run `52161802997`, `55691ec` run `52162242803`; clippy failed)
+- `rfa-ops/src/lib.rs` Rust 2024/clippy errors from `1f2c629` are fixed by `b147cf8`; clippy now proceeds past `lib.rs` and fails in:
+  - `rfa-ops/src/conflict.rs:205` — `struct ConflictComparison` is never constructed (dead_code under `-D warnings`), methods `newer`/`larger` at line 217 also unused. **Fix in progress** on `fix/audit-ops` (wire into conflict plumbing or otherwise make genuinely used; no `#[allow]`).
+  - `rfa-ops/src/trash.rs:573` — `clippy::collapsible_if` in `purge_expired_at`. **Fix in progress** on `fix/audit-ops`.
+- Clippy stops at `rfa-ops`, so later crates (`rfa-nearby`, `rfa-net`, `rfa-vault`, `rfa-docs`, `rfa-index`, `rfa-archive`, `rfa-ui`, ...) are still unverified under `-D warnings` on this commit.
+
 ### Earlier run (pre-merge history, for context)
 - `52157073967` was on `4353987` after merging docs/index/preview/net/vault; `rfa-vault`
   errors listed above. All other workstreams had not yet been merged at that point.
