@@ -19,12 +19,7 @@ permissions:
 env:
   RUSTUP_TOOLCHAIN: 1.100.1
   CARGO_TERM_COLOR: always
-  # Size-oriented release profile for the native Slint/Skia library.
-  CARGO_PROFILE_RELEASE_OPT_LEVEL: s
-  CARGO_PROFILE_RELEASE_LTO: thin
-  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
-  CARGO_PROFILE_RELEASE_STRIP: symbols
-  CARGO_PROFILE_RELEASE_PANIC: abort
+  # Release profile (opt-level 3, full LTO, strip, panic=unwind) lives in root Cargo.toml [profile.release].
 
 jobs:
   build-apk:
@@ -74,16 +69,52 @@ jobs:
 
       - name: Build Slint UI native library for Android (rfa-ui)
         run: |
+          # Single-library packaging: rfa-ui statically links rfa-android and
+          # is the only native library shipped in the APK.
+          rm -rf android/app/src/main/jniLibs
           cargo ndk --platform 29 -t arm64-v8a -t x86_64 \
             -o android/app/src/main/jniLibs \
             build --release --lib -p rfa-ui
+          # Only librfa_ui.so ships. A cached target dir from earlier
+          # two-library builds can still contain librfa_android.so, which
+          # cargo-ndk copies alongside; drop any non-UI native library.
+          find android/app/src/main/jniLibs -type f -name '*.so' \
+            ! -name 'librfa_ui.so' -print -delete
 
       - name: Check native libraries
         run: |
-          find android/app/src/main/jniLibs -type f -name 'librfa_ui.so' \
+          find android/app/src/main/jniLibs -type f -name '*.so' \
             -printf '%p  %s bytes\n' | sort
           test -f android/app/src/main/jniLibs/arm64-v8a/librfa_ui.so
           test -f android/app/src/main/jniLibs/x86_64/librfa_ui.so
+          test ! -f android/app/src/main/jniLibs/arm64-v8a/librfa_android.so
+          # Verify the statically linked JNI exports survived linking into librfa_ui.so.
+          NM=$(find "$ANDROID_NDK_HOME" -name llvm-nm -type f 2>/dev/null | head -1)
+          echo "Using llvm-nm: $NM"
+          test -x "$NM"
+          "$NM" -D --defined-only android/app/src/main/jniLibs/arm64-v8a/librfa_ui.so > /tmp/rfa_ui_symbols.txt
+          echo "Exported symbol count: $(wc -l < /tmp/rfa_ui_symbols.txt)"
+          missing=0
+          for sym in android_main JNI_OnLoad \
+              Java_dev_rustyfiles_android_Bridge_nativeInit \
+              Java_dev_rustyfiles_android_Bridge_nativeShutdown \
+              Java_dev_rustyfiles_android_Bridge_nativeGlobalRefs \
+              Java_dev_rustyfiles_android_Bridge_nativeOnLowMemory \
+              Java_dev_rustyfiles_android_Bridge_nativeOnTreePicked \
+              Java_dev_rustyfiles_android_Bridge_nativeOnTreeRevoked \
+              Java_dev_rustyfiles_android_Bridge_nativeOnTextCommitted \
+              Java_dev_rustyfiles_android_Bridge_nativeSelfTest; do
+            if grep -q "$sym" /tmp/rfa_ui_symbols.txt; then
+              echo "OK $sym"
+            else
+              echo "MISSING $sym"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            grep -E 'android_main|JNI_OnLoad|Java_dev|rfa' /tmp/rfa_ui_symbols.txt | head -40 || true
+            exit 1
+          fi
 
       - name: Cache debug keystore for consistent debug APK signing
         uses: actions/cache@v4

@@ -18,26 +18,39 @@
 
 mod conflict;
 mod error;
+mod jobs;
 mod journal;
 mod operations;
 mod progress;
 mod trash;
 
-pub use conflict::{ConflictPolicy, ConflictResolver, generate_unique_name, resolve_conflict};
+pub use conflict::{
+    ConflictComparison, ConflictPlan, ConflictPolicy, ConflictResolver, compare_entries,
+    generate_unique_name, resolve_conflict,
+};
 pub use error::{ConflictError, JournalError, OpError, OpResult, TrashError};
+pub use jobs::{
+    IoThrottle, OperationCenter, OperationCenterConfig, OperationErrorDetail, OperationDraft,
+    OperationNotifier, OperationNotice, OperationProgress, OperationRecord, OperationSnapshot,
+    OperationState, SkippedFile,
+};
 pub use journal::{
-    Journal, JournalEntry, OpStatus, OpType, RedoAction, UndoAction, create_redo_action,
-    create_undo_action,
+    DestinationMapping, Journal, JournalEntry, OpStatus, OpType, RedoAction, UndoAction,
+    create_redo_action, create_undo_action, map_sources_into_directory,
 };
 pub use operations::{
     JobHandle, JobState, copy, delete, execute_redo, execute_undo, mkdir, move_op, rename, trash_op,
 };
 pub use progress::{ProgressProcessor, ProgressReporter, ProgressUpdate};
-pub use trash::{Trash, TrashEntry, TrashInfo};
+pub use trash::{
+    RestoreConflict, Trash, TrashEntry, TrashInfo, TrashPolicy, TrashPolicyHook, TrashPurgeHook,
+    TrashUsage,
+};
 
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 use rfa_api::{CancelToken, FsBackend, JobHost, JobId, Location};
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -48,6 +61,7 @@ pub struct OperationsEngine {
     trash: Option<Trash>,
     journal: Option<Journal>,
     job_host: Option<Arc<dyn JobHost>>,
+    operation_center: Option<OperationCenter>,
     next_job_id: AtomicU64,
 }
 
@@ -59,6 +73,7 @@ impl OperationsEngine {
             trash: None,
             journal: None,
             job_host: None,
+            operation_center: None,
             next_job_id: AtomicU64::new(1),
         }
     }
@@ -81,9 +96,16 @@ impl OperationsEngine {
         self
     }
 
+    /// Sets the operation center for job registry and progress tracking.
+    pub fn with_operation_center(mut self, center: OperationCenter) -> Self {
+        self.operation_center = Some(center);
+        self
+    }
+
     /// Spawns a job body, forwarding throttled progress updates to the configured
-    /// `JobHost` and transitioning the job handle to a terminal state when the body
-    /// finishes. Returns a `JobHandle` the caller can use to observe/cancel the job.
+    /// `JobHost` and Operation Center and transitioning the job handle to a
+    /// terminal state when the body finishes. Returns a `JobHandle` the caller
+    /// can use to observe/cancel the job.
     fn run_job(
         &self,
         title: &str,
@@ -93,26 +115,49 @@ impl OperationsEngine {
     ) -> OpResult<JobHandle> {
         let job_id = JobId(self.next_job_id.fetch_add(1, Ordering::Relaxed));
         let job_state = job.clone();
-        let forward_job = job.clone();
         let job_for_caller = job.clone();
 
-        // Forward progress updates to the JobHost, if one is configured. The
-        // forwarding thread exits once the job reaches a terminal state or the
-        // progress channel is disconnected (caller dropped the handle).
-        if let Some(host) = self.job_host.clone() {
-            let id = job_id;
-            let title = title.to_string();
-            host.job_started(id, &title);
+        // Register in Operation Center if configured.
+        let center = self.operation_center.clone();
+        let center_job_id = if let Some(ref c) = center {
+            let draft = OperationDraft::new(title)
+                .with_kind(title)
+                .with_totals(0, 0);
+            let cid = c.register(draft);
+            job.attach_center_job(cid);
+            Some(cid)
+        } else {
+            None
+        };
+
+        // Single progress-forwarding thread for JobHost and/or Operation Center.
+        if self.job_host.is_some() || center.is_some() {
+            let host = self.job_host.clone();
+            let center_for_progress = center.clone();
+            let forward_state = job.clone();
+            let title_owned = title.to_string();
+            if let Some(ref h) = host {
+                h.job_started(job_id, &title_owned);
+            }
             std::thread::spawn(move || {
                 loop {
                     match progress_rx.recv_timeout(Duration::from_millis(200)) {
                         Ok(update) => {
-                            host.job_progress(id, update.bytes_done, update.bytes_total);
+                            if let Some(ref h) = host {
+                                h.job_progress(job_id, update.bytes_done, update.bytes_total);
+                            }
+                            if let (Some(c), Some(cid)) = (&center_for_progress, center_job_id) {
+                                let _ = c.update_bytes_progress(
+                                    cid,
+                                    update.bytes_done,
+                                    update.bytes_total,
+                                );
+                            }
                         }
                         Err(RecvTimeoutError::Disconnected) => break,
                         Err(RecvTimeoutError::Timeout) => {
                             if matches!(
-                                forward_job.state(),
+                                forward_state.state(),
                                 JobState::Completed | JobState::Failed | JobState::Cancelled
                             ) {
                                 break;
@@ -120,16 +165,120 @@ impl OperationsEngine {
                         }
                     }
                 }
-                host.job_finished(id);
+                if let Some(ref h) = host {
+                    h.job_finished(job_id);
+                }
+            });
+        }
+
+        // Bridge center controls (pause/resume/cancel) to the JobHandle and
+        // reflect JobHandle pause/resume/bytes back into the center.
+        if let (Some(c), Some(cid)) = (center.clone(), center_job_id) {
+            let control_job = job.clone();
+            std::thread::spawn(move || {
+                loop {
+                    let cstate = c.state(cid);
+                    let hstate = control_job.state();
+                    match cstate {
+                        Some(OperationState::Paused) if hstate == JobState::Running => {
+                            let _ = control_job.pause();
+                        }
+                        Some(OperationState::Running) if hstate == JobState::Paused => {
+                            let _ = control_job.resume();
+                        }
+                        Some(OperationState::Cancelled)
+                            if !matches!(
+                                hstate,
+                                JobState::Cancelled | JobState::Completed | JobState::Failed
+                            ) =>
+                        {
+                            control_job.cancel();
+                        }
+                        _ => {}
+                    }
+                    match hstate {
+                        JobState::Paused if cstate == Some(OperationState::Running) => {
+                            let _ = c.pause(cid);
+                        }
+                        JobState::Running if cstate == Some(OperationState::Paused) => {
+                            let _ = c.resume(cid);
+                        }
+                        _ => {}
+                    }
+                    if matches!(
+                        hstate,
+                        JobState::Completed | JobState::Failed | JobState::Cancelled
+                    ) {
+                        break;
+                    }
+                    if c.state(cid).is_some_and(|s| !s.is_terminal()) {
+                        let _ = c.update_bytes_progress(
+                            cid,
+                            control_job.bytes_processed(),
+                            control_job.total_bytes(),
+                        );
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
             });
         }
 
         std::thread::spawn(move || {
+            // Wait for a concurrency slot when attached to the center.
+            if let (Some(c), Some(cid)) = (&center, center_job_id) {
+                loop {
+                    match c.state(cid) {
+                        Some(OperationState::Queued) => {
+                            if job_state.is_cancelled() {
+                                let _ = c.cancel(cid);
+                                job_state.set_state(JobState::Cancelled);
+                                return;
+                            }
+                            match c.try_start(cid) {
+                                Ok(true) => break,
+                                Ok(false) => {
+                                    std::thread::sleep(Duration::from_millis(20));
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        Some(OperationState::Running) | Some(OperationState::Paused) => break,
+                        Some(OperationState::Cancelled) => {
+                            job_state.set_state(JobState::Cancelled);
+                            return;
+                        }
+                        _ => break,
+                    }
+                }
+            }
             let result = body(&job);
-            job_state.set_state(match result {
-                Ok(_) => JobState::Completed,
-                Err(_) => JobState::Failed,
-            });
+            if job_state.is_cancelled() {
+                // Cancellation is sticky and takes precedence over the partial
+                // operation's Ok/Err result (BUG-5).
+                job_state.set_state(JobState::Cancelled);
+                if let (Some(c), Some(cid)) = (&center, center_job_id) {
+                    let _ = c.cancel(cid);
+                    let _ = c.admit_next();
+                }
+                return;
+            }
+            match result {
+                Ok(()) => {
+                    job_state.set_state(JobState::Completed);
+                    if let (Some(c), Some(cid)) = (&center, center_job_id) {
+                        let _ = c.complete(cid);
+                        let _ = c.admit_next();
+                    }
+                }
+                Err(error) => {
+                    job_state.set_error(error.to_string());
+                    job_state.set_state(JobState::Failed);
+                    if let (Some(c), Some(cid)) = (&center, center_job_id) {
+                        let _ = c.fail_message(cid, error.to_string());
+                        let _ = c.admit_next();
+                    }
+                }
+            }
         });
 
         Ok(job_for_caller)
@@ -311,21 +460,43 @@ impl OperationsEngine {
         let trash = self.trash.clone();
 
         self.run_job("Redo", job, progress_rx, move |job| {
-            let result = execute_redo(
-                &*backend,
-                action,
-                job,
-                Some(&journal_opt),
-                conflict_policy,
-                trash.as_ref(),
-            );
-            let ok = result.is_ok();
-            result?;
-            // Only mark the entry as committed again when redo succeeded.
-            if ok {
-                let _ = journal_opt.commit(&entry_id);
+            match action {
+                RedoAction::Copy {
+                    sources,
+                    destination,
+                    conflict_policy: policy_name,
+                } => {
+                    let policy = ConflictPolicy::from_str(&policy_name).unwrap_or(conflict_policy);
+                    let locs: Vec<Location> = sources
+                        .into_iter()
+                        .map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string()))
+                        .collect();
+                    let dest_loc =
+                        Location::new(rfa_api::BackendId(1), destination.into_os_string());
+                    let (_, dest_path, backup_path) =
+                        operations::copy_for_redo(&*backend, locs, dest_loc, policy, job)?;
+                    journal_opt.record_copy_outcome(&entry_id, dest_path, backup_path)?;
+                    journal_opt.commit(&entry_id)?;
+                    Ok(())
+                }
+                other => {
+                    let result = execute_redo(
+                        &*backend,
+                        other,
+                        job,
+                        Some(&journal_opt),
+                        conflict_policy,
+                        trash.as_ref(),
+                    );
+                    let ok = result.is_ok();
+                    result?;
+                    // Only mark the entry as committed again when redo succeeded.
+                    if ok {
+                        let _ = journal_opt.commit(&entry_id);
+                    }
+                    Ok(())
+                }
             }
-            Ok(())
         })
     }
 

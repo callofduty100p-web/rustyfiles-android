@@ -20,7 +20,11 @@ public class RfaProvider extends ContentProvider {
         } catch (IOException e) { throw new FileNotFoundException(uri.toString()); }
     }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        return ParcelFileDescriptor.open(resolve(uri), ParcelFileDescriptor.parseMode(mode));
+        // Read-only provider: never hand out write descriptors to share/open-with receivers.
+        if (!"r".equals(mode)) {
+            throw new SecurityException("RfaProvider is read-only");
+        }
+        return ParcelFileDescriptor.open(resolve(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
     @Override public String getType(Uri uri) {
         String name = uri.getLastPathSegment();

@@ -13,14 +13,14 @@ const REPO = path.resolve(__dirname, "..");
 const OUT = path.join(REPO, "crates", "rfa-ui", "ui", "icons.slint");
 const SVG_DIR = process.argv[2] || path.join(os.tmpdir(), "lucide-dl", "package", "icons");
 
-// Icons referenced by the UI contract / views (84).
+// Icons referenced by the UI contract / views.
 const ICONS = [
   "alert-triangle", "archive", "arrow-down", "arrow-left", "arrow-left-right", "arrow-right",
   "arrow-up", "arrow-up-down", "binary", "check", "chevron-down", "chevron-left", "chevron-right",
   "chevron-up", "circle", "clock", "cloud", "code-2", "columns-2", "copy", "database", "download",
   "edit-3", "external-link", "eye", "eye-off", "file", "file-archive", "file-audio", "file-code",
   "file-image", "file-text", "file-video", "folder", "folder-input", "folder-open", "folder-plus",
-  "globe", "hard-drive", "home", "image", "info", "key", "laptop", "layout-grid", "link", "list",
+  "globe", "hard-drive", "history", "home", "image", "info", "key", "laptop", "layers", "layout-grid", "link", "list",
   "lock", "monitor", "more-vertical", "music", "package-plus", "panel-left", "pause", "play", "plus",
   "radio", "redo-2", "refresh-cw", "rotate-ccw", "rotate-cw", "search", "send", "server", "settings",
   "shield-check", "sliders-horizontal", "smartphone", "square", "star", "tablet", "trash-2", "undo-2",
@@ -49,7 +49,9 @@ function toPath(svg) {
     const tag = m[1];
     const a = attrs(m[2]);
     if (tag === "path") {
-      if (a.d) parts.push(a.d.trim());
+      // A leading relative `m` in its own <path> is relative to (0,0); when merged
+      // into one Path command string it must remain absolute.
+      if (a.d) parts.push(a.d.trim().replace(/^m/, "M"));
     } else if (tag === "circle") {
       const cx = +a.cx, cy = +a.cy, r = +a.r;
       parts.push(`M ${n(cx - r)} ${n(cy)} A ${n(r)} ${n(r)} 0 1 0 ${n(cx + r)} ${n(cy)} A ${n(r)} ${n(r)} 0 1 0 ${n(cx - r)} ${n(cy)} Z`);

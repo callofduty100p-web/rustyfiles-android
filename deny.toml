@@ -14,6 +14,10 @@ ignore = [
     { id = "RUSTSEC-2026-0253", reason = "lru pop() panic-safety not reachable with u64 keys; upgrade tracked" },
     # chrono is transitive through Slint/nom-exif/archive dependencies.
     { id = "RUSTSEC-2026-0543", reason = "chrono is transitive via Slint/nom-exif/archive crates; no safe upgrade available" },
+    # zbus is only pulled by Slint's host Linux accessibility stack (accesskit/winit) and is
+    # not linked into the Android APK. Patched zbus >=6.9.0 is incompatible with the pinned
+    # Slint 1.19.1 dependency requirements (zbus ^5.x); track an upgrade when Slint updates.
+    { id = "RUSTSEC-2026-0724", reason = "zbus only in host Linux accessibility bridge (not in Android APK); patched >=6.9.0 incompatible with Slint 1.19.1" },
 ]
 
 [licenses]

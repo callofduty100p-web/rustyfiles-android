@@ -10,9 +10,9 @@ load it for unrelated backend work.
 
 ## Read first
 
-- `docs/design/DESIGN_BRIEF.md`
-- `docs/AGENT_GUIDANCE.md` §9 (Design quality bar)
-- `plan/tasks/WP-D.md` (design deliverables) or `plan/tasks/WP-9.md` (implementation)
+- `docs/design/DESIGN_BRIEF.md` (design direction, states, anti-slop checklist)
+- `docs/AGENT_GUIDANCE.md` (workspace and review bar)
+- `docs/refactoring/MASTER_PROMPT.md` §5 (current UI packages P3, P4, P7, P14)
 
 ## Direction
 

@@ -16,42 +16,42 @@ export component RfButton inherits Rectangle {
     clip: true;
 
     property <color> bg-color: root.enabled ? (
-        root.kind == "primary" ? #3B82F6 :
-        root.kind == "tonal" ? #E0E7FF :
+        root.kind == "primary" ? Theme.accent() :
+        root.kind == "tonal" ? Theme.accentSubtle() :
         root.kind == "outline" ? transparent :
         root.kind == "ghost" ? transparent :
-        root.kind == "accent" ? #E0E7FF :
-        root.kind == "danger" || root.kind == "danger-tonal" ? #FEE2E2 :
-        #3B82F6
-    ) : #F3F4F6;
+        root.kind == "accent" ? Theme.accentSubtle() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.dangerSubtle() :
+        Theme.accent()
+    ) : Theme.disabledContainer();
 
     property <color> text-color: root.enabled ? (
-        root.kind == "primary" ? #111827 :
-        root.kind == "tonal" ? #1F2937 :
-        root.kind == "outline" ? #3B82F6 :
-        root.kind == "ghost" ? #3B82F6 :
-        root.kind == "accent" ? #111827 :
-        root.kind == "danger" || root.kind == "danger-tonal" ? #991B1B :
-        #111827
-    ) : #9CA3AF;
+        root.kind == "primary" ? Theme.onAccent() :
+        root.kind == "tonal" ? Theme.onAccentSubtle() :
+        root.kind == "outline" ? Theme.accentText() :
+        root.kind == "ghost" ? Theme.accentText() :
+        root.kind == "accent" ? Theme.onAccentSubtle() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.onDangerSubtle() :
+        Theme.onAccent()
+    ) : Theme.disabledContent();
 
     property <color> b-color: root.enabled ? (
-        root.kind == "outline" ? #E5E7EB : transparent
-    ) : #E5E7EB;
+        root.kind == "outline" ? Theme.outline() : transparent
+    ) : Theme.outline();
 
     property <color> hover-color: root.enabled ? (
-        root.kind == "primary" ? #2563EB :
-        root.kind == "tonal" ? #E0E7FF :
-        root.kind == "outline" ? #F3F4F6 :
-        root.kind == "ghost" ? #F3F4F6 :
-        root.kind == "accent" ? #E0E7FF :
-        root.kind == "danger" || root.kind == "danger-tonal" ? #FEE2E2 :
-        #2563EB
-    ) : #F3F4F6;
+        root.kind == "primary" ? Theme.accentPressed() :
+        root.kind == "tonal" ? Theme.accentSubtle() :
+        root.kind == "outline" ? Theme.hover() :
+        root.kind == "ghost" ? Theme.hover() :
+        root.kind == "accent" ? Theme.accentSubtle() :
+        root.kind == "danger" || root.kind == "danger-tonal" ? Theme.dangerSubtle() :
+        Theme.accentPressed()
+    ) : Theme.hover();
 
     property <color> pressed-color: root.enabled ? (
-        root.kind == "primary" ? #2563EB : #3B82F6
-    ) : #F3F4F6;
+        root.kind == "primary" || root.kind == "danger" || root.kind == "danger-tonal" ? Theme.accentPressed() : Theme.pressed()
+    ) : Theme.pressed();
 
     background: ta.pressed ? root.pressed-color : (false ? root.hover-color : root.bg-color);
     border-width: root.kind == "outline" ? 1px : 0px;
@@ -104,20 +104,22 @@ export component IconButton inherits Rectangle {
     clip: true;
 
     property <color> bg-color: root.enabled ? (
-        root.active ? (root.danger ? #FEE2E2 : #E0E7FF) :
-        root.danger ? #FEE2E2 : transparent
-    ) : #F3F4F6;
+        root.active ? (root.danger ? Theme.dangerSubtle() : Theme.accentSubtle()) :
+        root.danger ? Theme.dangerSubtle() : transparent
+    ) : Theme.disabledContainer();
 
     property <color> icon-color: root.enabled ? (
-        root.active ? (root.danger ? #991B1B : #111827) :
-        root.danger ? #991B1B : #111827
-    ) : #9CA3AF;
+        root.active ? (root.danger ? Theme.onDangerSubtle() : Theme.onAccentSubtle()) :
+        root.danger ? Theme.dangerText() : Theme.ink()
+    ) : Theme.disabledContent();
 
     property <color> hover-color: root.enabled ? (
-        root.active ? (root.danger ? #FEE2E2 : #E0E7FF) : #F3F4F6
-    ) : #F3F4F6;
+        root.active ? (root.danger ? Theme.dangerSubtle() : Theme.accentSubtle()) : Theme.hover()
+    ) : Theme.hover();
 
-    property <color> pressed-color: root.enabled ? #3B82F6 : #F3F4F6;
+    property <color> pressed-color: root.enabled ? (
+        root.active ? Theme.accentSubtle() : Theme.pressed()
+    ) : Theme.pressed();
 
     background: ta.pressed ? root.pressed-color : (false ? root.hover-color : root.bg-color);
 
@@ -160,13 +162,13 @@ export component RfTextField inherits Rectangle {
     border-radius: 10px;
     clip: true;
     border-width: 1px;
-    background: root.enabled ? #FFFFFF : #F3F4F6;
-    border-color: tf.has-focus ? #3B82F6 : (root.enabled ? #E5E7EB : #E5E7EB);
+    background: root.enabled ? Theme.surfaceRaised() : Theme.disabledContainer();
+    border-color: tf.has-focus ? Theme.accent() : (root.enabled ? Theme.outline() : Theme.outlineDisabled());
 
     if root.icon != "" : AppIcon {
         name: root.icon;
         size: 18px;
-        color: #6B7280;
+        color: Theme.inkMuted();
         x: 12px;
         y: (root.height - 18px) / 2;
     }
@@ -176,10 +178,10 @@ export component RfTextField inherits Rectangle {
         width: root.clearable && root.text != "" ? root.width - (root.icon != "" ? 72px : 44px) : root.width - (root.icon != "" ? 52px : 24px);
         height: root.height;
         text: root.text;
-        color: #111827;
+        color: Theme.ink();
         font-size: root.compact ? 13px : 14px;
         vertical-alignment: center;
-        selection-background-color: #3B82F6;
+        selection-background-color: Theme.accent();
         enabled: root.enabled;
 
         edited => { root.edited(self.text); }
@@ -188,7 +190,7 @@ export component RfTextField inherits Rectangle {
 
     Text {
         text: root.placeholder;
-        color: #6B7280;
+        color: Theme.inkMuted();
         font-size: root.compact ? 13px : 14px;
         x: root.icon != "" ? 40px : 12px;
         height: root.height;
@@ -215,7 +217,7 @@ export component ToggleSwitch inherits Rectangle {
     height: 24px;
     border-radius: 12px;
     clip: true;
-    background: root.checked ? #3B82F6 : #E5E7EB;
+    background: root.checked ? Theme.accent() : Theme.outline();
 
     Rectangle {
         width: 20px;
@@ -223,7 +225,7 @@ export component ToggleSwitch inherits Rectangle {
         x: root.checked ? 22px : 2px;
         y: 2px;
         border-radius: 10px;
-        background: #F9FAFB;
+        background: Theme.surfaceRaised();
         animate x { duration: 150ms; easing: ease-out; }
     }
 
@@ -245,11 +247,11 @@ component ButtonItem inherits Rectangle {
 
     horizontal-stretch: 1;
     border-radius: 8px;
-    background: root.is-selected ? #E0E7FF : transparent;
+    background: root.is-selected ? Theme.accentSubtle() : transparent;
 
     Text {
         text: root.option.label;
-        color: root.is-selected ? #111827 : #6B7280;
+        color: root.is-selected ? Theme.onAccentSubtle() : Theme.inkMuted();
         font-size: root.compact ? 12px : 13px;
         font-weight: root.is-selected ? 600 : 500;
         horizontal-alignment: center;
@@ -273,7 +275,7 @@ export component Segmented inherits Rectangle {
     height: root.compact ? 32px : 40px;
     border-radius: 10px;
     clip: true;
-    background: #F9FAFB;
+    background: Theme.surfaceSunken();
 
     HorizontalLayout {
         padding: 2px;
@@ -328,7 +330,7 @@ export component FileChip inherits Rectangle {
 export component SectionLabel inherits Text {
     font-size: 12px;
     font-weight: 600;
-    color: #6B7280;
+    color: Theme.inkMuted();
 }
 
 export component Badge inherits Rectangle {
@@ -374,13 +376,13 @@ export component EmptyState inherits Rectangle {
             AppIcon {
                 name: root.icon;
                 size: 40px;
-                color: #6B7280;
+                color: Theme.inkMuted();
             }
         }
 
         Text {
             text: root.title;
-            color: #111827;
+            color: Theme.ink();
             font-size: 15px;
             font-weight: 500;
             horizontal-alignment: center;
@@ -388,7 +390,7 @@ export component EmptyState inherits Rectangle {
 
         Text {
             text: root.detail;
-            color: #6B7280;
+            color: Theme.inkMuted();
             font-size: 13px;
             wrap: word-wrap;
             horizontal-alignment: center;

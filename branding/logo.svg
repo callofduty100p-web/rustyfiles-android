@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108" role="img" aria-labelledby="title desc">
+  <title id="title">RustyFiles logo</title>
+  <desc id="desc">A warm ivory folder holding a bold rust charcoal R on a rust-orange rounded square.</desc>
+  <rect width="108" height="108" rx="24" fill="#E8622C"/>
+  <path fill="#FFD2B3" d="M36 31H46.5C49.3 31 51.2 32.1 52.8 34.4L54.6 37H73C76.3 37 79 39.7 79 43V48H29V38C29 34.1 32.1 31 36 31Z"/>
+  <rect x="29" y="45" width="50" height="33" rx="6.5" fill="#FFF7F0"/>
+  <path fill="#231A16" fill-rule="evenodd" d="M41 51H56.8C62.6 51 66.5 54.1 66.5 58.5C66.5 62.2 64.3 64.8 60.6 65.8L67.5 73H60.5L54.5 66.4H47V73H41ZM47 56.4V61.2H55.9C58.6 61.2 60.4 59.9 60.4 58.8C60.4 57.7 58.6 56.4 55.9 56.4Z"/>
+</svg>

@@ -55,13 +55,16 @@ mod ftp;
 pub use backend::{NetBackend, NetLocation, NetScheme};
 
 #[cfg(feature = "net")]
-pub use credentials::{AuthMethod, CredentialHandle, NetCredentials, SecretCredentials};
+pub use credentials::{
+    AuthMethod, CredentialHandle, Keystore, KeystoreError, KeystoreNoAndroid, NetCredentials,
+    SecretCredentials,
+};
 
 #[cfg(feature = "net")]
 pub use error::{NetError, NetResult};
 
 #[cfg(feature = "net")]
-pub use keystore::{AndroidKeystore, FakeKeystore};
+pub use keystore::{FakeKeystore, InMemoryKeystore};
 
 /// Re-export the net feature status for compile-time checks.
 #[cfg(feature = "net")]

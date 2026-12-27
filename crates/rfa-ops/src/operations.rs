@@ -41,6 +41,14 @@ pub struct JobHandle {
     bytes_processed: Arc<AtomicU64>,
     total_bytes: Arc<AtomicU64>,
     last_progress: Arc<Mutex<Instant>>,
+    error: Arc<Mutex<Option<String>>>,
+    center_job_id: Arc<Mutex<Option<rfa_api::JobId>>>,
+}
+
+fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 impl JobHandle {
@@ -52,11 +60,24 @@ impl JobHandle {
             bytes_processed: Arc::new(AtomicU64::new(0)),
             total_bytes: Arc::new(AtomicU64::new(0)),
             last_progress: Arc::new(Mutex::new(Instant::now())),
+            error: Arc::new(Mutex::new(None)),
+            center_job_id: Arc::new(Mutex::new(None)),
         }
     }
 
+    /// Associates this handle with an Operation Center job id (additive bridge
+    /// used by `OperationsEngine::with_operation_center`).
+    pub fn attach_center_job(&self, id: rfa_api::JobId) {
+        *lock_unpoisoned(&self.center_job_id) = Some(id);
+    }
+
+    /// Returns the Operation Center job id when the engine registered this job.
+    pub fn center_job_id(&self) -> Option<rfa_api::JobId> {
+        *lock_unpoisoned(&self.center_job_id)
+    }
+
     pub fn pause(&self) -> OpResult<()> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock_unpoisoned(&self.state);
         if *state == JobState::Running {
             *state = JobState::Paused;
             Ok(())
@@ -69,7 +90,7 @@ impl JobHandle {
     }
 
     pub fn resume(&self) -> OpResult<()> {
-        let mut state = self.state.lock().unwrap();
+        let mut state = lock_unpoisoned(&self.state);
         if *state == JobState::Paused {
             *state = JobState::Running;
             Ok(())
@@ -83,15 +104,37 @@ impl JobHandle {
 
     pub fn cancel(&self) {
         self.cancel_token.cancel();
-        *self.state.lock().unwrap() = JobState::Cancelled;
+        let mut state = lock_unpoisoned(&self.state);
+        // Cancelling a finished job is a no-op: do not erase its terminal state.
+        if !matches!(*state, JobState::Completed | JobState::Failed) {
+            *state = JobState::Cancelled;
+        }
     }
 
     pub fn state(&self) -> JobState {
-        *self.state.lock().unwrap()
+        *lock_unpoisoned(&self.state)
     }
 
+    /// Transitions to a terminal state. `Cancelled` is sticky: a job thread
+    /// finishing after cancellation must not overwrite it with Completed/Failed
+    /// (BUG-5).
     pub fn set_state(&self, new_state: JobState) {
-        *self.state.lock().unwrap() = new_state;
+        let mut state = lock_unpoisoned(&self.state);
+        if *state == JobState::Cancelled && new_state != JobState::Cancelled {
+            return;
+        }
+        *state = new_state;
+    }
+
+    /// Records the failure message before transitioning to `Failed`, so
+    /// callers that observe `Failed` can always read the cause (BUG-5).
+    pub fn set_error(&self, message: impl Into<String>) {
+        *lock_unpoisoned(&self.error) = Some(message.into());
+    }
+
+    /// The failure message, if the job failed.
+    pub fn error(&self) -> Option<String> {
+        lock_unpoisoned(&self.error).clone()
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -104,7 +147,7 @@ impl JobHandle {
 
     pub fn add_bytes_processed(&self, bytes: u64) {
         let new_val = self.bytes_processed.fetch_add(bytes, Ordering::Relaxed) + bytes;
-        let mut last_progress = self.last_progress.lock().unwrap();
+        let mut last_progress = lock_unpoisoned(&self.last_progress);
         if last_progress.elapsed() < Duration::from_millis(PROGRESS_THROTTLE_MS) {
             return;
         }
@@ -129,7 +172,7 @@ impl JobHandle {
             if self.is_cancelled() {
                 return;
             }
-            let state = *self.state.lock().unwrap();
+            let state = *lock_unpoisoned(&self.state);
             if state != JobState::Paused {
                 return;
             }
@@ -244,10 +287,58 @@ fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
 }
 
 /// Result of a copy step. `dest` is `None` when conflict policy `Skip`
-/// skipped the entry and no bytes were copied.
+/// skipped the entry and no bytes were copied. `replaced` holds the sibling
+/// staging location of a pre-existing destination that was swapped out, so the
+/// caller can either retain the original for undo or remove it.
 struct CopyOutcome {
     dest: Option<Location>,
     bytes: u64,
+    replaced: Option<Location>,
+}
+
+/// Builds a same-directory staging location for a replaced original. The short
+/// hidden name avoids exceeding filename limits for long destination names and
+/// stays on the destination backend/volume so undo is a rename.
+fn replacement_backup_location(dest: &Location) -> Location {
+    let dest_path = PathBuf::from(&dest.path);
+    let parent = dest_path.parent().unwrap_or(Path::new(""));
+    let backup_name = format!(".rfa-backup-{}", uuid::Uuid::new_v4());
+    Location::new(dest.backend, parent.join(backup_name).into_os_string())
+}
+
+/// Best-effort removal of a staging backup (directory or file).
+fn remove_backup(backend: &dyn FsBackend, location: &Location) {
+    match backend.stat(location) {
+        Ok(meta) if meta.kind == Kind::Dir => {
+            let _ = remove_tree(backend, location);
+        }
+        Ok(_) => {
+            let _ = backend.remove(location);
+        }
+        Err(_) => {}
+    }
+}
+
+/// Replaces `destination` (if present) with the retained original at `backup`.
+fn restore_backup(
+    backend: &dyn FsBackend,
+    destination: &Location,
+    backup: &Location,
+) -> OpResult<()> {
+    if backend.stat(backup).is_err() {
+        return Err(OpError::InvalidState(
+            "replaced original backup is missing".into(),
+        ));
+    }
+    if let Ok(meta) = backend.stat(destination) {
+        if meta.kind == Kind::Dir {
+            remove_tree(backend, destination)?;
+        } else {
+            backend.remove(destination)?;
+        }
+    }
+    backend.rename(backup, destination)?;
+    Ok(())
 }
 
 /// Copies a single file with progress and cancellation.
@@ -280,6 +371,7 @@ fn copy_file(
         return Ok(CopyOutcome {
             dest: Some(dest.clone()),
             bytes: 0,
+            replaced: None,
         });
     }
 
@@ -310,6 +402,7 @@ fn copy_file(
         return Ok(CopyOutcome {
             dest: None,
             bytes: 0,
+            replaced: None,
         }); // Skipped
     };
     let replacing = dest_exists && conflict_policy == ConflictPolicy::Replace;
@@ -434,37 +527,29 @@ fn copy_file(
         )));
     }
 
+    let mut replaced = None;
     if staging_path.is_some() {
-        // Replace the existing destination with the completed copy. For a file
-        // over a file on Unix this is a single atomic rename; when the target
-        // is a directory (or on Windows where rename cannot replace) move the
-        // old target aside first and restore it if the swap fails.
-        if dest_is_dir || cfg!(windows) {
-            let backup_path = crate::conflict::generate_unique_name(&dest_path);
-            let backup_loc = Location::new(dest.backend, backup_path.into_os_string());
-            if let Err(err) = backend.rename(&final_dest, &backup_loc) {
-                let _ = backend.remove(&write_dest);
-                return Err(err.into());
-            }
-            if let Err(err) = backend.rename(&write_dest, &final_dest) {
-                let _ = backend.rename(&backup_loc, &final_dest);
-                let _ = backend.remove(&write_dest);
-                return Err(err.into());
-            }
-            if dest_is_dir {
-                let _ = remove_tree(backend, &backup_loc);
-            } else {
-                let _ = backend.remove(&backup_loc);
-            }
-        } else if let Err(err) = backend.rename(&write_dest, &final_dest) {
+        // Swap the completed copy into place while keeping the old destination
+        // in a sibling backup so a failed swap can roll back and Copy-with-
+        // Replace undo can restore the original (DL-2). The backup stays on
+        // the same backend/volume so undo is a single rename.
+        let backup_loc = replacement_backup_location(&final_dest);
+        if let Err(err) = backend.rename(&final_dest, &backup_loc) {
             let _ = backend.remove(&write_dest);
             return Err(err.into());
         }
+        if let Err(err) = backend.rename(&write_dest, &final_dest) {
+            let _ = backend.rename(&backup_loc, &final_dest);
+            let _ = backend.remove(&write_dest);
+            return Err(err.into());
+        }
+        replaced = Some(backup_loc);
     }
 
     Ok(CopyOutcome {
         dest: Some(final_dest),
         bytes: total_copied,
+        replaced,
     })
 }
 
@@ -545,7 +630,6 @@ fn copy_dir(
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
     let dest_exists = dest_meta.is_ok();
-    let dest_is_dir = dest_meta.as_ref().is_ok_and(|meta| meta.kind == Kind::Dir);
 
     // Copying a directory onto itself with Replace must not delete the source.
     if dest_exists
@@ -556,6 +640,7 @@ fn copy_dir(
         return Ok(CopyOutcome {
             dest: Some(dest.clone()),
             bytes: 0,
+            replaced: None,
         });
     }
 
@@ -578,6 +663,7 @@ fn copy_dir(
         return Ok(CopyOutcome {
             dest: Some(dest.clone()),
             bytes,
+            replaced: None,
         });
     }
 
@@ -612,8 +698,7 @@ fn copy_dir(
             }
         };
 
-        let backup_path = crate::conflict::generate_unique_name(&dest_path);
-        let backup_loc = Location::new(dest.backend, backup_path.into_os_string());
+        let backup_loc = replacement_backup_location(dest);
         if let Err(err) = backend.rename(dest, &backup_loc) {
             let _ = remove_tree(backend, &staging_loc);
             return Err(err.into());
@@ -623,14 +708,10 @@ fn copy_dir(
             let _ = remove_tree(backend, &staging_loc);
             return Err(err.into());
         }
-        if dest_is_dir {
-            let _ = remove_tree(backend, &backup_loc);
-        } else {
-            let _ = backend.remove(&backup_loc);
-        }
         return Ok(CopyOutcome {
             dest: Some(dest.clone()),
             bytes: copied,
+            replaced: Some(backup_loc),
         });
     }
 
@@ -649,12 +730,104 @@ fn copy_dir(
             Ok(CopyOutcome {
                 dest: Some(final_dest),
                 bytes,
+                replaced: None,
             })
         }
         None => Ok(CopyOutcome {
             dest: None,
             bytes: 0,
+            replaced: None,
         }), // Skipped
+    }
+}
+
+/// Aggregated result of copying one or more sources to a destination.
+struct CopyReport {
+    bytes: u64,
+    destination: Option<Location>,
+    replaced_backup: Option<Location>,
+}
+
+fn record_outcome(
+    backend: &dyn FsBackend,
+    dest_preexisting: bool,
+    report: &mut CopyReport,
+    outcome: CopyOutcome,
+) {
+    report.bytes += outcome.bytes;
+    if let Some(dest) = outcome.dest {
+        report.destination = Some(dest);
+    }
+    if let Some(backup) = outcome.replaced {
+        if dest_preexisting && report.replaced_backup.is_none() {
+            // Keep the first backup: it is the destination that existed before
+            // this copy operation, which undo must restore.
+            report.replaced_backup = Some(backup);
+        } else {
+            remove_backup(backend, &backup);
+        }
+    }
+}
+
+/// Copies sources to `destination`, retaining a replaced original only when
+/// `retain_replaced_backup` is set. On failure after a replacement, the
+/// retained original is restored before returning the error.
+fn copy_sources(
+    backend: &dyn FsBackend,
+    sources: Vec<Location>,
+    destination: &Location,
+    conflict_policy: ConflictPolicy,
+    job: &JobHandle,
+    retain_replaced_backup: bool,
+) -> OpResult<CopyReport> {
+    let mut conflict_resolver = ConflictResolver::new(conflict_policy);
+    let dest_preexisting = retain_replaced_backup
+        && conflict_policy == ConflictPolicy::Replace
+        && backend.stat(destination).is_ok();
+    let mut report = CopyReport {
+        bytes: 0,
+        destination: None,
+        replaced_backup: None,
+    };
+
+    let result = (|| -> OpResult<()> {
+        for source in sources {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                return Err(OpError::Cancelled);
+            }
+
+            let meta = backend.stat(&source)?;
+            match meta.kind {
+                Kind::File => {
+                    let outcome = copy_file(backend, &source, destination, job, conflict_policy)?;
+                    record_outcome(backend, dest_preexisting, &mut report, outcome);
+                }
+                Kind::Dir => {
+                    let outcome = copy_dir(
+                        backend,
+                        &source,
+                        destination,
+                        job,
+                        conflict_policy,
+                        &mut conflict_resolver,
+                    )?;
+                    record_outcome(backend, dest_preexisting, &mut report, outcome);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    })();
+
+    match result {
+        Ok(()) => Ok(report),
+        Err(err) => {
+            if let Some(backup) = report.replaced_backup.take() {
+                let _ = restore_backup(backend, destination, &backup);
+            }
+            Err(err)
+        }
     }
 }
 
@@ -667,8 +840,6 @@ pub fn copy(
     job: &JobHandle,
     journal: Option<&Journal>,
 ) -> OpResult<u64> {
-    let mut conflict_resolver = ConflictResolver::new(conflict_policy);
-
     // Calculate total size for progress
     let total_size = calculate_total_size(backend, &sources)?;
     job.set_total_bytes(total_size);
@@ -691,38 +862,60 @@ pub fn copy(
         None
     };
 
-    let result = (|| -> OpResult<u64> {
-        let mut total_copied = 0u64;
-        for source in sources {
-            job.wait_while_paused();
-            if job.is_cancelled() {
-                return Err(OpError::Cancelled);
+    let report = match copy_sources(
+        backend,
+        sources,
+        &destination,
+        conflict_policy,
+        job,
+        journal.is_some(),
+    ) {
+        Ok(report) => report,
+        Err(err) => {
+            if let (Some(j), Some(id)) = (journal, entry_id.as_deref()) {
+                let _ = j.fail(id, err.to_string());
             }
-
-            let meta = backend.stat(&source)?;
-            match meta.kind {
-                Kind::File => {
-                    let outcome = copy_file(backend, &source, &destination, job, conflict_policy)?;
-                    total_copied += outcome.bytes;
-                }
-                Kind::Dir => {
-                    let outcome = copy_dir(
-                        backend,
-                        &source,
-                        &destination,
-                        job,
-                        conflict_policy,
-                        &mut conflict_resolver,
-                    )?;
-                    total_copied += outcome.bytes;
-                }
-                _ => {}
-            }
+            return Err(err);
         }
-        Ok(total_copied)
-    })();
+    };
 
-    finish_journal(journal, entry_id, result)
+    if let (Some(j), Some(id)) = (journal, entry_id.as_deref()) {
+        let dest_path = report.destination.as_ref().map(|l| PathBuf::from(&l.path));
+        let backup_path = report
+            .replaced_backup
+            .as_ref()
+            .map(|l| PathBuf::from(&l.path));
+        let journal_result = j
+            .record_copy_outcome(id, dest_path, backup_path)
+            .and_then(|()| j.commit(id));
+        if let Err(err) = journal_result {
+            if let Some(backup) = report.replaced_backup.as_ref() {
+                let _ = restore_backup(backend, &destination, backup);
+            }
+            let _ = j.fail(id, err.to_string());
+            return Err(err);
+        }
+    }
+
+    Ok(report.bytes)
+}
+
+/// Re-applies a Copy redo while retaining a replaced original so the same
+/// journal entry can be undone again. Returns `(bytes, resolved destination,
+/// replaced backup)`.
+pub(crate) fn copy_for_redo(
+    backend: &dyn FsBackend,
+    sources: Vec<Location>,
+    destination: Location,
+    conflict_policy: ConflictPolicy,
+    job: &JobHandle,
+) -> OpResult<(u64, Option<PathBuf>, Option<PathBuf>)> {
+    let report = copy_sources(backend, sources, &destination, conflict_policy, job, true)?;
+    Ok((
+        report.bytes,
+        report.destination.map(|l| PathBuf::from(&l.path)),
+        report.replaced_backup.map(|l| PathBuf::from(&l.path)),
+    ))
 }
 
 /// Move operation (same volume = rename, cross volume = copy + delete).
@@ -870,6 +1063,9 @@ pub fn move_op(
                 // target, which may differ for KeepBoth or be untouched on Skip).
                 let dest_meta = backend.stat(&copy_dest)?;
                 if meta.kind == Kind::Dir && dest_meta.kind != Kind::Dir {
+                    if let Some(backup) = outcome.replaced.as_ref() {
+                        let _ = restore_backup(backend, &destination, backup);
+                    }
                     return Err(OpError::CrossVolumeVerificationFailed(
                         "Destination is not a directory".into(),
                     ));
@@ -877,16 +1073,30 @@ pub fn move_op(
                 if meta.kind != Kind::Dir
                     && (dest_meta.size != meta.size || outcome.bytes != meta.size)
                 {
+                    if let Some(backup) = outcome.replaced.as_ref() {
+                        let _ = restore_backup(backend, &destination, backup);
+                    }
                     return Err(OpError::CrossVolumeVerificationFailed(
                         "Destination size does not match source".into(),
                     ));
                 }
 
                 // Delete source only after the destination copy is verified.
-                if meta.kind == Kind::Dir {
-                    remove_tree(backend, &source)?;
+                if let Err(err) = if meta.kind == Kind::Dir {
+                    remove_tree(backend, &source)
                 } else {
-                    backend.remove(&source)?;
+                    backend.remove(&source).map_err(OpError::from)
+                } {
+                    if let Some(backup) = outcome.replaced.as_ref() {
+                        let _ = restore_backup(backend, &destination, backup);
+                    }
+                    return Err(err);
+                }
+
+                // Moves overwrite the old destination without restoring it on
+                // undo; drop the staging backup now (existing move semantics).
+                if let Some(backup) = outcome.replaced.as_ref() {
+                    remove_backup(backend, backup);
                 }
 
                 Ok(outcome.bytes)
@@ -1078,185 +1288,13 @@ pub fn mkdir(
 /// Creates an undo action from a journal entry.
 #[allow(dead_code)]
 pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
-    match entry.op_type {
-        OpType::Copy => {
-            // Undo copy = delete the destination
-            Ok(UndoAction::Delete {
-                paths: vec![
-                    entry
-                        .destination
-                        .as_ref()
-                        .ok_or_else(|| {
-                            OpError::Journal(crate::error::JournalError::InvalidState(
-                                "copy has no destination".into(),
-                            ))
-                        })?
-                        .clone(),
-                ],
-            })
-        }
-        OpType::Move => {
-            // Undo move = move back from destination to source
-            Ok(UndoAction::MoveBack {
-                from: entry
-                    .destination
-                    .as_ref()
-                    .ok_or_else(|| {
-                        OpError::Journal(crate::error::JournalError::InvalidState(
-                            "move has no destination".into(),
-                        ))
-                    })?
-                    .clone(),
-                to: entry
-                    .sources
-                    .first()
-                    .ok_or_else(|| {
-                        OpError::Journal(crate::error::JournalError::InvalidState(
-                            "move has no source".into(),
-                        ))
-                    })?
-                    .clone(),
-            })
-        }
-        OpType::Delete => {
-            // Undo delete = restore from trash (need trash ID)
-            Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| {
-                    OpError::Journal(crate::error::JournalError::InvalidState(
-                        "delete has no trash ID".into(),
-                    ))
-                })?,
-                original_path: entry
-                    .sources
-                    .first()
-                    .ok_or_else(|| {
-                        OpError::Journal(crate::error::JournalError::InvalidState(
-                            "delete has no source".into(),
-                        ))
-                    })?
-                    .clone(),
-            })
-        }
-        OpType::Trash => {
-            // Undo trash = restore from trash
-            Ok(UndoAction::RestoreFromTrash {
-                trash_id: entry.trash_id.clone().ok_or_else(|| {
-                    OpError::Journal(crate::error::JournalError::InvalidState(
-                        "trash has no trash ID".into(),
-                    ))
-                })?,
-                original_path: entry
-                    .sources
-                    .first()
-                    .ok_or_else(|| {
-                        OpError::Journal(crate::error::JournalError::InvalidState(
-                            "trash has no source".into(),
-                        ))
-                    })?
-                    .clone(),
-            })
-        }
-        OpType::Rename => {
-            // Undo rename = rename back to old name
-            Ok(UndoAction::RenameBack {
-                path: entry
-                    .destination
-                    .as_ref()
-                    .ok_or_else(|| {
-                        OpError::Journal(crate::error::JournalError::InvalidState(
-                            "rename has no destination".into(),
-                        ))
-                    })?
-                    .clone(),
-                old_name: entry.old_name.clone().ok_or_else(|| {
-                    OpError::Journal(crate::error::JournalError::InvalidState(
-                        "rename has no old name".into(),
-                    ))
-                })?,
-            })
-        }
-        OpType::Mkdir => {
-            // Undo mkdir = remove directory
-            Ok(UndoAction::Delete {
-                paths: vec![
-                    entry
-                        .destination
-                        .as_ref()
-                        .ok_or_else(|| {
-                            OpError::Journal(crate::error::JournalError::InvalidState(
-                                "mkdir has no destination".into(),
-                            ))
-                        })?
-                        .clone(),
-                ],
-            })
-        }
-    }
+    crate::journal::create_undo_action(entry)
 }
 
 /// Creates a redo action from a journal entry (re-applies the original operation).
 #[allow(dead_code)]
 pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
-    match entry.op_type {
-        OpType::Copy => Ok(RedoAction::Copy {
-            sources: entry.sources.clone(),
-            destination: entry.destination.clone().ok_or_else(|| {
-                OpError::Journal(crate::error::JournalError::InvalidState(
-                    "copy has no destination".into(),
-                ))
-            })?,
-            conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
-        }),
-        OpType::Move => Ok(RedoAction::Move {
-            sources: entry.sources.clone(),
-            destination: entry.destination.clone().ok_or_else(|| {
-                OpError::Journal(crate::error::JournalError::InvalidState(
-                    "move has no destination".into(),
-                ))
-            })?,
-            conflict_policy: entry.conflict_policy.clone().unwrap_or_default(),
-        }),
-        OpType::Delete => Ok(RedoAction::Delete {
-            paths: entry.sources.clone(),
-        }),
-        OpType::Trash => Ok(RedoAction::Trash {
-            paths: entry.sources.clone(),
-        }),
-        OpType::Rename => Ok(RedoAction::Rename {
-            path: entry
-                .sources
-                .first()
-                .ok_or_else(|| {
-                    OpError::Journal(crate::error::JournalError::InvalidState(
-                        "rename has no source".into(),
-                    ))
-                })?
-                .clone(),
-            new_name: entry
-                .destination
-                .as_ref()
-                .ok_or_else(|| {
-                    OpError::Journal(crate::error::JournalError::InvalidState(
-                        "rename has no destination".into(),
-                    ))
-                })?
-                .file_name()
-                .ok_or_else(|| {
-                    OpError::Journal(crate::error::JournalError::InvalidState(
-                        "rename destination has no filename".into(),
-                    ))
-                })?
-                .to_string_lossy()
-                .into_owned(),
-        }),
-        OpType::Mkdir => Ok(RedoAction::Mkdir {
-            path: entry.destination.clone().ok_or_else(|| {
-                OpError::Journal(crate::error::JournalError::InvalidState(
-                    "mkdir has no destination".into(),
-                ))
-            })?,
-        }),
-    }
+    crate::journal::create_redo_action(entry)
 }
 
 /// Executes an undo action.
@@ -1281,6 +1319,18 @@ pub fn execute_undo(
                     backend.remove(&loc)?;
                 }
             }
+        }
+        UndoAction::UndoCopyReplace {
+            destination,
+            backup,
+        } => {
+            job.wait_while_paused();
+            if job.is_cancelled() {
+                return Err(OpError::Cancelled);
+            }
+            let dest_loc = Location::new(rfa_api::BackendId(1), destination.into_os_string());
+            let backup_loc = Location::new(rfa_api::BackendId(1), backup.into_os_string());
+            restore_backup(backend, &dest_loc, &backup_loc)?;
         }
         UndoAction::MoveBack { from, to } => {
             job.wait_while_paused();

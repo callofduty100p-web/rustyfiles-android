@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- RustyFiles mark: warm ivory folder with a bold R, centred in the
+         66dp adaptive-icon safe zone on the rust-orange background. -->
+    <path
+        android:fillColor="#FFD2B3"
+        android:pathData="M36,31 H46.5 C49.3,31 51.2,32.1 52.8,34.4 L54.6,37 H73 C76.3,37 79,39.7 79,43 V48 H29 V38 C29,34.1 32.1,31 36,31 Z" />
+    <path
+        android:fillColor="#FFF7F0"
+        android:pathData="M35.5,45 H72.5 C76.1,45 79,47.9 79,51.5 V71.5 C79,75.1 76.1,78 72.5,78 H35.5 C31.9,78 29,75.1 29,71.5 V51.5 C29,47.9 31.9,45 35.5,45 Z" />
+    <path
+        android:fillColor="#231A16"
+        android:fillType="evenOdd"
+        android:pathData="M41,51 H56.8 C62.6,51 66.5,54.1 66.5,58.5 C66.5,62.2 64.3,64.8 60.6,65.8 L67.5,73 H60.5 L54.5,66.4 H47 V73 H41 Z M47,56.4 V61.2 H55.9 C58.6,61.2 60.4,59.9 60.4,58.8 C60.4,57.7 58.6,56.4 55.9,56.4 Z" />
+</vector>
