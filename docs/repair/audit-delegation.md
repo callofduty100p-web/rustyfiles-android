@@ -20,8 +20,9 @@ Yes — no need to restart from scratch:
 
 ## Repair subagents launched (NVIDIA provider Nemotron 3.5 Super VL)
 
-Model for all: `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` (owner requested NVIDIA
-provider fallback after free-tier limits).
+Model updated by owner: all five resumed on **Nemotron 3.5 Lightning**
+(`nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`) after a brief pause/resume; same
+worktrees, branches, and full requirements. Strictly no local cargo/build/test commands.
 
 | Branch | Worktree | Scope |
 |---|---|---|
