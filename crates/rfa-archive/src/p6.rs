@@ -267,10 +267,11 @@ mod tests {
             .unwrap()
             .path
             .clone();
-        // Write limit of 10 bytes should truncate after 10 bytes.
+        // Write limit of 10 bytes should error (WriteBytes) because
+        // the contract errors on exceeding the limit, not truncate.
         let tiny = ArchiveLimits::default().with_write_bytes(10);
         let mut out = Vec::new();
-        let n = extract_entry_to_writer(
+        let err = extract_entry_to_writer(
             &dest,
             &want,
             &opts,
@@ -279,11 +280,23 @@ mod tests {
             &mut |_| {},
             &|| false,
         )
+        .unwrap_err();
+        assert!(err.to_string().contains("limit") || err.to_string().contains("exceed"));
+        // Also verify that with the default (unlimited) limit we can
+        // extract the full entry.
+        let mut out_full = Vec::new();
+        let n = extract_entry_to_writer(
+            &dest,
+            &want,
+            &opts,
+            &ArchiveLimits::default(),
+            &mut out_full,
+            &mut |_| {},
+            &|| false,
+        )
         .unwrap();
-        // Should have written at most 10 bytes (or until entry end if smaller).
-        assert!(n <= 10, "wrote {} bytes, expected <= 10", n);
-        // The output may be less than 10 if the entry is shorter, but not more.
-        assert!(out.len() <= 10, "vec len {} > 10", out.len());
+        assert_eq!(n as usize, out_full.len());
+        assert_eq!(out_full, b"hello archive p6");
         let _ = fs::remove_dir_all(&root);
     }
 }

@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
-use rfa_api::CancelToken;
+use rfa_api::{BackendId, CancelToken};
 use serde::{Deserialize, Serialize};
 
 /// File category used for storage breakdowns.
@@ -721,6 +721,19 @@ impl Analyzer {
             .map(|s| s.trim().to_lowercase())
             .collect();
 
+        // Dedupe nested roots: disable any root whose path is a subdirectory
+        // of another enabled root, to avoid double‑counting.
+        let root_configs: Vec<RootConfig> = roots
+            .iter()
+            .map(|p| RootConfig::new(IndexLocation::new(BackendId(0), p.clone())))
+            .collect();
+        dedupe_roots(root_configs.clone());
+        let enabled_roots: Vec<&RootConfig> = root_configs
+            .iter()
+            .filter(|rc| rc.enabled)
+            .map(|rc| rc as &RootConfig)
+            .collect();
+
         let mut state = ScanState {
             config: &self.config,
             cancel,
@@ -742,7 +755,7 @@ impl Analyzer {
             ..Default::default()
         };
 
-        for root in roots {
+        for root in enabled_roots {
             if cancel.is_cancelled() {
                 state.cancelled = true;
                 break;
