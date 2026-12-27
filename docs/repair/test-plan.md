@@ -1,5 +1,13 @@
 # RustyFiles Android — Repair Test Plan
 
+**Last updated:** 28 Dec 2026 (branch `repair/android-audit` @ `85ee983`; cloud-only verification per owner request due to phone heating).
+
+> **Current scope note:** Sections 1 and 2 record the 26–27 Dec physical-device baseline (historical).
+> Since then the branch adds worker-backed **read-only** real storage, real-file search engine (UI
+> wiring in progress), logo/branding, and engine fixes (SEC-1, BUG-2..6, DL-2). Physical device is
+> offline; verification runs through GitHub Actions (`Host Tests`, `Android Build Check`,
+> `Android APK`, manual `android-ui-smoke.yml`). No local `cargo` builds/tests are run.
+
 ## 1. Environment (verified Stage 1)
 
 | Item | Value |
@@ -53,8 +61,9 @@ Legend: **P** = physical device, **E** = Android 11 x86_64 emulator via GitHub A
 | Transfers (Ferry) | Layout, visibility segmented, peers, accept/decline | E verified rendering | Demo peers only |
 | Settings | Scroll, theme/density/sort/toggles, Manage connections → Remote | E verified rendering; P blocked | Theme toggle no visual effect (RFA-009) |
 | Remote | Screen layout, toggle, add connection, list | Not run | Suspected overflow (RFA-011) |
-| Storage permissions | Prompt/gate; MANAGE_EXTERNAL_STORAGE request; real listing | P confirmed missing | RFA-001 major gap |
-| File operations | Copy/Move/Rename/Delete/Trash/Compress/Extract, conflict handling | Source confirmed in-memory only | RFA-002; do not test on real files |
+| Storage permissions | Prompt/gate; MANAGE_EXTERNAL_STORAGE request; real listing | Gate + worker-backed read-only real listings implemented (`12ba480`); emulator/device verification pending | Real mode shows permission gate modal, real listings/stats/text preview; mutations blocked read-only |
+| Search | Query typing, filters, results, empty state | Engine implemented (`0342e75`); UI wiring via cloud subagent (`feat/rfa-ui-real-search`) pending | Real search bounded/cancellable; status/truncation feedback to verify after merge |
+| File operations | Copy/Move/Rename/Delete/Trash/Compress/Extract, conflict handling | Read-only in real mode (`12ba480`); engine DL-2 copy undo fixed (`71a5acf`) | Do not test mutations on real files; demo mode in-memory only |
 | Lifecycle | Background/foreground, process death, rotation, low memory | Partial | No crash on launch; input blocked for rotation tests |
 | Restart persistence | State/settings after force-stop | Source confirmed none | Demo re-seeds every launch |
 | Accessibility / UI tree | Element exposure | P verified limitation | Slint exposes only native frame in uiautomator |
@@ -79,9 +88,10 @@ Legend: **P** = physical device, **E** = Android 11 x86_64 emulator via GitHub A
 ## 6. Automated checks
 
 - Host CI (`Host Tests`): `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p rfa-net --features net`, release bench, `cargo deny check`, `cargo fmt --all -- --check`.
-- `Android Build Check`: workspace `cargo check` for `aarch64-linux-android`.
-- `Android APK`: cargo-ndk r30 release build of `rfa-ui` for arm64-v8a + x86_64, Gradle `assembleDebug`, APK verification (`aapt2 dump badging`, `.so` presence, SHA-256).
-- New local regression tests: `ui_guard_tests` in `crates/rfa-ui/src/lib.rs` (placeholder scan + required icons).
+- `Android Build Check`: workspace `cargo check` for `aarch64-linux-android` (+ `x86_64-linux-android`).
+- `Android APK`: cargo-ndk release build of `rfa-ui` for arm64-v8a + x86_64, single-library check (only `librfa_ui.so` in `jniLibs`), JNI export verification with `llvm-nm` (`android_main`, `JNI_OnLoad`, 8 `Java_dev_rustyfiles_android_Bridge_*` symbols), Gradle `assembleDebug`, APK verification, artifact upload.
+- Regression tests added on the branch: `ui_guard_tests` (placeholder scan + icons), real-mode helper/Unicode bulk-rename tests, `rfa-app` search tests (bounded/cancellable/worker), `rfa-archive` order-independent mtime test, `rfa-ops` DL-2 copy-undo tests, `rfa-thumb`/`rfa-core` BUG-10 panic-hardening tests (via subagent), `rfa-ui` real-search wiring tests (via subagent).
+- No local builds/tests on the phone (owner request, 28 Dec); coding subagents also verify through cloud CI.
 
 ## 7. Safety rules for this repair
 
