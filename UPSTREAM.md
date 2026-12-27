@@ -1,7 +1,7 @@
 # Upstream tracking
 
 This file records code copied or adapted from upstream projects, as required by
-`AGENTS.md` and `docs/AGENT_GUIDANCE.md` §3.5. Every entry must name the upstream
+`AGENTS.md`. Every entry must name the upstream
 repository, commit, upstream file, local file and the changes made.
 
 ## Upstream: gelenmedya/rustyfiles
