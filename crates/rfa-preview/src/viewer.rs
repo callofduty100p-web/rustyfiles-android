@@ -86,15 +86,16 @@ fn classify_extension(ext: &str) -> Option<ViewerKind> {
         "md" | "markdown" | "mdx" => ViewerKind::Markdown,
         "html" | "htm" | "xhtml" => ViewerKind::Html,
         // Source code and structured data.
-        "rs" | "py" | "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "c" | "h" | "cc" | "cpp"
-        | "cxx" | "hpp" | "java" | "kt" | "kts" | "go" | "dart" | "swift" | "php" | "rb"
-        | "lua" | "cs" | "r" | "scala" | "css" | "scss" | "sass" | "less" | "sh" | "bash"
-        | "zsh" | "bat" | "cmd" | "ps1" | "sql" | "json" | "jsonl" | "xml" | "yaml" | "yml"
-        | "toml" | "ini" | "cfg" | "conf" | "properties" | "env" | "diff" | "patch" | "tex"
-        | "latex" | "bib" => ViewerKind::Code,
+        "rs" | "py" | "js" | "jsx" | "mjs" | "cjs" | "tsx" | "c" | "h" | "cc" | "cpp" | "cxx"
+        | "hpp" | "java" | "kt" | "kts" | "go" | "dart" | "swift" | "php" | "rb" | "lua" | "cs"
+        | "r" | "scala" | "css" | "scss" | "sass" | "less" | "sh" | "bash" | "zsh" | "bat"
+        | "cmd" | "ps1" | "sql" | "json" | "jsonl" | "xml" | "yaml" | "yml" | "toml" | "ini"
+        | "cfg" | "conf" | "properties" | "env" | "diff" | "patch" | "tex" | "latex" | "bib" => {
+            ViewerKind::Code
+        }
         // Configuration/text formats shown by the text reader.
-        "txt" | "text" | "log" | "nfo" | "diz" | "srt" | "vtt" | "ass" | "ssa" | "csv"
-        | "tsv" | "gitignore" | "dockerfile" | "makefile" => match ext {
+        "txt" | "text" | "log" | "nfo" | "diz" | "srt" | "vtt" | "ass" | "ssa" | "csv" | "tsv"
+        | "gitignore" | "dockerfile" | "makefile" => match ext {
             "csv" | "tsv" => ViewerKind::Spreadsheet,
             _ => ViewerKind::Text,
         },
@@ -124,17 +125,27 @@ fn classify_extension(ext: &str) -> Option<ViewerKind> {
 }
 
 fn classify_mime(mime: &str) -> Option<ViewerKind> {
-    let mime = mime.split(';').next().unwrap_or(mime).trim().to_ascii_lowercase();
+    let mime = mime
+        .split(';')
+        .next()
+        .unwrap_or(mime)
+        .trim()
+        .to_ascii_lowercase();
     let kind = match mime.as_str() {
         "application/pdf" => ViewerKind::Pdf,
-        "application/zip" | "application/x-7z-compressed" | "application/x-tar"
-        | "application/gzip" | "application/x-xz" | "application/zstd" | "application/x-rar-compressed"
+        "application/zip"
+        | "application/x-7z-compressed"
+        | "application/x-tar"
+        | "application/gzip"
+        | "application/x-xz"
+        | "application/zstd"
+        | "application/x-rar-compressed"
         | "application/vnd.rar" => ViewerKind::Archive,
         "application/epub+zip" => ViewerKind::Ebook,
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        | "application/vnd.oasis.opendocument.text" | "application/rtf" | "text/rtf" => {
-            ViewerKind::Document
-        }
+        | "application/vnd.oasis.opendocument.text"
+        | "application/rtf"
+        | "text/rtf" => ViewerKind::Document,
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         | "application/vnd.oasis.opendocument.spreadsheet" => ViewerKind::Spreadsheet,
         "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -275,10 +286,16 @@ mod tests {
             detect("blob", b"\x89PNG\r\n\x1a\nrest", None),
             ViewerKind::Image
         );
-        assert_eq!(detect("blob.jpg", &[0xFF, 0xD8, 0xFF, 0xE0], None), ViewerKind::Image);
+        assert_eq!(
+            detect("blob.jpg", &[0xFF, 0xD8, 0xFF, 0xE0], None),
+            ViewerKind::Image
+        );
         assert_eq!(detect("blob", b"ID3\x04\0\0", None), ViewerKind::Audio);
         assert_eq!(detect("blob", b"OggS\0\x02", None), ViewerKind::Audio);
-        assert_eq!(detect("blob", &[0x1A, 0x45, 0xDF, 0xA3], None), ViewerKind::Video);
+        assert_eq!(
+            detect("blob", &[0x1A, 0x45, 0xDF, 0xA3], None),
+            ViewerKind::Video
+        );
     }
 
     #[test]
@@ -289,7 +306,10 @@ mod tests {
         assert_eq!(detect("deck.pptx", zip, None), ViewerKind::Presentation);
         assert_eq!(detect("book.epub", zip, None), ViewerKind::Ebook);
         assert_eq!(detect("bundle.zip", zip, None), ViewerKind::Archive);
-        assert_eq!(detect("blob", zip, Some("application/zip")), ViewerKind::Archive);
+        assert_eq!(
+            detect("blob", zip, Some("application/zip")),
+            ViewerKind::Archive
+        );
         assert_eq!(
             detect(
                 "blob",
@@ -311,7 +331,10 @@ mod tests {
         assert_eq!(detect("song.flac", b"", None), ViewerKind::Audio);
         assert_eq!(detect("clip.mkv", b"", None), ViewerKind::Video);
         assert_eq!(detect("pack.tar.zst", b"", None), ViewerKind::Archive);
-        assert_eq!(detect("README", b"", Some("text/markdown")), ViewerKind::Markdown);
+        assert_eq!(
+            detect("README", b"", Some("text/markdown")),
+            ViewerKind::Markdown
+        );
         assert_eq!(
             detect("photo.bin", b"", Some("image/jpeg")),
             ViewerKind::Image
@@ -323,12 +346,18 @@ mod tests {
         assert_eq!(detect("main.rs", b"fn main() {}", None), ViewerKind::Code);
         assert_eq!(detect("config.toml", b"", None), ViewerKind::Code);
         assert_eq!(detect("README.md", b"# Hi", None), ViewerKind::Markdown);
-        assert_eq!(detect("index.html", b"<html></html>", None), ViewerKind::Html);
+        assert_eq!(
+            detect("index.html", b"<html></html>", None),
+            ViewerKind::Html
+        );
         assert_eq!(detect("notes.txt", b"hello", None), ViewerKind::Text);
         assert_eq!(detect("README", b"plain text\n", None), ViewerKind::Text);
         assert_eq!(detect("empty", b"", None), ViewerKind::Text);
         // Binary content with no known type falls back to the hex viewer.
-        assert_eq!(detect("blob.bin", &[0, 1, 2, 3, 0xFF, 0xFE], None), ViewerKind::Hex);
+        assert_eq!(
+            detect("blob.bin", &[0, 1, 2, 3, 0xFF, 0xFE], None),
+            ViewerKind::Hex
+        );
         // Uppercase extensions are case-insensitive.
         assert_eq!(detect("PHOTO.JPG", b"", None), ViewerKind::Image);
     }
