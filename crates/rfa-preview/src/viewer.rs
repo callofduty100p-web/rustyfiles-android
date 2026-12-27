@@ -139,9 +139,8 @@ fn classify_mime(mime: &str) -> Option<ViewerKind> {
         | "application/vnd.oasis.opendocument.spreadsheet" => ViewerKind::Spreadsheet,
         "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         | "application/vnd.oasis.opendocument.presentation" => ViewerKind::Presentation,
-        "application/msword" | "application/vnd.ms-excel" | "application/vnd.ms-powerpoint" => {
-            ViewerKind::ExternalHandoff
-        }
+        "application/msword" | "application/vnd.ms-powerpoint" => ViewerKind::ExternalHandoff,
+        "application/vnd.ms-excel" => ViewerKind::Spreadsheet,
         "text/markdown" => ViewerKind::Markdown,
         "text/html" => ViewerKind::Html,
         "text/csv" | "text/tab-separated-values" => ViewerKind::Spreadsheet,
