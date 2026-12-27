@@ -31,7 +31,8 @@ pub use error::{invalid_name, map_io_error, map_saf_error, symlink_loop};
 pub use saf::{SafFs, decode_saf_location, encode_saf_location};
 pub use util::{child_location, validate_name};
 pub use volume_caps::{
-    MountState, SafeEjectIntent, VolumeCapabilities, VolumeCatalogue,
+    MountState, SafeEjectIntent, VolumeCapabilities, VolumeCapInfo, VolumeCatalogue,
+    VolumeCapabilityProvider, SafeEjectController,
 };
 pub use volume_stats::{VolumeStats, parse_dfn_line, volume_stats, volume_stats_from_blocks};
 pub use volumes::Volumes;

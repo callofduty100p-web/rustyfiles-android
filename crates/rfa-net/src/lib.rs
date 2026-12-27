@@ -55,7 +55,7 @@ mod ftp;
 pub use backend::{NetBackend, NetLocation, NetScheme};
 
 #[cfg(feature = "net")]
-pub use credentials::{AuthMethod, CredentialHandle, NetCredentials, SecretCredentials};
+pub use credentials::{AuthMethod, CredentialHandle, Keystore, NetCredentials, SecretCredentials};
 
 #[cfg(feature = "net")]
 pub use error::{NetError, NetResult};

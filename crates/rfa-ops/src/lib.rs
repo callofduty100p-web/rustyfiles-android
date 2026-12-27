@@ -24,7 +24,7 @@ mod operations;
 mod progress;
 mod trash;
 
-pub use conflict::{ConflictPlan, ConflictPolicy, ConflictResolver, generate_unique_name, resolve_conflict};
+pub use conflict::{ConflictPlan, ConflictPolicy, ConflictResolver, ConflictComparison, generate_unique_name, resolve_conflict, resolve_with_plan};
 pub use error::{ConflictError, JournalError, OpError, OpResult, TrashError};
 pub use jobs::{
     IoThrottle, OperationCenter, OperationCenterConfig, OperationErrorDetail, OperationDraft,

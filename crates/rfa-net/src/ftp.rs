@@ -24,7 +24,7 @@ use suppaftp::tokio::AsyncFtpStream;
 use suppaftp::types::FileType;
 
 use crate::NetLocation;
-use crate::credentials::NetCredentials;
+use crate::credentials::{NetCredentials, KeystoreNoAndroid};
 use crate::error::{NetError, NetResult};
 use rfa_api::{CancelToken, FsError, Kind, ListingSink, Meta, ReadAt, WriteAt};
 
@@ -38,22 +38,41 @@ const OPERATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// Each operation establishes its own connection (no persistent pool), which
 /// keeps the code simple and avoids holding the FTP stream across async
 /// boundaries. Connections are short-lived per operation.
-pub struct FtpBackend;
+///
+/// Credentials may be resolved inline or via an injected `KeystoreNoAndroid`
+/// (e.g. `InMemoryKeystore` for host tests, avoids `rfa-android` dependency).
+/// If no credentials are available, connection fails with `NetError::Keystore`.
+pub struct FtpBackend {
+    /// Optional keystore for credential retrieval. When `None`, only inline
+    /// credentials are supported; connection will fail if none are present.
+    keystore: Option<Arc<dyn KeystoreNoAndroid>>,
+}
 
 impl FtpBackend {
-    /// Create a new FTP backend.
+    /// Create a new FTP backend without a keystore (inline-only).
     pub fn new() -> Self {
-        Self
+        Self { keystore: None }
+    }
+
+    /// Create an FTP backend with a keystore for credential retrieval.
+    ///
+    /// The keystore must implement the `KeystoreNoAndroid` trait (e.g.
+    /// `InMemoryKeystore` for host tests, avoids `rfa-android` dependency).
+    pub fn with_keystore(keystore: Option<Arc<dyn KeystoreNoAndroid>>) -> Self {
+        Self { keystore }
     }
 
     /// Establish a new FTP/FTPS connection for the given location.
     ///
-    /// Performs a real TCP connect and `suppaftp` login. Only plain FTP and
-    /// password auth are wired; FTPS implicit-TLS upgrade is reported as a
-    /// clear gap (see `connect`).
-    async fn connect(loc: &NetLocation) -> NetResult<FtpConnection> {
+    /// Performs a real TCP connect and `suppaftp` login. Credentials are resolved
+    /// preferring:
+    /// 1. Inline password secret supplied with the credentials.
+    /// 2. Stored credential handle retrieved from the injected keystore.
+    /// 3. Failure if no credentials available.
+    async fn connect(&self, loc: &NetLocation) -> NetResult<FtpConnection> {
         let credentials = loc.credentials();
-        let (username, password) = Self::resolve_credentials(credentials)?;
+        let (username, password) =
+            FtpBackend::resolve_credentials(credentials, self.keystore.as_ref())?;
 
         let addr = format!("{}:{}", loc.host(), loc.port());
 
@@ -81,8 +100,17 @@ impl FtpBackend {
         Ok(FtpConnection { stream })
     }
 
-    /// Resolve credentials from handle or inline secret.
-    fn resolve_credentials(credentials: &NetCredentials) -> NetResult<(String, String)> {
+    /// Resolve credentials from handle, inline secret, or keystore.
+    ///
+    /// Order of preference:
+    /// 1. Inline password secret supplied with the credentials.
+    /// 2. Stored credential handle retrieved from keystore via
+    ///    `FtpBackend::resolve_credentials_with_keystore`.
+    /// 3. Error: no credentials available.
+    fn resolve_credentials(
+        credentials: &NetCredentials,
+        keystore: Option<&dyn KeystoreNoAndroid>,
+    ) -> NetResult<(String, String)> {
         let username = credentials
             .handle
             .as_ref()
@@ -90,14 +118,28 @@ impl FtpBackend {
             .unwrap_or("")
             .to_string();
 
+        // 1. Inline password secret takes priority.
         if let Some(secret) = &credentials.inline_secret
             && secret.is_password()
         {
             return Ok((username, secret.get_password().unwrap_or("").to_string()));
         }
 
+        // 2. Try keystore retrieval if a handle is available and a keystore
+        //    provider is injected.
+        if let Some(handle) = &credentials.handle {
+            if let Some(ks) = keystore {
+                if let Ok(secret) = ks.retrieve(&handle.id) {
+                    if secret.is_password() {
+                        return Ok((username, secret.get_password().unwrap_or("").to_string()));
+                    }
+                }
+            }
+        }
+
+        // 3. No credentials available.
         Err(NetError::Keystore(
-            "no inline password credentials; keystore retrieval not yet implemented".into(),
+            "no inline password credentials and keystore retrieval returned no secret".into(),
         ))
     }
 
@@ -479,7 +521,8 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let result = rt.block_on(FtpBackend::connect(&loc));
+        let backend = FtpBackend::new();
+        let result = rt.block_on(FtpBackend::connect(&backend, &loc));
         assert!(result.is_err(), "expected a connection error",);
         match result.unwrap_err() {
             NetError::Connection(_) | NetError::Authentication(_) => {}
