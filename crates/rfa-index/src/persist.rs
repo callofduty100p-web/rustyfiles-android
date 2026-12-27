@@ -24,8 +24,10 @@
 //!   name_count: u32
 //!   name_offsets: [u32; name_count] (offsets into string data)
 //!   string_data: [u8; names_bytes] (concatenated UTF-8 names)
-//! ROOTS SECTION (root_count * (8 + 8 + path_len), 8-byte aligned)
-//!   for each root: backend_id (u16), reserved (u16), path_len (u32), path_bytes, mtime_ms (i64), mtime_ns (i128)
+//! ROOTS SECTION (variable, 8-byte aligned)
+//!   root_count: u32
+//!   for each root: backend_id (u16), flags (u16, bit 0 = enabled),
+//!                  path_len (u32), path_bytes, mtime_ms (i64), mtime_ns (i128)
 //! ```
 
 use std::fs::{self, File, OpenOptions};
@@ -36,7 +38,9 @@ use std::sync::Arc;
 use xxhash_rust::xxh64::xxh64;
 
 use crate::index::NameIndex;
-use crate::types::{IndexFlags, NameId, NodeId, RootConfig};
+use crate::types::{
+    IndexFlags, IndexLocation, NameId, NodeId, RootConfig, SerBackendId,
+};
 
 /// Magic bytes for the index file.
 pub const MAGIC: [u8; 8] = *b"RFAIDX01";
@@ -267,6 +271,8 @@ struct ValidatedLayout {
     name_count: usize,
     strings_start: usize,
     names_bytes: usize,
+    roots_offset: usize,
+    root_count: usize,
 }
 
 fn validate_layout(header: &IndexHeader, data: &[u8]) -> Result<ValidatedLayout, PersistError> {
@@ -328,6 +334,30 @@ fn validate_layout(header: &IndexHeader, data: &[u8]) -> Result<ValidatedLayout,
     if strings_end > data_len {
         return Err(PersistError::Truncated);
     }
+    let roots_offset = checked_align_up(strings_end, SECTION_ALIGN).ok_or(PersistError::Truncated)?;
+    let roots_count_end = roots_offset
+        .checked_add(4)
+        .ok_or(PersistError::Truncated)?;
+    if roots_count_end > data_len {
+        return Err(PersistError::Truncated);
+    }
+    let stored_root_count = u32::from_le_bytes(
+        data[roots_offset..roots_count_end]
+            .try_into()
+            .map_err(|_| PersistError::Truncated)?,
+    ) as usize;
+    let root_count = header.root_count as usize;
+    if stored_root_count != root_count {
+        return Err(PersistError::InvalidRootData(format!(
+            "root count mismatch: header {root_count}, section {stored_root_count}"
+        )));
+    }
+    // Minimum root entry: backend u16 + flags u16 + path_len u32 + mtime i64 + mtime_ns i128.
+    const MIN_ROOT_ENTRY: usize = 8 + 8 + 16;
+    let max_roots = data_len.saturating_sub(roots_count_end) / MIN_ROOT_ENTRY;
+    if root_count > max_roots {
+        return Err(PersistError::Truncated);
+    }
     Ok(ValidatedLayout {
         nodes_offset,
         entry_count,
@@ -335,6 +365,8 @@ fn validate_layout(header: &IndexHeader, data: &[u8]) -> Result<ValidatedLayout,
         name_count,
         strings_start,
         names_bytes,
+        roots_offset,
+        root_count,
     })
 }
 
@@ -346,6 +378,30 @@ pub(crate) struct ParsedIndex {
     pub flags: Vec<IndexFlags>,
     pub name_offsets: Vec<u32>,
     pub name_strings: Arc<str>,
+    pub roots: Vec<RootConfig>,
+}
+
+#[cfg(unix)]
+fn path_to_bytes(path: &Path) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    path.as_os_str().as_bytes().to_vec()
+}
+
+#[cfg(not(unix))]
+fn path_to_bytes(path: &Path) -> Vec<u8> {
+    path.to_string_lossy().into_owned().into_bytes()
+}
+
+#[cfg(unix)]
+fn path_from_bytes(bytes: &[u8]) -> Result<PathBuf, PersistError> {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt;
+    Ok(PathBuf::from(OsString::from_vec(bytes.to_vec())))
+}
+
+#[cfg(not(unix))]
+fn path_from_bytes(bytes: &[u8]) -> Result<PathBuf, PersistError> {
+    Ok(PathBuf::from(String::from_utf8_lossy(bytes).into_owned()))
 }
 
 pub(crate) fn parse_index(data: &[u8]) -> Result<ParsedIndex, PersistError> {
@@ -415,6 +471,61 @@ pub(crate) fn parse_index(data: &[u8]) -> Result<ParsedIndex, PersistError> {
         }
     }
 
+    let mut roots = Vec::with_capacity(layout.root_count);
+    let mut off = layout.roots_offset + 4;
+    for _ in 0..layout.root_count {
+        let header_end = off.checked_add(8).ok_or(PersistError::Truncated)?;
+        if header_end > data.len() {
+            return Err(PersistError::Truncated);
+        }
+        let backend = u16::from_le_bytes(
+            data[off..off + 2]
+                .try_into()
+                .map_err(|_| PersistError::Truncated)?,
+        );
+        let root_flags = u16::from_le_bytes(
+            data[off + 2..off + 4]
+                .try_into()
+                .map_err(|_| PersistError::Truncated)?,
+        );
+        let path_len = u32::from_le_bytes(
+            data[off + 4..off + 8]
+                .try_into()
+                .map_err(|_| PersistError::Truncated)?,
+        ) as usize;
+        off = header_end;
+        let path_end = off
+            .checked_add(path_len)
+            .ok_or(PersistError::Truncated)?;
+        if path_end > data.len() {
+            return Err(PersistError::Truncated);
+        }
+        let path = path_from_bytes(&data[off..path_end])?;
+        off = path_end;
+        let mtime_end = off.checked_add(24).ok_or(PersistError::Truncated)?;
+        if mtime_end > data.len() {
+            return Err(PersistError::Truncated);
+        }
+        let mtime_ms = i64::from_le_bytes(
+            data[off..off + 8]
+                .try_into()
+                .map_err(|_| PersistError::Truncated)?,
+        );
+        let mut ns_bytes = [0u8; 16];
+        ns_bytes.copy_from_slice(&data[off + 8..off + 24]);
+        let mtime_ns = i128::from_le_bytes(ns_bytes);
+        off = mtime_end;
+        roots.push(RootConfig {
+            location: IndexLocation {
+                backend: SerBackendId(backend),
+                path,
+            },
+            enabled: (root_flags & 1) != 0,
+            last_mtime_ms: mtime_ms,
+            last_mtime_ns: mtime_ns,
+        });
+    }
+
     Ok(ParsedIndex {
         header,
         parents,
@@ -422,6 +533,7 @@ pub(crate) fn parse_index(data: &[u8]) -> Result<ParsedIndex, PersistError> {
         flags,
         name_offsets,
         name_strings,
+        roots,
     })
 }
 
@@ -459,6 +571,13 @@ pub enum PersistError {
     Utf8(#[from] std::str::Utf8Error),
 }
 
+/// Index loaded together with its persisted root configuration.
+#[derive(Clone, Debug)]
+pub struct LoadedIndex {
+    pub index: NameIndex,
+    pub roots: Vec<RootConfig>,
+}
+
 /// Handles saving and loading the index to/from disk.
 pub struct IndexPersistence;
 
@@ -468,9 +587,19 @@ impl IndexPersistence {
     /// and renamed over the destination. A failed save never truncates an
     /// existing index file (BUG-9).
     pub fn save(index: &NameIndex, path: &Path) -> Result<(), PersistError> {
+        Self::save_with_roots(index, &[], path)
+    }
+
+    /// Saves the index and its root configurations atomically.
+    pub fn save_with_roots(
+        index: &NameIndex,
+        roots: &[RootConfig],
+        path: &Path,
+    ) -> Result<(), PersistError> {
         let now = crate::current_time_ms();
-        let roots: Vec<RootConfig> = Vec::new();
-        let mut header = IndexHeader::new(index, &roots, now, now);
+        let root_count = u32::try_from(roots.len()).map_err(|_| PersistError::Truncated)?;
+        let mut header = IndexHeader::new(index, roots, now, now);
+        header.root_count = root_count;
         let mut buf: Vec<u8> = Vec::new();
 
         header.write(&mut buf)?;
@@ -511,7 +640,19 @@ impl IndexPersistence {
         let roots_aligned =
             checked_align_up(buf.len(), SECTION_ALIGN).ok_or(PersistError::Truncated)?;
         buf.resize(roots_aligned, 0);
-        buf.extend_from_slice(&0u32.to_le_bytes()); // root_count = 0 in v1
+        buf.extend_from_slice(&root_count.to_le_bytes());
+        for root in roots {
+            buf.extend_from_slice(&root.location.backend.0.to_le_bytes());
+            let root_flags: u16 = if root.enabled { 1 } else { 0 };
+            buf.extend_from_slice(&root_flags.to_le_bytes());
+            let path_bytes = path_to_bytes(&root.location.path);
+            let path_len =
+                u32::try_from(path_bytes.len()).map_err(|_| PersistError::Truncated)?;
+            buf.extend_from_slice(&path_len.to_le_bytes());
+            buf.extend_from_slice(&path_bytes);
+            buf.extend_from_slice(&root.last_mtime_ms.to_le_bytes());
+            buf.extend_from_slice(&root.last_mtime_ns.to_le_bytes());
+        }
 
         // Checksum covers every byte after the checksum field (offset 60..).
         let checksum_start = 8 + 4 * 7 + 8 * 2 + 8;
@@ -549,6 +690,11 @@ impl IndexPersistence {
     /// Loads the index from a file. All counts and offsets are validated
     /// against the file length before any allocation or slicing (BUG-3).
     pub fn load(path: &Path) -> Result<NameIndex, PersistError> {
+        Ok(Self::load_with_roots(path)?.index)
+    }
+
+    /// Loads the index together with its persisted root configuration.
+    pub fn load_with_roots(path: &Path) -> Result<LoadedIndex, PersistError> {
         let mut file = File::open(path)?;
         let mut data = Vec::new();
         file.read_to_end(&mut data)?;
@@ -576,13 +722,16 @@ impl IndexPersistence {
             .filter(|(_, f)| !f.is_removed())
             .count() as u32;
 
-        Ok(NameIndex {
-            parents: parsed.parents,
-            name_ids: parsed.name_ids,
-            flags: parsed.flags,
-            names,
-            name_to_id,
-            valid_count,
+        Ok(LoadedIndex {
+            index: NameIndex {
+                parents: parsed.parents,
+                name_ids: parsed.name_ids,
+                flags: parsed.flags,
+                names,
+                name_to_id,
+                valid_count,
+            },
+            roots: parsed.roots,
         })
     }
 }
@@ -599,7 +748,7 @@ pub fn current_time_ms() -> i64 {
 mod tests {
     use super::*;
     use crate::index::NameIndex;
-    use crate::types::{IndexFlags, ROOT_NODE_ID};
+    use crate::types::{IndexFlags, IndexLocation, ROOT_NODE_ID, SerBackendId};
     use tempfile::tempdir;
 
     #[test]
@@ -776,5 +925,79 @@ mod tests {
             .filter(|n| n.contains(".tmp-"))
             .collect();
         assert!(leftovers.is_empty(), "leftover temp files: {leftovers:?}");
+    }
+
+    #[test]
+    fn roots_roundtrip_and_malformed_root_sections_are_rejected() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("roots.rfidx");
+        let mut idx = NameIndex::new();
+        let name = idx.intern_name("file.txt");
+        idx.add_node(ROOT_NODE_ID, name, IndexFlags::default());
+        let roots = vec![
+            RootConfig {
+                location: IndexLocation {
+                    backend: SerBackendId(7),
+                    path: std::path::PathBuf::from("/storage/emulated/0"),
+                },
+                enabled: true,
+                last_mtime_ms: 111,
+                last_mtime_ns: 222,
+            },
+            RootConfig {
+                location: IndexLocation {
+                    backend: SerBackendId(3),
+                    path: std::path::PathBuf::from("/sdcard/\u{00dc}n\u{00ef}code"),
+                },
+                enabled: false,
+                last_mtime_ms: -5,
+                last_mtime_ns: -9,
+            },
+        ];
+        idx.save_with_roots(&path, &roots).unwrap();
+        let loaded = NameIndex::load_with_roots(&path).unwrap();
+        assert_eq!(loaded.index.len(), idx.len());
+        assert_eq!(loaded.index.valid_len(), idx.valid_len());
+        assert_eq!(loaded.roots.len(), 2);
+        assert_eq!(loaded.roots[0].location.backend, SerBackendId(7));
+        assert_eq!(
+            loaded.roots[0].location.path,
+            std::path::PathBuf::from("/storage/emulated/0")
+        );
+        assert!(loaded.roots[0].enabled);
+        assert_eq!(loaded.roots[0].last_mtime_ms, 111);
+        assert_eq!(loaded.roots[0].last_mtime_ns, 222);
+        assert_eq!(loaded.roots[1].location.backend, SerBackendId(3));
+        assert_eq!(
+            loaded.roots[1].location.path,
+            std::path::PathBuf::from("/sdcard/\u{00dc}n\u{00ef}code")
+        );
+        assert!(!loaded.roots[1].enabled);
+        assert_eq!(loaded.roots[1].last_mtime_ms, -5);
+        assert_eq!(loaded.roots[1].last_mtime_ns, -9);
+        // Legacy load still returns just the index.
+        let index_only = NameIndex::load(&path).unwrap();
+        assert_eq!(index_only.len(), idx.len());
+
+        // Saving without roots stores an empty roots list.
+        let no_roots_path = dir.path().join("noroots.rfidx");
+        idx.save(&no_roots_path).unwrap();
+        let no_roots = IndexPersistence::load_with_roots(&no_roots_path).unwrap();
+        assert!(no_roots.roots.is_empty());
+
+        // Header root_count larger than stored section count is rejected.
+        let bytes = fs::read(&path).unwrap();
+        let mut bad = bytes.clone();
+        bad[32..36].copy_from_slice(&999u32.to_le_bytes());
+        let bad = resign(bad);
+        assert!(parse_index(&bad).is_err());
+
+        // Truncated root entry is rejected (checksum resealed so bounds must catch it).
+        let mut truncated = bytes[..bytes.len() - 5].to_vec();
+        // Recompute checksum over the now-shortened payload.
+        let checksum_start = 8 + 4 * 7 + 8 * 2 + 8;
+        let checksum = xxh64(&truncated[checksum_start..], 0);
+        truncated[checksum_start - 8..checksum_start].copy_from_slice(&checksum.to_le_bytes());
+        assert!(parse_index(&truncated).is_err());
     }
 }

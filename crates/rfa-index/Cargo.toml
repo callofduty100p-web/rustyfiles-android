@@ -22,6 +22,12 @@ parking_lot = "0.12"
 xxhash-rust = { version = "0.8", default-features = false, features = ["xxh64"] }
 # thiserror for error types
 thiserror = "1"
+# BLAKE3 streaming content hashing for duplicate detection (already in workspace lock)
+blake3 = { version = "1", default-features = false, features = ["std"] }
+# Simple regex support for the P5 search query engine (already in workspace lock)
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
+# Bounded image decoding for the similar-image pHash skeleton (already in workspace lock)
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 
 [dev-dependencies]
 rfa-mock = { path = "../rfa-mock", default-features = false }
