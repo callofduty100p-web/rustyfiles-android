@@ -80,7 +80,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 // ---------------------------------------------------------------------
 
 fn is_hex(b: u8) -> bool {
-    matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F')
+    b.is_ascii_hexdigit()
 }
 
 fn hex_val(b: u8) -> u8 {
@@ -310,10 +310,7 @@ pub fn validate_filename(filename: &str) -> bool {
         return false;
     }
     let bytes = filename.as_bytes();
-    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-        return false;
-    }
-    true
+    !(bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':')
 }
 
 // ---------------------------------------------------------------------
@@ -1129,17 +1126,17 @@ fn parse_boundary(content_type: &str) -> Result<String, UploadError> {
         ));
     }
     for part in parts.iter().skip(1) {
-        if let Some((key, raw)) = part.split_once('=') {
-            if key.trim().eq_ignore_ascii_case("boundary") {
-                let boundary = unquote_param(raw);
-                if boundary.is_empty()
-                    || boundary.len() > MAX_BOUNDARY_LEN
-                    || boundary.chars().any(|c| c.is_control() || c == ' ')
-                {
-                    return Err(UploadError::BadRequest("Invalid multipart boundary".into()));
-                }
-                return Ok(boundary);
+        if let Some((key, raw)) = part.split_once('=')
+            && key.trim().eq_ignore_ascii_case("boundary")
+        {
+            let boundary = unquote_param(raw);
+            if boundary.is_empty()
+                || boundary.len() > MAX_BOUNDARY_LEN
+                || boundary.chars().any(|c| c.is_control() || c == ' ')
+            {
+                return Err(UploadError::BadRequest("Invalid multipart boundary".into()));
             }
+            return Ok(boundary);
         }
     }
     Err(UploadError::BadRequest(
@@ -1494,7 +1491,7 @@ impl HttpReceiver {
         let lan_mode = bind_addr == "0.0.0.0";
         let loopback = bind_addr == "127.0.0.1" || bind_addr == "localhost" || bind_addr == "::1";
         let session = PairingSession::new()?;
-        let mut this = Self {
+        let this = Self {
             listener: Arc::new(Mutex::new(Some(listener))),
             session: Arc::new(Mutex::new(session)),
             port: actual_port,
@@ -1694,7 +1691,7 @@ fn token_page(
     let addr_html = escape_html(addr);
     let action_token = supplied_token
         .filter(|t| !t.is_empty())
-        .map(|t| escape_html(t))
+        .map(escape_html)
         .unwrap_or_else(|| {
             if peer_is_loopback {
                 token_html.clone()
