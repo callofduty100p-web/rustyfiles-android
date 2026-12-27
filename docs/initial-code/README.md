@@ -24,9 +24,12 @@ an error report for the next agent to fix. No refactoring phases from §9 are st
 | `rfa-vault` vault/backup/sync (P13) | `feat/init-vault-backup` | `rustyfiles-wt/init-vault` | subagent running |
 | Real search UI wiring (existing PR #3) | `feat/rfa-ui-real-search` | `rustyfiles-wt/ui-search` | subagent fixing 2 failing tests |
 
-> Retry note: five subagents (smooth-scrolling UI, archive, PR #3 search UI, net/transfer,
-> Android platform) hit the plan's concurrent-request limit on DeepSeek and were relaunched
-> on **Nemotron 3.5 Lightning** (`tokens/nvidia/nemotron-3.5-lightning-free`).
+> Retry note: subagents hitting the plan's concurrent-request limit are relaunched on
+> fallback models instead of DeepSeek. Per owner instruction, future failed subagents use
+> **Nemotron 3.5 Super VL** (`opencode/nemotron-3.5-super-vl-free`). The first retries
+> (smooth-scrolling UI, archive, PR #3 search UI, Android platform, ops/fs) used Nemotron
+> 3.5 Lightning (`tokens/nvidia/nemotron-3.5-lightning-free`); net/transfer was relaunched
+> on `opencode/nemotron-3.5-lightning-free`.
 
 ## Lead integration work (`feat/prompt-initial`)
 
