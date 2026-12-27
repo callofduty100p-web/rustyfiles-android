@@ -52,16 +52,40 @@ public final class Bridge {
         if (intent == null) return;
         String action = intent.getAction();
         Uri uri = null;
+        String mime = null;
         if (Intent.ACTION_VIEW.equals(action)) {
             uri = intent.getData();
+            // Handle ClipData for VIEW (e.g. multi-file share)
+            if (uri == null && intent.getClipData() != null) {
+                uri = intent.getClipData().getItemAt(0).getUri();
+            }
         } else if (Intent.ACTION_SEND.equals(action)) {
+            // Handle EXTRA_STREAM first (for files)
             try { uri = intent.getParcelableExtra(Intent.EXTRA_STREAM); }
             catch (RuntimeException ignored) { }
+            // Handle ClipData for SEND
+            if (uri == null && intent.getClipData() != null) {
+                uri = intent.getClipData().getItemAt(0).getUri();
+            }
+            // Handle EXTRA_TEXT
+            if (uri == null) {
+                Object textExtra = intent.getSerializableExtra(Intent.EXTRA_TEXT);
+                if (textExtra instanceof String) {
+                    // For text-only shares, we can't directly get a URI;
+                    // the Rust side will need to handle this via other means.
+                    pendingIntentUri = null;
+                    pendingIntentMime = "text/plain";
+                    return;
+                }
+            }
         }
         if (uri != null) {
             pendingIntentUri = uri.toString();
-            String mime = intent.getType();
+            mime = intent.getType();
             pendingIntentMime = mime == null ? "*/*" : mime;
+        } else {
+            pendingIntentUri = "";
+            pendingIntentMime = "";
         }
     }
     public static String takePendingIntentUri() {

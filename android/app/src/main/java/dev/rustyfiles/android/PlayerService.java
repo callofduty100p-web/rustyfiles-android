@@ -6,13 +6,13 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
-import android.media.MediaMetadata;
 import android.media.MediaPlayer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
+import android.view.View;
 
 /**
  * Foreground media playback service skeleton with MediaSession notification controls.
@@ -62,11 +62,30 @@ public class PlayerService extends Service {
         if (intent != null && intent.getStringExtra(PlayerActivity.EXTRA_TITLE) != null) {
             title = intent.getStringExtra(PlayerActivity.EXTRA_TITLE);
         }
-        startForeground(NOTIFICATION_ID, buildNotification());
+        // API 34+ requires explicit foreground service type when calling startForeground
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKES) {
+            Notification notification = new Notification.Builder(this, CHANNEL_ID)
+                    .setForegroundServiceType(Notification.FOREGROUND_SERVICE_MEDIA_PLAYBACK)
+                    .setContentTitle(title)
+                    .setSmallIcon(android.R.drawable.ic_media_play)
+                    .setContentIntent(buildNotificationContentIntent())
+                    .setOngoing(true)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .build();
+            startForeground(NOTIFICATION_ID, notification);
+        } else {
+            startForeground(NOTIFICATION_ID, buildNotification());
+        }
         if (uri != null) {
             prepare(Uri.parse(uri));
         }
         return START_NOT_STICKY;
+    }
+
+    private PendingIntent buildNotificationContentIntent() {
+        Intent open = new Intent(this, PlayerActivity.class);
+        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        return PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void prepare(Uri uri) {
