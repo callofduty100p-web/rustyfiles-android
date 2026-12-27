@@ -356,7 +356,6 @@ pub struct PairingSession {
     pub receiver_addr: String,
     pub sender_addr: Option<String>,
     pub progress: TransferProgress,
-    created_at: u64,
     pub completed: bool,
 }
 
@@ -367,7 +366,6 @@ impl PairingSession {
             receiver_addr: String::new(),
             sender_addr: None,
             progress: TransferProgress::new(),
-            created_at: now_micros()?,
             completed: false,
         })
     }
@@ -378,7 +376,6 @@ impl PairingSession {
             receiver_addr,
             sender_addr: None,
             progress: TransferProgress::new(),
-            created_at: now_micros()?,
             completed: false,
         })
     }
@@ -417,9 +414,6 @@ impl PairingSession {
         self.completed = true;
     }
 
-    pub(crate) fn created_at(&self) -> u64 {
-        self.created_at
-    }
 }
 
 // ---------------------------------------------------------------------
@@ -589,7 +583,6 @@ impl fmt::Display for HttpResponse {
 struct RequestHead {
     method: String,
     target: String,
-    version: String,
     headers: Vec<(String, String)>,
     peer: SocketAddr,
 }
@@ -704,7 +697,6 @@ fn read_request_head(
             return Ok(Some(RequestHead {
                 method,
                 target,
-                version,
                 headers,
                 peer,
             }));
@@ -1968,10 +1960,7 @@ fn route_request(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn test_session() -> Arc<Mutex<PairingSession>> {
-        Arc::new(Mutex::new(PairingSession::new().unwrap()))
-    }
+    use std::io::{Read as _, Write as _};
 
     #[test]
     fn token_has_128_bits_and_expires() {

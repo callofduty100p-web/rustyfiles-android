@@ -321,11 +321,11 @@ pub fn compare_entries(
         dest_size: dest_meta.len(),
         source_modified_ms: source_meta
             .modified()
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64)
+            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as i64)
             .unwrap_or(0),
         dest_modified_ms: dest_meta
             .modified()
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64)
+            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as i64)
             .unwrap_or(0),
         source_kind,
         dest_kind,

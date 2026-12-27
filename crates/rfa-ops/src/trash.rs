@@ -42,6 +42,36 @@ pub struct Trash {
     cached_count: Arc<Mutex<Option<usize>>>,
 }
 
+/// Renames `from` to `to` only if `to` does not already exist. Atomic on Unix
+/// via `renameat2(RENAME_NOREPLACE)` so a concurrent creator can never be
+/// overwritten (BUG-4).
+#[cfg(unix)]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    rustix::fs::renameat_with(
+        rustix::fs::CWD,
+        from,
+        rustix::fs::CWD,
+        to,
+        rustix::fs::RenameFlags::NOREPLACE,
+    )
+    .map_err(|errno| std::io::Error::from_raw_os_error(errno.raw_os_error()))
+}
+
+#[cfg(not(unix))]
+fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
+    if fs::symlink_metadata(to).is_ok() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "destination exists",
+        ));
+    }
+    fs::rename(from, to)
+}
+
+fn path_exists_nofollow(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
+}
+
 impl Trash {
     /// Creates a new trash manager for the given volume root.
     /// The trash folder will be at `<volume_root>/.Trash-<uid>/` on Linux/Android
@@ -424,6 +454,12 @@ impl Trash {
         }
         self.invalidate_count();
         Ok(count)
+    }
+
+    /// Gets the total size of trash in bytes.
+    pub fn total_size(&self) -> OpResult<u64> {
+        let entries = self.list_entries()?;
+        Ok(entries.iter().map(|e| e.size).sum())
     }
 
     /// Empty the trash while preserving entries matching `policy.excluded_paths`.
