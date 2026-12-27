@@ -24,6 +24,10 @@ an error report for the next agent to fix. No refactoring phases from §9 are st
 | `rfa-vault` vault/backup/sync (P13) | `feat/init-vault-backup` | `rustyfiles-wt/init-vault` | subagent running |
 | Real search UI wiring (existing PR #3) | `feat/rfa-ui-real-search` | `rustyfiles-wt/ui-search` | subagent fixing 2 failing tests |
 
+> Retry note: five subagents (smooth-scrolling UI, archive, PR #3 search UI, net/transfer,
+> Android platform) hit the plan's concurrent-request limit on DeepSeek and were relaunched
+> on **Nemotron 3.5 Lightning** (`tokens/nvidia/nemotron-3.5-lightning-free`).
+
 ## Lead integration work (`feat/prompt-initial`)
 
 - `docs/refactoring/MASTER_PROMPT.md`: added explicit **Smooth scrolling** feature section
