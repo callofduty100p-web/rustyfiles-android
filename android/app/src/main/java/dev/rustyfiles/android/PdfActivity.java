@@ -9,9 +9,9 @@ import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.view.ViewGroup;
 import android.widget.*;
+import android.content.ContentResolver;
 import android.content.Intent;
-import android.widget.LinearLayout.LayoutParams;
-import android.widget.Gravity;
+import android.view.Gravity;
 
 /**
  * PDF page viewer skeleton using PdfRenderer: renders the visible page (first page
@@ -225,12 +225,7 @@ public class PdfActivity extends Activity {
     private void open(Uri uri) {
         ensureUriPermission(uri);
         try {
-            // Take persistable URI permission for content URIs (API 19+)
             ContentResolver resolver = getContentResolver();
-            if ("content".equals(uri.getScheme())) {
-                resolver.takePersistableUriPermission(uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            }
             descriptor = resolver.openFileDescriptor(uri, "r");
             if (descriptor == null) {
                 showError("No file descriptor for URI: " + uri);
