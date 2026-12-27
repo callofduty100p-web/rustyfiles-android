@@ -14,7 +14,7 @@ an error report for the next agent to fix. No refactoring phases from §9 are st
 |---|---|---|---|
 | Lead integration | `feat/prompt-initial` | `rustyfiles-wt/prompt-initial` | local lead work in progress |
 | Smooth scrolling UI (virtualized `ListView`, settings) | `feat/init-ui-smooth-scroll` | `rustyfiles-wt/init-ui` | subagent running |
-| `rfa-docs` streaming readers (P8) | `feat/init-rfa-docs` | `rustyfiles-wt/init-docs` | subagent running |
+| `rfa-docs` streaming readers (P8) | `feat/init-rfa-docs` | `rustyfiles-wt/init-docs` | done & pushed @ `a953753` (not yet verified) |
 | `rfa-index` search/analyzer/duplicates/cleanup (P5) | `feat/init-index-tools` | `rustyfiles-wt/init-search` | done & pushed @ `d254b93` (not yet verified) |
 | `rfa-preview` + `rfa-thumb` (P4/P7) | `feat/init-preview-thumb` | `rustyfiles-wt/init-preview` | subagent running |
 | `rfa-ops` + `rfa-fs` operation center/trash/volumes (P1/P2) | `feat/init-ops-fs` | `rustyfiles-wt/init-ops` | subagent running |
