@@ -1,57 +1,46 @@
 # RustyFiles Android — Repair Progress
 
+**Last updated:** 28 Dec 2026.
+
 ## Current status
 
-- **Stage:** Stage 8 repair loop paused for device settings + build approval; documentation updated through Stage 7/10 draft.
-- **Branch:** `repair/android-audit` (created from `main` `4008522`; local only, not pushed).
-- **Working tree:** local uncommitted changes:
-  - `crates/rfa-ui/ui/icons.slint` — added missing `layers` and `history` icons.
-  - `scripts/gen-icons.mjs` — added icons to list; fixed leading relative `m` path merge bug.
-  - `crates/rfa-ui/src/lib.rs` — added `ui_guard_tests` regression tests.
-  - `crates/rfa-ui/ui/browser.slint` — fixed `SelectionAction` horizontal layout/centering found in `4008522` smoke (only Copy was visible).
-  - `docs/repair/` — repair docs/evidence (new).
-- **Device:** wireless ADB connected (`192.168.0.153:43937`, Redmi Note 8 Pro, Android 11, 1080×2340, density 440).
-- **Installed app:** `dev.rustyfiles.android` versionCode 2 / `0.1.0-wp9-ui`, SHA-256 `8fa356c0…9b95d3` = release `v0.1.0-wp9-ui-debug` from commit `a69d1fb` (old; does not include browser 827d6b9 / preview 2c5e466 / selection 4008522 fixes).
-- **Latest source build:** commit `4008522` — Host Tests, Android Build Check, Android APK all succeeded on GitHub Actions (runs 51939995556 / 51939995646 / 51939995625); APK artifact downloaded (SHA-256 `464c2a71…46d00`).
-- **Latest emulator smoke:** run `51940905934` for `4008522` completed successfully; screenshots inspected: browser clean, preview readable/inset/fixed close icon, selection bar visible but only “Copy” shown (new residual defect found). Artifacts at `/data/data/com.termux/files/usr/tmp/opencode/rfa-smoke-4008522`.
+- **Branch:** `repair/android-audit` @ `ec5494e`, pushed to origin; draft PR #2 against `main` (`https://github.com/callofduty100p-web/rustyfiles-android/pull/2`). `main` is still `4008522`.
+- **Working tree:** clean; repair docs update being committed as docs-only.
+- **Mode:** cloud-only builds/tests (GitHub Actions) and cloud coding subagents (DeepSeek) per owner request on 28 Dec to avoid phone heating. No local `cargo` builds/tests; `rfa-ui` cannot build locally anyway (no Android SDK/Java).
+- **Device:** physical phone offline; MIUI restrictions remain for install/input. Emulator smoke runs via `android-ui-smoke.yml` are manual `workflow_dispatch` using an APK workflow `run_id`.
 
-## Completed
+## Delivered on `repair/android-audit` (27–28 Dec)
 
-- Stage 1 environment verification: repo clean at `4008522`, ADB connected, device/package/activity/version gathered, installed APK hash matched release.
-- Stage 2 architecture mapping (see final-report): Rust workspace crates, Slint screens/components, `rfa-ui` state/store/vm/seed, Android manifest/Java shim, build workflows.
-- Stage 3 runtime baseline physical device: launched installed app, captured Home screenshot, verified no crash logs; verified `MANAGE_EXTERNAL_STORAGE: allow` and real storage 110 GB / 41 GB used vs app fake 128 GB / 180 MB; captured evidence.
-- Stage 4/5 defect discovery: confirmed UI layout/browser/preview/icon/theme defects via source + earlier emulator screenshots + physical baseline; documented in `docs/repair/issue-tracker.md`.
-- Stage 7/8 fixes already on `main` before this audit branch:
-  - `827d6b9` phone browser layout overlap + row open behavior.
-  - `2c5e466` literal Slint placeholders, preview contrast/safe-area, hide duplicate hex.
-  - `4008522` preview header background/tabs, close icon path, phone selection bar visibility.
-- Local fixes on repair branch: missing layers/history icons + generator leading-`m` fix + regression tests.
-- Docs created: `docs/repair/issue-tracker.md`, `test-plan.md`, `progress.md`, `final-report.md`, `docs/repair/evidence/*.png`.
+- Prompt/guidance docs minimized and kept accurate: `docs/refactoring/MASTER_PROMPT.md` (build guide P0–P14 + §9 refactor program), `docs/AGENT_GUIDANCE.md`, `docs/CONTRACTS.md`, `AGENTS.md`, `docs/gates/G1.md`; Luna review findings applied (`25d8807`).
+- Engine/security fixes: BUG-2..6, SEC-1 Java cursor-map races, statvfs, archive mtime test fix, clippy casts (`fd02f5e`, `c252cf4`, `efa75b8`, `aa65216`).
+- Worker-backed **read-only** real storage (`12ba480`): `rfa-app` `RealFs` + `RealService` (`rfa-real-io` thread), `rfa-ui` real mode (`app.rs`, `real_mode.rs`, `vm.rs`, `logic.rs`) with permission gate, blocked mutations, bounded list/preview/stats, single `librfa_ui.so` packaging and JNI symbol verification in CI.
+- Integration of `repair/autonomous-qa` (`7b78555` + `bf52288`, `cb78482`, `b39eb50`): kept worker-backed read-only real storage and `Bridge.java` (263 lines); adopted `Theme.*` conversions, phone/desktop layout fixes, pluralization, pane-aware select-all, sel-rename/bulk flag, UTF-8 validation; preserved 10 session docs under `docs/repair/autonomous-qa/`.
+- Logo/branding (`ca06f53`): `branding/logo.svg`, `logo-mark.svg`, `logo-monochrome.svg`, PNG previews via stdlib-only `render_preview.py`, `branding/README.md`; adaptive + monochrome Android launcher icons, `#E8622C` brand color, sidebar `R` badge.
+- Unicode case-insensitive literal-replace fix (`ec5ca8e`), found by Host Tests on `ca06f53` and verified with standalone rustc check.
+- DL-2 copy-with-replace undo data-loss fix (`71a5acf`, merged `53d0357`): staged backup + journal v2 (`replaced_backup`) + restoring undo `UndoCopyReplace`, v1 journal read compatibility, regression tests in `crates/rfa-ops/tests/dl2_copy_undo.rs`; subagent ran `cargo test -p rfa-ops` (83 passed, 6 ignored), clippy/fmt clean before the cloud-only switch. Known gaps reported: hardcoded `BackendId(1)` in undo/redo, move-with-replace undo still doesn't restore, crash window mid-swap, multi-source copy records one destination/backup.
+- BUG-10 panic hardening (`2a392d5`, merged `96786b8`): `rfa-thumb` poisoned-lock recovery, saturating time conversion, disabled fallback cache for `WorkerPoolConfig::default()`, bitmap/placeholder panic removal; `rfa-core` fallible arena pushes (`ENTRY_NONE`, `try_push_*`), `ArenaSink` overflow → terminal `Event::ListingError`, `ListingPipeline` poisoned-mutex recovery; regression tests added; subagent ran `cargo test -p rfa-thumb -p rfa-core` (all passed) and clippy/fmt clean.
+- Bounded cancellable real-file search in `rfa-app` (`0342e75`, merged `00f9a39`): `RealFs::search`, `Request::Search`/`Response::Searched`, `request_search`/`cancel_search`, 14 tests passing.
 
-## Blockers / required human actions
+## Cloud CI status
 
-1. **MIUI blocks physical install/input**:
-   - `adb install -r` → `INSTALL_FAILED_USER_RESTRICTED: Install canceled by user`.
-   - `adb shell input tap/keyevent` and `monkey` → `SecurityException: Injecting to another application requires INJECT_EVENTS permission`.
-   - Required on phone: Settings → Additional settings → Developer options → enable **USB debugging (Security settings)** and **Install via USB** (may need Mi Account login). Do not clear app data / uninstall.
-2. **Owner approval required** before:
-   - committing/pushing `repair/android-audit` changes to GitHub and triggering a new `Android APK` workflow build for the icon/test fixes;
-   - any major architecture change for real Android storage/permission integration (RFA-001/002).
+- `Android Build Check`: green on `ca06f53` (`52147055298`), `ec5ca8e` (`52147906474`) and `b39eb50` (`52145567406`).
+- `Host Tests`: green on `ec5494e` (`52150486459`) — clippy, workspace tests, net tests, bench, `cargo deny check`, fmt all passed. (Earlier failures, now fixed: Unicode bulk-rename on `ca06f53` → `ec5ca8e`; `rfa-ui` missing `Response::Searched` arm on `00f9a39` → `13b7924`; zbus advisory RUSTSEC-2026-0724 on `fe740a1` → documented ignore in `deny.toml`, `ec5494e`.)
+- `Android APK`: green on `fe740a1` (`52149449460`) — single-library packaging verified, only `librfa_ui.so` per ABI, 45 exported symbols, all 10 required JNI symbols OK. (Earlier `ec5ca8e` run failed on a cached `librfa_android.so`; fixed by deleting non-`librfa_ui.so` libraries from `jniLibs` in `13b7924`.)
+- Emulator smoke: dispatched `android-ui-smoke.yml` run `52151732702` (ref `repair/android-audit`) with APK run `52149449460`; results/screenshots pending.
 
-## Last commands executed
+## Active cloud subagents (DeepSeek coding)
 
-- `adb devices -l` → device online.
-- `adb shell am start -W -n dev.rustyfiles.android/android.app.NativeActivity` → cold launch OK (~332–522 ms).
-- `adb shell appops get dev.rustyfiles.android MANAGE_EXTERNAL_STORAGE` → allow.
-- `adb shell df -h /storage/emulated/0` → 110G/41G used/68G avail.
-- `adb exec-out cat <installed base.apk> | sha256sum` → `8fa356c0…9b95d3`.
-- `adb install -r <4008522 apk>` → failed `INSTALL_FAILED_USER_RESTRICTED`.
-- `adb shell input tap 945 1990` → failed `INJECT_EVENTS` SecurityException.
-- `adb shell uiautomator dump` → root native view only.
-- `gh workflow run android-ui-smoke.yml -f run_id=51939995625` → triggered (free public-repo emulator smoke) for 4008522 artifact.
+- `feat/rfa-ui-real-search` (worktree `rustyfiles-wt/ui-search`, session `ses_d47580bccffepPXOw4den7nEbC`): wire `RealFs::search`/worker search into the `rfa-ui` Search screen, add tests, verify via cloud PR + Android Build Check.
+- Completed: `fix/dl-2-copy-undo` (`71a5acf`, merged `53d0357`); `fix/bug-10-panic-hardening` (`2a392d5`, merged `96786b8`).
+
+## Completed earlier (26–27 Dec)
+
+- Stage 1 environment/architecture/defect baseline against `main` `4008522`; UI fixes `827d6b9`, `2c5e466`, `4008522`; physical baseline audit and emulator smoke runs through `4008522`.
+- `repair/android-audit` created from `4008522`; original audit docs/evidence under `docs/repair/`.
 
 ## Next actions
 
-1. Ask owner to enable MIUI Developer Options toggles above; then `adb install -r` a freshly built APK and verify on physical device (launch, Home, browser folder navigation, selection action bar, preview, icons, no crash).
-2. Ask owner approval to commit/push `repair/android-audit` (docs + icons/tests + SelectionAction fix) and run Android APK + emulator smoke build; verify all five selection actions appear and work in emulator.
-3. After approval, plan Stage 8 real-storage integration (RFA-001/002) with explicit architecture approval and data-safety review; do not fake real file ops.
+1. Collect cloud CI results for `00f9a39`/`ec5ca8e`; fix any failures via cloud CI.
+2. Review/merge subagent branches `fix/dl-2-copy-undo`, `fix/bug-10-panic-hardening`, `feat/rfa-ui-real-search` when they report back, pushing each for cloud verification.
+3. Re-run `Android APK` + `android-ui-smoke.yml` on the merged branch and inspect screenshots.
+4. Update living docs with final hashes/run IDs and merge PR #2 (`repair/android-audit` → `main`) once cloud CI is green.

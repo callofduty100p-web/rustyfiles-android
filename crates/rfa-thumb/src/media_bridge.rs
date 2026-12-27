@@ -76,9 +76,13 @@ pub fn scale_bitmap_if_needed(bitmap: Bitmap, max_dimension: u32) -> Bitmap {
         }
     };
 
-    let img =
+    let Some(img) =
         image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(bitmap.width(), bitmap.height(), rgba)
-            .expect("Invalid bitmap dimensions");
+    else {
+        // Defensive: malformed RGBA buffer (dimension/byte-count mismatch).
+        // Return the original bitmap instead of panicking.
+        return bitmap;
+    };
     let resized = image::imageops::resize(
         &img,
         target_width,

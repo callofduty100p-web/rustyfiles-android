@@ -70,6 +70,7 @@ pub struct ArenaSink {
     metadata_writes: u64,
     metadata_events: u64,
     events_dropped: u64,
+    capacity_exceeded: bool,
 }
 
 impl ArenaSink {
@@ -93,6 +94,7 @@ impl ArenaSink {
             metadata_writes: 0,
             metadata_events: 0,
             events_dropped: 0,
+            capacity_exceeded: false,
         }
     }
 
@@ -130,6 +132,14 @@ impl ArenaSink {
         self.events_dropped
     }
 
+    /// `true` when a batch could not be stored completely because the arena's
+    /// entry-id or name-byte capacity was exhausted. The listing pipeline turns
+    /// this into a terminal `ListingError` instead of panicking or silently
+    /// truncating the listing.
+    pub fn capacity_exceeded(&self) -> bool {
+        self.capacity_exceeded
+    }
+
     fn emit(&mut self, event: Event, cancellable: bool) {
         let Some(sender) = &self.events else {
             return;
@@ -151,7 +161,7 @@ impl ArenaSink {
         if self.pending_meta.is_empty() {
             return;
         }
-        if self.cancel.is_cancelled() {
+        if self.cancel.is_cancelled() || self.capacity_exceeded {
             self.pending_meta.clear();
             return;
         }
@@ -201,7 +211,7 @@ impl ArenaSink {
 
 impl ListingSink for ArenaSink {
     fn batch(&mut self, raw: &[RawEntry<'_>]) {
-        if self.cancel.is_cancelled() {
+        if self.cancel.is_cancelled() || self.capacity_exceeded {
             return;
         }
         // Metadata for the previous batch is flushed before the next batch so
@@ -212,6 +222,8 @@ impl ListingSink for ArenaSink {
         }
         let start;
         let end;
+        let accepted;
+        let overflowed;
         {
             let Ok(mut arena) = self.arena.write() else {
                 return;
@@ -223,13 +235,29 @@ impl ListingSink for ArenaSink {
             }
             let name_bytes: usize = raw.iter().map(|entry| entry.name.len()).sum();
             arena.reserve(raw.len(), name_bytes);
+            let before = arena.len();
+            let mut added = 0usize;
+            let mut hit_limit = false;
             for entry in raw {
-                arena.push_raw(entry.name, entry.kind);
+                if arena.try_push_raw(entry.name, entry.kind).is_some() {
+                    added += 1;
+                } else {
+                    hit_limit = true;
+                    break;
+                }
             }
-            start = (arena.len() - raw.len()) as u32;
+            start = before as u32;
             end = arena.len() as u32;
+            accepted = added;
+            overflowed = hit_limit;
         }
-        self.entries = self.entries.saturating_add(raw.len() as u64);
+        if overflowed {
+            self.capacity_exceeded = true;
+        }
+        if accepted == 0 {
+            return;
+        }
+        self.entries = self.entries.saturating_add(accepted as u64);
         self.batches = self.batches.saturating_add(1);
         self.emit(
             Event::ListingBatch {
@@ -242,7 +270,7 @@ impl ListingSink for ArenaSink {
     }
 
     fn metadata(&mut self, index: u32, meta: &Meta) {
-        if self.cancel.is_cancelled() {
+        if self.cancel.is_cancelled() || self.capacity_exceeded {
             return;
         }
         self.pending_meta.push((index, *meta));
@@ -262,5 +290,44 @@ impl std::fmt::Debug for ArenaSink {
             .field("metadata_writes", &self.metadata_writes)
             .field("metadata_events", &self.metadata_events)
             .finish()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rfa_api::{Kind, RawEntry};
+
+    #[test]
+    fn sink_reports_capacity_exceeded_without_panicking() {
+        let arena = Arc::new(RwLock::new(EntryArena::new()));
+        arena.write().unwrap().set_limits_for_tests(100, 4);
+        let mut sink = ArenaSink::without_events(Arc::clone(&arena), CancelToken::new());
+
+        let batch = [
+            RawEntry::from_str("abcd", Kind::File),
+            RawEntry::from_str("efgh", Kind::File),
+        ];
+        sink.batch(&batch);
+        assert!(sink.capacity_exceeded());
+        assert_eq!(sink.entries(), 1);
+        assert_eq!(arena.read().unwrap().len(), 1);
+
+        // Further batches/metadata are ignored safely once capacity is exceeded.
+        sink.batch(&[RawEntry::from_str("x", Kind::File)]);
+        sink.metadata(
+            1,
+            &Meta {
+                kind: Kind::File,
+                size: 1,
+                modified_ms: 0,
+                created_ms: 0,
+                attributes: 0,
+                mime: None,
+            },
+        );
+        sink.finish();
+        assert_eq!(arena.read().unwrap().len(), 1);
+        assert_eq!(sink.metadata_writes(), 0);
     }
 }

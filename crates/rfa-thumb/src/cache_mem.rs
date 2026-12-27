@@ -8,6 +8,8 @@ use std::hash::{Hash, Hasher};
 use std::num::NonZeroUsize;
 use std::sync::Mutex;
 
+use crate::lock::lock_unpoisoned;
+
 /// Configuration for the memory cache.
 #[derive(Clone, Copy, Debug)]
 pub struct MemCacheConfig {
@@ -73,7 +75,9 @@ pub struct MemCache {
 impl MemCache {
     /// Creates a new memory cache with the given configuration.
     pub fn new(config: MemCacheConfig) -> Self {
-        let capacity = NonZeroUsize::new(10000).unwrap(); // Max entries (evicted by bytes anyway)
+        // Constant 10000 is non-zero; use a fallback instead of unwrap to keep
+        // construction panic-free even if this constant is ever changed.
+        let capacity = NonZeroUsize::new(10000).unwrap_or(NonZeroUsize::MIN); // Max entries (evicted by bytes anyway)
         Self {
             cache: Mutex::new(LruCache::new(capacity)),
             max_bytes: config.max_bytes,
@@ -95,8 +99,8 @@ impl MemCache {
     /// Gets a cached entry, updating LRU and metrics.
     pub fn get(&self, key: &ThumbRequestKey) -> Option<MemCacheEntry> {
         let hash_key = Self::compute_key(key);
-        let mut cache = self.cache.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut cache = lock_unpoisoned(&self.cache);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         metrics.total_requests += 1;
 
@@ -124,36 +128,39 @@ impl MemCache {
             access_count: 0,
         };
 
-        let mut cache = self.cache.lock().unwrap();
-        let mut current_bytes = self.current_bytes.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut cache = lock_unpoisoned(&self.cache);
+        let mut current_bytes = lock_unpoisoned(&self.current_bytes);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
-        // Evict LRU entries until we have space
-        while *current_bytes + byte_size > self.max_bytes {
+        // Evict LRU entries until we have space. Saturating arithmetic keeps a
+        // recovered (possibly poisoned) counter from underflowing/overflowing.
+        while current_bytes.saturating_add(byte_size) > self.max_bytes {
             if let Some((_, evicted)) = cache.pop_lru() {
-                *current_bytes -= evicted.byte_size;
+                *current_bytes = current_bytes.saturating_sub(evicted.byte_size);
                 metrics.eviction_count += 1;
             } else {
                 break; // Cache empty
             }
         }
 
-        // Insert new entry
-        *current_bytes += byte_size;
+        // Insert new entry; if the key already existed, subtract its old size.
+        if let Some(evicted) = cache.put(hash_key, entry) {
+            *current_bytes = current_bytes.saturating_sub(evicted.byte_size);
+        }
+        *current_bytes = current_bytes.saturating_add(byte_size);
         metrics.current_bytes = *current_bytes;
         metrics.entry_count = cache.len();
-        cache.put(hash_key, entry);
     }
 
     /// Removes an entry by key.
     pub fn remove(&self, key: &ThumbRequestKey) -> Option<MemCacheEntry> {
         let hash_key = Self::compute_key(key);
-        let mut cache = self.cache.lock().unwrap();
-        let mut current_bytes = self.current_bytes.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut cache = lock_unpoisoned(&self.cache);
+        let mut current_bytes = lock_unpoisoned(&self.current_bytes);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         if let Some(entry) = cache.pop(&hash_key) {
-            *current_bytes -= entry.byte_size;
+            *current_bytes = current_bytes.saturating_sub(entry.byte_size);
             metrics.current_bytes = *current_bytes;
             metrics.entry_count = cache.len();
             Some(entry)
@@ -164,9 +171,9 @@ impl MemCache {
 
     /// Clears all entries (called on low-memory event).
     pub fn release_all(&self) {
-        let mut cache = self.cache.lock().unwrap();
-        let mut current_bytes = self.current_bytes.lock().unwrap();
-        let mut metrics = self.metrics.lock().unwrap();
+        let mut cache = lock_unpoisoned(&self.cache);
+        let mut current_bytes = lock_unpoisoned(&self.current_bytes);
+        let mut metrics = lock_unpoisoned(&self.metrics);
 
         cache.clear();
         *current_bytes = 0;
@@ -176,8 +183,10 @@ impl MemCache {
 
     /// Returns current metrics.
     pub fn metrics(&self) -> MemCacheMetrics {
-        let metrics = self.metrics.lock().unwrap();
-        let current_bytes = self.current_bytes.lock().unwrap();
+        // Lock order matches insert/remove (current_bytes before metrics) to
+        // avoid an inversion if called concurrently with cache updates.
+        let current_bytes = lock_unpoisoned(&self.current_bytes);
+        let metrics = lock_unpoisoned(&self.metrics);
         MemCacheMetrics {
             current_bytes: *current_bytes,
             ..*metrics
@@ -186,17 +195,17 @@ impl MemCache {
 
     /// Returns the current byte usage.
     pub fn current_bytes(&self) -> usize {
-        *self.current_bytes.lock().unwrap()
+        *lock_unpoisoned(&self.current_bytes)
     }
 
     /// Returns the number of entries.
     pub fn len(&self) -> usize {
-        self.cache.lock().unwrap().len()
+        lock_unpoisoned(&self.cache).len()
     }
 
     /// Returns true if the cache is empty.
     pub fn is_empty(&self) -> bool {
-        self.cache.lock().unwrap().is_empty()
+        lock_unpoisoned(&self.cache).is_empty()
     }
 }
 
@@ -339,5 +348,42 @@ mod tests {
         let h2 = hasher2.finish();
 
         assert_eq!(h1, h2, "Equal keys should have equal hashes");
+    }
+
+    fn poison_mutex<T>(mutex: &Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = mutex.lock().unwrap();
+            panic!("intentional test poison");
+        }));
+    }
+
+    #[test]
+    fn mem_cache_recovers_from_poisoned_locks() {
+        let cache = MemCache::new(MemCacheConfig { max_bytes: 1024 });
+        let key = ThumbRequestKey::new("poison.jpg", 1000, 100, 256);
+        let bitmap = Bitmap::new_rgba8(2, 2, vec![255; 16]).unwrap();
+        cache.insert(key.clone(), bitmap);
+
+        poison_mutex(&cache.cache);
+        poison_mutex(&cache.current_bytes);
+        poison_mutex(&cache.metrics);
+
+        // Simulate an inconsistent counter left by a panic mid-update.
+        {
+            let mut bytes = lock_unpoisoned(&cache.current_bytes);
+            *bytes = 0;
+        }
+
+        assert!(cache.get(&key).is_some());
+        assert!(cache.remove(&key).is_some()); // saturating_sub: no underflow panic
+        assert_eq!(cache.current_bytes(), 0);
+        cache.insert(key.clone(), Bitmap::new_rgba8(2, 2, vec![255; 16]).unwrap());
+        assert_eq!(cache.len(), 1);
+        assert!(!cache.is_empty());
+        let metrics = cache.metrics();
+        assert_eq!(metrics.max_bytes, 1024);
+        cache.release_all();
+        assert_eq!(cache.current_bytes(), 0);
+        assert!(cache.is_empty());
     }
 }

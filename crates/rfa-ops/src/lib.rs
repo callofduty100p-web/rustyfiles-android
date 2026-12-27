@@ -38,6 +38,7 @@ pub use trash::{Trash, TrashEntry, TrashInfo};
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 use rfa_api::{CancelToken, FsBackend, JobHost, JobId, Location};
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -320,21 +321,43 @@ impl OperationsEngine {
         let trash = self.trash.clone();
 
         self.run_job("Redo", job, progress_rx, move |job| {
-            let result = execute_redo(
-                &*backend,
-                action,
-                job,
-                Some(&journal_opt),
-                conflict_policy,
-                trash.as_ref(),
-            );
-            let ok = result.is_ok();
-            result?;
-            // Only mark the entry as committed again when redo succeeded.
-            if ok {
-                let _ = journal_opt.commit(&entry_id);
+            match action {
+                RedoAction::Copy {
+                    sources,
+                    destination,
+                    conflict_policy: policy_name,
+                } => {
+                    let policy = ConflictPolicy::from_str(&policy_name).unwrap_or(conflict_policy);
+                    let locs: Vec<Location> = sources
+                        .into_iter()
+                        .map(|p| Location::new(rfa_api::BackendId(1), p.into_os_string()))
+                        .collect();
+                    let dest_loc =
+                        Location::new(rfa_api::BackendId(1), destination.into_os_string());
+                    let (_, dest_path, backup_path) =
+                        operations::copy_for_redo(&*backend, locs, dest_loc, policy, job)?;
+                    journal_opt.record_copy_outcome(&entry_id, dest_path, backup_path)?;
+                    journal_opt.commit(&entry_id)?;
+                    Ok(())
+                }
+                other => {
+                    let result = execute_redo(
+                        &*backend,
+                        other,
+                        job,
+                        Some(&journal_opt),
+                        conflict_policy,
+                        trash.as_ref(),
+                    );
+                    let ok = result.is_ok();
+                    result?;
+                    // Only mark the entry as committed again when redo succeeded.
+                    if ok {
+                        let _ = journal_opt.commit(&entry_id);
+                    }
+                    Ok(())
+                }
             }
-            Ok(())
         })
     }
 

@@ -92,7 +92,9 @@ impl PlaceholderKind {
 
 /// Generates a placeholder bitmap for the given kind and size.
 pub fn generate_placeholder(kind: PlaceholderKind, max_dimension: u32) -> Bitmap {
-    let size = max_dimension.min(128); // Cap placeholder size
+    // Cap placeholder size; clamp to at least 1px so a zero max dimension never
+    // produces an invalid (0x0) bitmap.
+    let size = max_dimension.clamp(1, 128);
     let (r, g, b) = kind.base_color();
 
     let mut img = ImageBuffer::new(size, size);
@@ -113,7 +115,11 @@ pub fn generate_placeholder(kind: PlaceholderKind, max_dimension: u32) -> Bitmap
     draw_kind_indicator(&mut img, kind, size);
 
     let pixels = img.into_raw();
-    Bitmap::new_rgba8(size, size, pixels).unwrap()
+    // `size` is in 1..=128 and `img` always yields size*size*4 bytes, so this
+    // cannot fail; fall back to a 1x1 opaque pixel if that invariant changes.
+    Bitmap::new_rgba8(size, size, pixels)
+        .or_else(|| Bitmap::new_rgba8(1, 1, vec![0, 0, 0, 255]))
+        .expect("1x1 RGBA bitmap is always valid")
 }
 
 /// Draws a simple visual indicator for the placeholder kind.
