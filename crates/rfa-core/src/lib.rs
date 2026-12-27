@@ -30,7 +30,8 @@ pub mod sort;
 mod tabs;
 
 pub use arena::{
-    EXT_NONE, EntryArena, EntryView, MAX_EXT_TABLE, MAX_MIME_TABLE, MIME_NONE, extension_of,
+    ENTRY_NONE, EXT_NONE, EntryArena, EntryView, MAX_EXT_TABLE, MAX_MIME_TABLE, MIME_NONE,
+    extension_of,
 };
 pub use memory::{LowMemoryHub, ReleasableCache};
 pub use pipeline::ListingPipeline;

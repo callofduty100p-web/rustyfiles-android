@@ -13,6 +13,7 @@
 mod cache_disk;
 mod cache_mem;
 mod decode;
+mod lock;
 mod low_memory;
 mod media_bridge;
 mod metrics;
