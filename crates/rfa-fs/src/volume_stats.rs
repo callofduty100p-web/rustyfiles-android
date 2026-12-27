@@ -97,12 +97,19 @@ pub fn volume_stats(path: &Path) -> Result<VolumeStats, FsError> {
     }
     // SAFETY: `statvfs` returned 0, so `out` has been initialized.
     let stats = unsafe { out.assume_init() };
-    let block_size = stats.f_frsize.max(1) as u64;
-    Ok(volume_stats_from_blocks(
+    // On 64-bit Unix these fields are already u64; on 32-bit they are u32.
+    #[allow(clippy::unnecessary_cast)]
+    let (blocks, bfree, bavail, frsize) = (
         stats.f_blocks as u64,
         stats.f_bfree as u64,
         stats.f_bavail as u64,
-        block_size,
+        stats.f_frsize as u64,
+    );
+    Ok(volume_stats_from_blocks(
+        blocks,
+        bfree,
+        bavail,
+        frsize.max(1),
     ))
 }
 
