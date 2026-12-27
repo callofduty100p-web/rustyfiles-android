@@ -7,10 +7,11 @@ import android.graphics.pdf.PdfRenderer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 import android.content.Intent;
+import android.widget.LinearLayout.LayoutParams;
+import android.widget.Gravity;
 
 /**
  * PDF page viewer skeleton using PdfRenderer: renders the visible page (first page
@@ -30,6 +31,9 @@ public class PdfActivity extends Activity {
     private TextView pageIndicator;
     private Button btnPrev, btnNext, btnClose;
 
+    // Bitmap lifecycle
+    private Bitmap currentBitmap;
+
     private ParcelFileDescriptor descriptor;
     private PdfRenderer renderer;
     private int currentPage = 0;
@@ -38,7 +42,6 @@ public class PdfActivity extends Activity {
     private static final String TAG_PAGE_INDICATOR = "page_indicator";
     private static final String TAG_BTN_PREV = "btn_prev";
     private static final String TAG_BTN_NEXT = "btn_next";
-    private static final String TAG_BTN_CLOSE = "btn_close";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -128,7 +131,7 @@ public class PdfActivity extends Activity {
         }
     }
 
-    /** Look up a button by its tag string within a view hierarchy. */
+    /** Look up a button by its tag string within the content view. */
     private static Button buttonByTag(ViewGroup parent, String tag) {
         for (int i = 0; i < parent.getChildCount(); i++) {
             View v = parent.getChildAt(i);
@@ -142,12 +145,11 @@ public class PdfActivity extends Activity {
     }
 
     private void updateNavButtons() {
-        Button pb = buttonByTag((ViewGroup) findViewById(android.R.id.content), TAG_BTN_PREV);
-        Button nb = buttonByTag((ViewGroup) findViewById(android.R.id.content), TAG_BTN_NEXT);
+        // Use direct field references since btnPrev/btnNext are now instance fields
         boolean canPrev = currentPage > 0;
         boolean canNext = renderer != null && currentPage < renderer.getPageCount() - 1;
-        if (pb != null) pb.setEnabled(canPrev);
-        if (nb != null) nb.setEnabled(canNext);
+        if (btnPrev != null) btnPrev.setEnabled(canPrev);
+        if (btnNext != null) btnNext.setEnabled(canNext);
     }
 
     /** Render a page downscale to max dimensions. */
@@ -167,6 +169,11 @@ public class PdfActivity extends Activity {
             Bitmap bitmap = Bitmap.createBitmap(renderedWidth, renderedHeight, Bitmap.Config.ARGB_8888);
             bitmap.eraseColor(Color.WHITE);
             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+            // Recycle prior bitmap if any
+            if (currentBitmap != null && !currentBitmap.isRecycled()) {
+                currentBitmap.recycle();
+            }
+            currentBitmap = bitmap;
             pageView.setImageBitmap(bitmap);
         } catch (Exception e) {
             // PdfRenderer may throw on password-protected or corrupt files
@@ -176,8 +183,9 @@ public class PdfActivity extends Activity {
     }
 
     private void closeRenderer() {
-        if (pageView != null && pageView.getTag() instanceof Bitmap) {
-            ((Bitmap) pageView.getTag()).recycle();
+        if (currentBitmap != null && !currentBitmap.isRecycled()) {
+            currentBitmap.recycle();
+            currentBitmap = null;
         }
         if (renderer != null) {
             try { renderer.close(); } catch (Exception ignored) { }
@@ -188,6 +196,8 @@ public class PdfActivity extends Activity {
             descriptor = null;
         }
         currentPage = 0;
+        updatePageIndicator();
+        updateNavButtons();
     }
 
     @Override
@@ -198,10 +208,47 @@ public class PdfActivity extends Activity {
 
     /** Take persistable URI permission for content URIs. */
     private void ensureUriPermission(Uri uri) {
+        if (uri == null) return;
         ContentResolver resolver = getContentResolver();
-        if (uri != null && "content".equals(uri.getScheme())) {
-            resolver.takePersistableUriPermission(uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        if ("content".equals(uri.getScheme())) {
+            try {
+                resolver.takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException e) {
+                // If read grant fails, try read+write; but only read is required for PDF rendering.
+                // Fall through silently; renderer will handle access error.
+            }
         }
+    }
+
+    /** Open a PDF URI: take URI permission, open file descriptor, create renderer, render page 0. */
+    private void open(Uri uri) {
+        ensureUriPermission(uri);
+        try {
+            // Take persistable URI permission for content URIs (API 19+)
+            ContentResolver resolver = getContentResolver();
+            if ("content".equals(uri.getScheme())) {
+                resolver.takePersistableUriPermission(uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            }
+            descriptor = resolver.openFileDescriptor(uri, "r");
+            if (descriptor == null) {
+                showError("No file descriptor for URI: " + uri);
+                return;
+            }
+            renderer = new PdfRenderer(descriptor);
+            renderPage(0);
+            updatePageIndicator();
+            updateNavButtons();
+        } catch (Exception e) {
+            // PdfRenderer may throw on password-protected or corrupt files
+            closeRenderer();
+            showError("Failed to open PDF: " + e.getMessage());
+        }
+    }
+
+    private void showError(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        finish();
     }
 }

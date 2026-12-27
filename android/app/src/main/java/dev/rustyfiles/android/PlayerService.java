@@ -12,7 +12,7 @@ import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
-import android.view.View;
+import android.content.pm.ServiceInfo;
 
 /**
  * Foreground media playback service skeleton with MediaSession notification controls.
@@ -62,30 +62,37 @@ public class PlayerService extends Service {
         if (intent != null && intent.getStringExtra(PlayerActivity.EXTRA_TITLE) != null) {
             title = intent.getStringExtra(PlayerActivity.EXTRA_TITLE);
         }
-        // API 34+ requires explicit foreground service type when calling startForeground
+
+        // API 34+ (Upside Down Cakes) requires explicit foreground service type in startForeground
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKES) {
-            Notification notification = new Notification.Builder(this, CHANNEL_ID)
-                    .setForegroundServiceType(Notification.FOREGROUND_SERVICE_MEDIA_PLAYBACK)
-                    .setContentTitle(title)
-                    .setSmallIcon(android.R.drawable.ic_media_play)
-                    .setContentIntent(buildNotificationContentIntent())
-                    .setOngoing(true)
-                    .setVisibility(Notification.VISIBILITY_PUBLIC)
-                    .build();
-            startForeground(NOTIFICATION_ID, notification);
+            startForeground(
+                    NOTIFICATION_ID,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         } else {
             startForeground(NOTIFICATION_ID, buildNotification());
         }
+
         if (uri != null) {
             prepare(Uri.parse(uri));
         }
         return START_NOT_STICKY;
     }
 
-    private PendingIntent buildNotificationContentIntent() {
+    private Notification buildNotification() {
         Intent open = new Intent(this, PlayerActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        return PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent content = PendingIntent.getActivity(
+                this, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                ? new Notification.Builder(this, CHANNEL_ID)
+                : new Notification.Builder(this);
+        return builder
+                .setContentTitle(title)
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentIntent(content)
+                .setOngoing(true)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .build();
     }
 
     private void prepare(Uri uri) {
@@ -126,22 +133,6 @@ public class PlayerService extends Service {
                 nm.createNotificationChannel(channel);
             }
         }
-    }
-
-    private Notification buildNotification() {
-        Intent open = new Intent(this, PlayerActivity.class);
-        PendingIntent content = PendingIntent.getActivity(
-                this, 0, open, PendingIntent.FLAG_IMMUTABLE);
-        Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                ? new Notification.Builder(this, CHANNEL_ID)
-                : new Notification.Builder(this);
-        return builder
-                .setContentTitle(title)
-                .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentIntent(content)
-                .setOngoing(true)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .build();
     }
 
     private void updateNotification() {

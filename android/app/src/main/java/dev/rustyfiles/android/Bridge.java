@@ -98,6 +98,20 @@ public final class Bridge {
         pendingIntentMime = null;
         return mime == null ? "" : mime;
     }
+
+    /** Save the current pending-intent URI/mime into the given bundle for later restoration. */
+    static void savePendingIntent(Bundle outState) {
+        if (outState == null) return;
+        outState.putString("pending_uri", pendingIntentUri);
+        outState.putString("pending_mime", pendingIntentMime);
+    }
+
+    /** Restore the pending-intent URI/mime from a prior saved bundle (called from Activity.onCreate). */
+    static void restorePendingIntent(Bundle state) {
+        if (state == null) return;
+        pendingIntentUri = state.getString("pending_uri");
+        pendingIntentMime = state.getString("pending_mime");
+    }
     /** App-private files directory (trash/journal/caches). */
     public static String filesDir() { Activity a = activity; return a == null ? "" : a.getFilesDir().getAbsolutePath(); }
     /** App-private cache directory (shared temp files). */

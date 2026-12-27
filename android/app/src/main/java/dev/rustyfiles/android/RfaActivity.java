@@ -3,8 +3,6 @@ package dev.rustyfiles.android;
 import android.app.NativeActivity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 
 /**
  * Thin launcher activity: hosts the Rust Slint UI (NativeActivity + librfa_ui.so) and
@@ -18,16 +16,8 @@ public class RfaActivity extends NativeActivity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // Restore pending intent across configuration changes / re-creation
-        if (state != null) {
-            String savedUri = state.getString(KEY_PENDING_URI);
-            String savedMime = state.getString(KEY_PENDING_MIME);
-            if (savedUri != null) {
-                pendingIntentUri = savedUri;
-                pendingIntentMime = savedMime;
-            }
-        }
-        Bridge.attach(this);
+        // Restore pending intent URI/mime across configuration changes, if previously saved.
+        Bridge.restorePendingIntent(state);
         Bridge.onIncomingIntent(getIntent());
     }
 
@@ -41,9 +31,8 @@ public class RfaActivity extends NativeActivity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        // Persist pending intent URI/mime so it survives activity recreation
-        outState.putString(KEY_PENDING_URI, pendingIntentUri);
-        outState.putString(KEY_PENDING_MIME, pendingIntentMime);
+        // Persist pending intent URI/mime so it survives activity recreation.
+        Bridge.savePendingIntent(outState);
     }
 
     @Override
