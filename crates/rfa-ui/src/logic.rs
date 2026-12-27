@@ -1731,19 +1731,19 @@ mod tests {
     #[test]
     fn bulk_rename_case_insensitive_replace_is_unicode_safe() {
         let nodes = vec![
-            test_node("n1", "İstanbul X.txt"),
-            test_node("n2", "Straße x.txt"),
+            test_node("n1", "İstanbul sample.txt"),
+            test_node("n2", "Straße sample.txt"),
         ];
         let opts = BulkRenameOptions {
-            find: "x".into(),
-            replace: "y".into(),
+            find: "SAMPLE".into(),
+            replace: "demo".into(),
             ..Default::default()
         };
         let preview = bulk_rename_preview(&nodes, &opts, &[]);
         assert!(preview.regex_error.is_none());
         assert!(preview.rows.iter().all(|r| r.error.is_none()));
-        assert_eq!(preview.rows[0].new_name, "İstanbul y.txt");
-        assert_eq!(preview.rows[1].new_name, "Straße y.txt");
+        assert_eq!(preview.rows[0].new_name, "İstanbul demo.txt");
+        assert_eq!(preview.rows[1].new_name, "Straße demo.txt");
     }
 
     #[test]

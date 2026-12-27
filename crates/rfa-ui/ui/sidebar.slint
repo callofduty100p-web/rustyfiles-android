@@ -308,7 +308,21 @@ export component SidebarView inherits Rectangle {
                     width: 28px;
                     height: 28px;
                     background: Theme.accent();
-                    border-radius: 6px;
+                    border-radius: 7px;
+
+                    // Mini RustyFiles brand mark (matches branding/logo.svg).
+                    Text {
+                        text: "R";
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        font-size: 17px;
+                        font-weight: 800;
+                        color: Theme.onAccent();
+                    }
                 }
             }
         }
