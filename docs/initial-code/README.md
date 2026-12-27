@@ -29,7 +29,10 @@ an error report for the next agent to fix. No refactoring phases from §9 are st
 > **Nemotron 3.5 Super VL** (`opencode/nemotron-3.5-super-vl-free`). The first retries
 > (smooth-scrolling UI, archive, PR #3 search UI, Android platform, ops/fs) used Nemotron
 > 3.5 Lightning (`tokens/nvidia/nemotron-3.5-lightning-free`); net/transfer was relaunched
-> on `opencode/nemotron-3.5-lightning-free`.
+> on `opencode/nemotron-3.5-lightning-free`. Both free Nemotron and free DeepSeek tiers then
+> hit the provider free-usage limit, so ops/fs was relaunched on
+> `tokens/deepseek/deepseek-v4.1-flash-1214` and preview/thumb on
+> `nvidia/nvidia/nemotron-3.5-lightning-30b-a3b`.
 
 ## Lead integration work (`feat/prompt-initial`)
 
