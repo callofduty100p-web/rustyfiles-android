@@ -136,15 +136,17 @@ impl AppState {
     }
 
     /// Clears the applied result, any pending/in-flight request and (in
-    /// `prune_real_cache`) result-only nodes. Sets the worker-cancel flag when
-    /// `cancel_worker` is true.
+    /// `prune_real_cache`) result-only nodes. Requests worker cancellation when
+    /// a search was waiting or in flight and `cancel_worker` is true.
     fn reset_real_search_state(&mut self, cancel_worker: bool) {
+        let had_worker =
+            self.real_search.pending.is_some() || self.real_search.inflight_tag.is_some();
         let had_result = self.real_search.result.is_some();
         self.real_search.result = None;
         self.real_search.pending = None;
         self.real_search.debounce_ticks = 0;
         self.real_search.inflight_tag = None;
-        if cancel_worker {
+        if cancel_worker && had_worker {
             self.real_search.cancel_requested = true;
         }
         if had_result {
@@ -350,11 +352,11 @@ mod tests {
         assert!(state.accept_real_search_tag(&pending.tag));
         assert!(state.apply_real_search(result(
             "report",
-            vec![entry("report.pdf", "report.pdf", false)]
+            vec![entry("report.pdf", "Docs/report.pdf", false)]
         )));
         let id = path_id(
             Path::new("/storage/emulated/0"),
-            Path::new("/storage/emulated/0/report.pdf"),
+            Path::new("/storage/emulated/0/Docs/report.pdf"),
         );
         assert!(state.nodes.iter().any(|n| n.id == id));
         assert!(state.real_paths.contains_key(&id));
