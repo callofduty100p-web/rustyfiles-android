@@ -107,5 +107,5 @@ Added:
 - `crates/rfa-ui/examples/render_screens.rs`
 - `docs/repair/*.md`
 
-Unrelated untracked file: `audit_report.md` at repo root (generated during auditing; keep or remove
-before committing).
+Unrelated untracked file at report creation: `audit_report.md` at repo root (historical status at
+branch creation; not present at current HEAD).

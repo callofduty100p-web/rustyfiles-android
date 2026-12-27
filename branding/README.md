@@ -11,7 +11,7 @@ The RustyFiles mark is a warm ivory folder carrying a bold geometric **R**, set 
 | `logo-monochrome.svg` | Single-colour silhouette for Android themed icons |
 | `logo-preview.png` | 512 px preview of `logo.svg` |
 | `logo-monochrome-preview.png` | 512 px preview of the monochrome mark over warm charcoal |
-| `render_preview.py` | Regenerates both previews with Python's standard library (`python3 branding/render_preview.py`) |
+| `render_preview.py` | Regenerates both previews with Python's standard library only (no third-party packages): `python3 branding/render_preview.py` |
 
 Android launcher resources live in `android/app/src/main/res/`:
 

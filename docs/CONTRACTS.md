@@ -4,7 +4,7 @@
 
 ## Boundary in one paragraph
 
-`rfa-api` is the small platform-neutral boundary shared by `rfa-core`, `rfa-fs`, `rfa-ops`, `rfa-archive`, `rfa-thumb`, `rfa-index`, `rfa-preview`, `rfa-ui`, `rfa-android` and `rfa-mock`. Keep it minimal; do not add backend-owned types unless unavoidable.
+`rfa-api` is the small platform-neutral boundary shared by `rfa-core`, `rfa-fs`, `rfa-ops`, `rfa-archive`, `rfa-thumb`, `rfa-index`, `rfa-preview`, `rfa-app`, `rfa-ui`, `rfa-android` and `rfa-mock`. Keep it minimal; do not add backend-owned types unless unavoidable.
 
 ## Shared types (`types.rs`, `error.rs`, `cancel.rs`, `io.rs`)
 

@@ -4,7 +4,7 @@ Owner's binding guide for coding agents, merged 27 December 2026 from the **Full
 
 - **Product:** Android file manager in Rust, in the spirit of desktop `gelenmedya/rustyfiles` (repo `callofduty100p-web/rustyfiles-android`).
 - **Goals, in order:** (1) low RAM and CPU use on the phone, (2) faster than other file managers, (3) complete. APK size matters less than these; when they conflict, the higher one wins.
-- **Provenance:** the §1 state snapshot was written from `main` (`4008522`) and `repair/autonomous-qa` (`d4bfa0d`). Re-check the code; trust the code over this file and report differences.
+- **Provenance:** the §1 snapshot was written from `main` (`4008522`) and `repair/autonomous-qa` (`d4bfa0d`) on 27 Dec 2026. **Current checkout (28 Dec 2026):** branch `repair/android-audit` (which integrates `repair/autonomous-qa`; merge to `main` pending owner/PR checks). Status since the snapshot: new `rfa-app` crate + worker-backed **read-only** real-storage mode in `rfa-ui` (browsing, real volume stats, bounded text preview, storage-permission gate); mutating actions stay blocked until device testing; `rfa-ui/src/storage.rs` and `android.rs` were dropped in favour of `rfa-app`; `rfa-ui` statically links `rfa-android` (single `librfa_ui.so`); logo/branding assets and adaptive/themed launcher icon added; `Bridge.java` is 263 lines. Re-check the code; trust the code over this file and report differences.
 - **Precedence:** this guide governs build scope, order and done criteria. For an owner-requested refactor, §9 applies and no new features are built inside refactor phases.
 
 ## 0. How to work
@@ -15,12 +15,12 @@ Owner's binding guide for coding agents, merged 27 December 2026 from the **Full
 4. Do packages P0→P14 in order, one at a time unless §6 allows parallel work.
 5. Keep the repo's ownership, change-request (`docs/cr/`) and report rules; preserve uncommitted work, existing UI and docs.
 
-## 1. Starting point (snapshot 27 Dec 2026 — verify)
+## 1. Starting point (historical snapshot 27 Dec 2026 on `main` — verify; see status above)
 
 - Engine crates (`rfa-core`, `fs`, `ops`, `archive`, `thumb`, `index`, `preview`, `nearby`, `net`) exist with host tests.
 - `rfa-ui` (Slint 1.19.1) on `main` is mostly demo data from `seed.rs`; `repair/autonomous-qa` adds real browsing/new folder/rename/text preview through `rfa-ui/src/storage.rs`, but uses blocking `std::fs` with no worker thread (breaks "UI never touches disk").
 - Delete, copy, move, trash, archives, search, thumbnails and transfer in the app are not real yet on `main`.
-- Java shim is ~310 lines (over the ~300-line G1 cap, Q2); launcher is `android.app.NativeActivity` (cannot receive activity results for the folder picker); release has no `[profile.release]`, no shrinking and uses the debug key; debug APK was 62.7 MB with two ABIs and a 20 MB arm64 `.so`; no real-device testing yet.
+- Java shim is ~310 lines (historical; current `Bridge.java` on `repair/android-audit` is 263 lines) (over the ~300-line G1 cap, Q2); launcher is `android.app.NativeActivity` (cannot receive activity results for the folder picker); release has no `[profile.release]`, no shrinking and uses the debug key; debug APK was 62.7 MB with two ABIs and a 20 MB arm64 `.so`; no real-device testing yet.
 - Other gaps: Keystore methods in `rfa-android/src/jni_backend.rs` are "not yet implemented"; video thumbnails are a stub; index root persistence is a placeholder; journal fsyncs per entry; Slint needs NDK r30+ (r27 builds crash at start).
 - **Confirmed owner decisions:** keep the Slint (Rust) UI; `.doc/.xls/.ppt` open in another app; `.docx/.pptx` get a simple in-app view (text, tables, pictures) plus "Open in another app"; OCR is a later separate download; video/audio use Android's built-in player, no bundled codecs; PDF viewing first, editing later; Android 10+ (API 29), direct APK install, royalty-free Slint licence (keep attribution); no cloud accounts, AI features, ads, tracking or required internet/account.
 
@@ -28,7 +28,7 @@ Owner's binding guide for coding agents, merged 27 December 2026 from the **Full
 
 | # | Question | Suggested answer | Blocks |
 |---|---|---|---|
-| Q1 | Merge `repair/autonomous-qa` into `main` and build on it? | Yes, after its tests pass | P0 |
+| Q1 | Merge `repair/autonomous-qa` into `main` and build on it? | Integrated into `repair/android-audit` (see status above); merging to `main` remains owner-gated | P0 |
 | Q2 | Raise the Java limit? Player, PDF bridge, pickers and biometrics need more | Allow thin platform adapters; all logic stays in Rust | P1 |
 | Q3 | Which phone can be used for testing (model, Android version)? | Any real arm64 phone | Every "done" claim |
 | Q4 | Is 15 MB a hard limit for the arm64 release APK? | No, a warning only. RAM and speed come first | P0 |
@@ -46,7 +46,7 @@ Owner's binding guide for coding agents, merged 27 December 2026 from the **Full
 2. **Stream files in chunks.** Never load a whole large file into memory.
 3. **No silent overwrite, delete or ignored error.** Permanent delete always asks. Cross-volume moves delete the source only after the copy is verified; trash restore never overwrites. No fake data or buttons: unfinished features say "Not available yet".
 4. **Use Android's own API first.** New libraries need a concrete reason, `default-features = false`, a passing `cargo-deny`, recorded size change, and a stable release at least two weeks old. Heavy protocols (SFTP/FTP etc.) sit behind cargo features. No new multi-thread async runtime outside `rfa-nearby` and `rfa-net`. Every new crate, trait, layer or dependency needs a concrete reason.
-5. **`unsafe` only in `rfa-fs` and `rfa-android`,** every block with a `// SAFETY:` comment stating its invariant. No panic may unwind across a foreign boundary; `catch_unwind` needs `panic = "unwind"` (do not set `panic = "abort"` unless proven unnecessary). Run Miri where code allows; audit with `cargo audit`/`cargo deny`.
+5. **`unsafe` only in `rfa-fs` and `rfa-android`,** every block with a `// SAFETY:` comment stating its invariant. The one exception is the documented Slint `AndroidApp` pointer bootstrap in `rfa-ui::android_main` (`#![deny(unsafe_code)]` + local `#[allow(unsafe_code)]` with a `// SAFETY:` comment). No panic may unwind across a foreign boundary; `catch_unwind` needs `panic = "unwind"` (do not set `panic = "abort"` unless proven unnecessary). Run Miri where code allows; audit with `cargo audit`/`cargo deny`.
 6. **Log bugs separately.** If you find a data-loss or security bug, stop and report it at once before continuing.
 7. **Test only on generated data** in a disposable directory/emulator for destructive operations. Cover interrupted copy/move/delete, full storage, collisions, removed volumes, permission revocation, process death, symlink loops, non-UTF-8 and very long names, deep trees, 0-byte and >4 GB files, hostile archives, and archive path traversal/unsafe links/expansion limits/nesting depth.
 8. **Never report a number or passed check you did not measure or run.** Name the device; label emulator numbers as emulator numbers. Show the command and result.
@@ -114,7 +114,7 @@ Merge the repair branch (Q1); run all tests. Add release settings and a real rel
 **Accept:** release APK installs and opens; baseline numbers written down.
 
 ### P1 — Connect screens to engines (§1, §25, §36) — first
-Create `rfa-engine`; move file access from `rfa-ui/src/storage.rs` to worker threads; split `store.rs` into one module per feature; replace `seed.rs` screen by screen (keep it only for host screenshots). Add `RfaActivity extends NativeActivity` to receive activity results. Onboarding with a visible "Grant access" button, denied state, and SAF folder picker with persisted permission. Volumes (internal, SD, USB OTG, SSD/HDD): detect, mount state, capacity, free space, filesystem if known, "safe eject" via system storage settings. MediaStore/document provider/content URIs. Clear message for restricted folders.
+Create `rfa-engine`; move file access from `rfa-ui/src/storage.rs` to worker threads; split `store.rs` into one module per feature; replace `seed.rs` screen by screen (keep it only for host screenshots). Add `RfaActivity extends NativeActivity` to receive activity results. Onboarding with a visible "Grant access" button, denied state, and SAF folder picker with persisted permission (the `repair/android-audit` branch already adds a read-only real-storage permission gate; SAF picker, `RfaActivity` results and real mutations remain to be wired). Volumes (internal, SD, USB OTG, SSD/HDD): detect, mount state, capacity, free space, filesystem if known, "safe eject" via system storage settings. MediaStore/document provider/content URIs. Clear message for restricted folders.
 
 **Accept:** real internal/SD folders list in batches; a 100,000-file folder scrolls; leaving a folder cancels its listing.
 

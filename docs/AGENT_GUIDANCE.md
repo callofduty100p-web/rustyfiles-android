@@ -7,7 +7,7 @@ Read `AGENTS.md` and `docs/refactoring/MASTER_PROMPT.md` first. This file is the
 | Path / crate | Responsibility |
 |---|---|
 | `rfa-api` | Frozen shared types, traits and channel protocol. No deps, `#![forbid(unsafe_code)]`. Source of truth for contracts |
-| `rfa-app` | Real-storage facade (`RealFs`: listings, bounded previews, volume stats) and `RealService` worker (added by the real-mode work) |
+| `rfa-app` | Real-storage facade (`RealFs`: bounded listings, text previews, volume stats; worker service `RealService`) — read-only current mode |
 | `rfa-core` | Entry arena, sorting, listing pipeline, tab state, snapshots |
 | `rfa-fs` | DirectFs, SafFs, volumes, watchers, volume stats |
 | `rfa-ops` | Copy, move, trash, undo journal, job state/errors |
@@ -27,7 +27,7 @@ Read `AGENTS.md` and `docs/refactoring/MASTER_PROMPT.md` first. This file is the
 
 ## Architecture rules
 
-- **UI → worker → engine:** the UI sends commands on bounded channels; workers return events; Slint receives them with `slint::invoke_from_event_loop` (or a timer poll on the UI thread). The UI thread never touches disk, network, hashing or image decoding.
+- **UI → worker → engine:** the UI sends commands on bounded channels; workers return events; Slint receives them with `slint::invoke_from_event_loop` (or a timer poll on the UI thread). The UI thread never touches disk, network, hashing or image decoding. **Current implementation note:** `rfa-app::RealService` uses a dedicated `rfa-real-io` thread with `std::sync::mpsc` channels (unbounded); moving it to bounded channels and one shared small worker pool is a required follow-up before heavy workloads.
 - **Arena, not copies:** lists read `rfa-core` through a virtual model / arena handles. No heap object per row, no name copies per row. Draw only visible rows; redraw only on real changes; batch listing events.
 - **Cancellation:** every command carries a generation and `CancelToken`. A new navigation cancels the previous listing; stale events are dropped. Leaving a screen cancels its work.
 - **Providers:** every storage provider implements `FsBackend` and reports capabilities (rename, random read, watch). Hide actions the provider cannot do. SAF/document URIs are text `Location`s — never assume a file path.
@@ -47,7 +47,7 @@ Read `AGENTS.md` and `docs/refactoring/MASTER_PROMPT.md` first. This file is the
 | `cargo deny check` | Licence/advisory gate |
 | `cargo check -p rfa-ui --lib` | Needs Java/Android SDK (Slint Android backend build script); fails on plain Termux |
 
-- **Local vs CI:** pure Rust crates (`rfa-api`, `rfa-core`, `rfa-fs`, `rfa-ops`, `rfa-index`, `rfa-android`, `rfa-mock`, `rfa-app`, etc.) build and test locally. `rfa-ui`, the APK and emulator smoke need GitHub Actions (`host-tests.yml`, `android-build.yml`, `android-apk.yml`, `android-ui-smoke.yml`) or an environment with Java/Android SDK + NDK.
+- **Local vs CI:** pure Rust crates (`rfa-api`, `rfa-core`, `rfa-fs`, `rfa-ops`, `rfa-index`, `rfa-android`, `rfa-mock`, `rfa-app`, etc.) build and test locally. `rfa-ui`, the APK and emulator smoke need GitHub Actions (`host-tests.yml` on PR/push to main or dispatch via PR; `android-build.yml` and `android-apk.yml` have `workflow_dispatch`; `android-ui-smoke.yml` is manual `workflow_dispatch` with the APK workflow `run_id`) or an environment with Java/Android SDK + NDK.
 - **Never claim a check passed unless you ran it.** Include the command and result; name the device and label emulator numbers. If a check cannot run, say why and give a manual check.
 - Release profile and size/speed targets: `MASTER_PROMPT.md` §4, §7; existing bench assets live in `bench/`.
 
