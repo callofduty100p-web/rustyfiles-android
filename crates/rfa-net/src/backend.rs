@@ -308,49 +308,61 @@ impl ReconnectPolicy {
 
 /// Bandwidth limiter that caps data transfer rate.
 ///
-/// Uses a simple token bucket model to limit throughput. Designed for
-/// `no_std`/`std` compatibility without external crates.
+/// Fixed token-bucket model:
+/// - Capacity = max(rate_bps, 1_000_000) ensures the bucket never starves
+///   at very low rates (minimum ~1 Mibit burst).
+/// - Tokens refill at `rate_bps` bytes per second.
+/// - `try_consume` returns allowed bytes; does not block (caller should throttle).
+/// - `new(rate_bps)` with `rate_bps = 0` means unlimited (no throttling).
+/// - `is_limited()` / `suggested_chunk_bytes()` helpers for stream integration.
 pub struct BandwidthLimiter {
-    /// Token bucket: tokens added per second.
-    tokens: u64,
-    /// Maximum tokens the bucket can hold.
-    max_tokens: u64,
-    /// Rate in tokens per second (bytes per second when configured).
+    /// Configured rate limit in bytes per second. 0 = unlimited.
     rate_bps: u64,
-    /// Last time tokens were refreshed (epoch micros).
+    /// Current token count (bytes) in the bucket. Always >= 0.
+    tokens: u64,
+    /// Maximum bucket capacity = max(rate_bps, 1_000_000).
+    capacity: u64,
+    /// Last time tokens were refreshed.
     last_refresh: std::time::Instant,
 }
 
 impl BandwidthLimiter {
     /// Create a new bandwidth limiter with the given rate limit (bytes per second).
-    /// Set `rate_bps` to 0 for unlimited bandwidth.
+    /// Set `rate_bps` to 0 for unlimited bandwidth (no throttling).
     pub fn new(rate_bps: u64) -> Self {
-        let now = std::time::Instant::now();
+        let capacity = rate_bps.max(1_000_000); // minimum capacity floor
+        let tokens = rate_bps; // start with full bucket at the configured rate
         Self {
-            tokens: rate_bps.saturating_div(1_000_000), // initial tokens based on rate
-            max_tokens: rate_bps.saturating_div(1_000_000),
             rate_bps,
-            last_refresh: now,
+            tokens,
+            capacity,
+            last_refresh: std::time::Instant::now(),
         }
     }
 
-    /// Consume up to `n` bytes worth of tokens. Returns how many bytes were actually allowed.
+    /// Consume up to `n` bytes worth of tokens. Returns how many bytes were
+    /// actually allowed. Does not block; caller should throttle if 0 returned.
     pub fn try_consume(&mut self, n: u64) -> u64 {
+        if self.rate_bps == 0 {
+            // Unlimited bandwidth.
+            return n;
+        }
         let now = std::time::Instant::now();
-        let elapsed_secs = now.duration_since(self.last_refresh).as_secs_f64();
+        let elapsed = now.duration_since(self.last_refresh);
         self.last_refresh = now;
 
-        // Add tokens based on elapsed time at the configured rate
+        // Refill tokens based on elapsed time at the configured rate.
+        let elapsed_secs = elapsed.as_secs_f64();
         let new_tokens = (elapsed_secs * self.rate_bps as f64) as u64;
         self.tokens = self.tokens.saturating_add(new_tokens);
-        self.tokens = self.tokens.min(self.max_tokens);
+        self.tokens = self.tokens.min(self.capacity);
 
-        // If we have enough tokens, consume n
+        // If we have enough tokens, consume n.
         if self.tokens >= n {
             self.tokens -= n;
             n
         } else {
-            // Not enough tokens; allow what we have and refill next time
+            // Not enough tokens; return what we have.
             let allowed = self.tokens;
             self.tokens = 0;
             allowed
@@ -360,6 +372,25 @@ impl BandwidthLimiter {
     /// Return the configured rate in bytes per second (0 = unlimited).
     pub fn rate_bps(&self) -> u64 {
         self.rate_bps
+    }
+
+    /// Check if the limiter is active (rate > 0).
+    pub fn is_limited(self) -> bool {
+        self.rate_bps > 0
+    }
+
+    /// Suggested read/write chunk size for throttled streams (bounded).
+    ///
+    /// When limited, returns a chunk size that approximately respects the
+    /// rate over a 100ms interval. When unlimited, returns `default_chunk`.
+    pub fn suggested_chunk_bytes(self, default_chunk: usize) -> usize {
+        if !self.is_limited() {
+            return default_chunk.max(1);
+        }
+        // At the configured rate, how many bytes can we send in 100ms?
+        let per_hundred_ms = (self.rate_bps as f64 * 0.1) as u64;
+        let chosen = per_hundred_ms.max(1).min(u64::from(u32::MAX)) as usize;
+        chosen.min(default_chunk.max(1))
     }
 }
 
@@ -386,18 +417,18 @@ pub enum ProtocolCapability {
 }
 
 /// Reports that a protocol capability is unsupported because the required crate
-/// is not available in Cargo.lock. Use this in protocol stubs rather than fake
-/// behavior.
-pub fn protocol_unsupported(name: &str) -> ! {
-    panic!(
+/// is not available in Cargo.lock. Returns a typed `NetError::Unsupported` instead
+/// of panicking; callers should `return Err(...)` rather than panic.
+pub fn protocol_unsupported(name: &str) -> NetError {
+    NetError::Unsupported(format!(
         "protocol '{name}' is not compiled in (no approved dependency crate in Cargo.lock); \
          use the `net` feature-gated optional protocol features or add an approved crate",
-    );
+    ))
 }
 
 #[cfg(feature = "net")]
 impl NetBackend {
-    /// Create a new NetBackend with default configuration.
+    /// Create a new NetBackend with default configuration (no keystore, inline-only credentials).
     pub fn new() -> Self {
         Self {
             sftp_backend: Some(crate::sftp::SftpBackend::new()),
@@ -453,6 +484,25 @@ impl NetBackend {
     /// Get the bandwidth limiter.
     pub fn bandwidth_limiter(&self) -> &BandwidthLimiter {
         &self.bandwidth
+    }
+
+    /// Report which protocol capabilities are supported by this backend.
+    ///
+    /// Returns a bitmask of `ProtocolCapability` flags that are available
+    /// given the compiled-in dependencies. WebDAV and SMB are not advertised
+    /// because their crates are not in `Cargo.lock`; use the `net` feature
+    /// and add an approved crate to enable them.
+    pub fn capabilities(&self) -> Vec<ProtocolCapability> {
+        let mut caps = Vec::new();
+        // SFTP is always available when the `net` feature is enabled.
+        caps.push(ProtocolCapability::Sftp);
+        // FTP is always available when the `net` feature is enabled.
+        caps.push(ProtocolCapability::Ftp);
+        // FTPS is available only if the FTPS path is wired (currently not,
+        // so we do not advertise it to avoid fake success).
+        // WebDAV and SMB are not compiled in (no approved crate in Cargo.lock),
+        // so they are omitted to prevent silent unsupported behavior.
+        caps
     }
 }
 
@@ -648,7 +698,10 @@ impl FsBackend for NetBackend {
             if read == 0 {
                 break;
             }
-            // Apply bandwidth limiting
+            // Apply bandwidth limiting.
+            // try_consume refills tokens based on elapsed time; if 0 allowed,
+            // the next read_at call will block (file I/O) giving the bucket
+            // time to refill — no need for an explicit sleep, avoiding a busy-loop.
             let allowed = self.bandwidth.try_consume(read as u64) as usize;
             let mut written = 0usize;
             while written < allowed {
@@ -661,7 +714,8 @@ impl FsBackend for NetBackend {
                 }
                 written += n;
             }
-            // remaining bytes (read - allowed) are dropped or could be queued
+            // remaining bytes (read - allowed) are dropped; next iteration's
+            // try_consume will refill the bucket based on elapsed time.
             offset += read as u64;
         }
         writer.flush()?;
