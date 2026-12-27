@@ -590,7 +590,24 @@ impl AppState {
                 self.trash_selected_ids.clear();
             }
             "select-all" => {
-                let pane_loc = self.active_pane_ref().location_id.clone();
+                let pane_id = if arg == "secondary" {
+                    "secondary"
+                } else if arg == "primary" {
+                    "primary"
+                } else {
+                    ""
+                };
+                let (pane_loc, archive_sub) = if pane_id.is_empty() {
+                    let pane = self.active_pane_ref();
+                    (pane.location_id.clone(), pane.archive_sub_path.clone())
+                } else {
+                    let pane = self.pane_ref(pane_id);
+                    (pane.location_id.clone(), pane.archive_sub_path.clone())
+                };
+                if !archive_sub.is_empty() || pane_loc.starts_with("archive:") {
+                    self.show_snack("Select all is unavailable in archives", false);
+                    return;
+                }
                 let ids: Vec<String> = ops::list_children(
                     &self.nodes,
                     &pane_loc,
@@ -601,19 +618,37 @@ impl AppState {
                 .into_iter()
                 .map(|n| n.id)
                 .collect();
-                self.active_pane_mut().selected_ids = ids;
+                if pane_id.is_empty() {
+                    self.active_pane_mut().selected_ids = ids;
+                } else {
+                    self.pane_mut(pane_id).selected_ids = ids;
+                }
             }
             "sel-copy" => self.open_picker(TransferMode::Copy),
             "sel-move" => self.open_picker(TransferMode::Move),
             "sel-rename" => {
-                let ids = if arg.is_empty() {
-                    self.active_pane_ref().selected_ids.clone()
-                } else if arg.contains('\n') {
-                    arg.lines().map(str::to_string).collect()
+                if !arg.is_empty() {
+                    let ids: Vec<String> = if arg.contains('\n') {
+                        arg.lines().map(str::to_string).collect()
+                    } else {
+                        vec![arg.to_string()]
+                    };
+                    self.start_rename(&ids);
                 } else {
-                    vec![arg.to_string()]
-                };
-                self.start_rename(&ids);
+                    let ids = self.active_pane_ref().selected_ids.clone();
+                    if flag && !ids.is_empty() {
+                        self.bulk = BulkModalState {
+                            visible: true,
+                            target_ids: ids,
+                            options: BulkRenameOptions::default(),
+                            template: String::new(),
+                            start_number_text: "1".into(),
+                            padding_text: "2".into(),
+                        };
+                    } else {
+                        self.start_rename(&ids);
+                    }
+                }
             }
             "sel-compress" => {
                 let ids = self.active_pane_ref().selected_ids.clone();
@@ -650,7 +685,13 @@ impl AppState {
                 if !ids.is_empty() {
                     self.nodes = ops::delete_permanently(&self.nodes, &ids);
                     self.trash_selected_ids.clear();
-                    self.show_snack(format!("Permanently deleted {} items", ids.len()), false);
+                    self.show_snack(
+                        format!(
+                            "Permanently deleted {}",
+                            crate::vm::count_label(ids.len(), "item", "items")
+                        ),
+                        false,
+                    );
                 }
             }
 
@@ -667,7 +708,13 @@ impl AppState {
                 self.nodes = next;
                 if let Some(j) = journal {
                     self.push_journal(j);
-                    self.show_snack(format!("Restored {count} item"), true);
+                    self.show_snack(
+                        format!(
+                            "Restored {}",
+                            crate::vm::count_label(count, "item", "items")
+                        ),
+                        true,
+                    );
                 }
             }
             "node-delete-forever" => {
@@ -816,7 +863,10 @@ impl AppState {
                     JobEntry {
                         id: format!("job:ferry:{ms}"),
                         kind: JobKind::Ferry,
-                        label: format!("Sending {count} item(s) to {peer_name}"),
+                        label: format!(
+                            "Sending {} to {peer_name}",
+                            crate::vm::count_label(count, "item", "items")
+                        ),
                         detail: "Nearby Wi-Fi transfer".into(),
                         status: JobStatus::Done,
                         progress: 100,
@@ -1377,6 +1427,7 @@ impl AppState {
         let ms = self.next_ms();
         let value = self.prompt.value.clone();
         let target_id = self.prompt.target_id.clone();
+
         match self.prompt.kind {
             PromptKind::NewFolder => {
                 match ops::create_folder(&self.nodes, &target_id, &value, ms) {
@@ -1637,7 +1688,13 @@ impl AppState {
         self.trash_selected_ids.clear();
         if let Some(j) = journal {
             self.push_journal(j);
-            self.show_snack(format!("Restored {count} item(s)"), true);
+            self.show_snack(
+                format!(
+                    "Restored {}",
+                    crate::vm::count_label(count, "item", "items")
+                ),
+                true,
+            );
         }
     }
 
@@ -1648,7 +1705,13 @@ impl AppState {
         let ids = self.trash_selected_ids.clone();
         self.nodes = ops::delete_permanently(&self.nodes, &ids);
         self.trash_selected_ids.clear();
-        self.show_snack(format!("Deleted {} item(s) permanently", ids.len()), false);
+        self.show_snack(
+            format!(
+                "Deleted {} permanently",
+                crate::vm::count_label(ids.len(), "item", "items")
+            ),
+            false,
+        );
     }
 
     fn queue_ferry(&mut self, ids: &[String]) {
@@ -1662,7 +1725,13 @@ impl AppState {
         }
         if added > 0 {
             self.route = AppRoute::Ferry;
-            self.show_snack(format!("Queued {added} item(s) for Ferry"), false);
+            self.show_snack(
+                format!(
+                    "Queued {} for Ferry",
+                    crate::vm::count_label(added, "item", "items")
+                ),
+                false,
+            );
         }
     }
 
@@ -1692,6 +1761,72 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn select_all_targets_secondary_pane() {
+        let mut state = AppState::seeded();
+        state.dual_pane = true;
+        state.active_pane = 0;
+        state.primary_pane.location_id = ROOT_INTERNAL_ID.into();
+        state.secondary_pane.location_id = "dir:download".into();
+        state.dispatch("select-all", "secondary", "", false);
+        assert!(state.primary_pane.selected_ids.is_empty());
+        let expected: Vec<String> = ops::list_children(
+            &state.nodes,
+            "dir:download",
+            state.settings.show_hidden,
+            state.sort_field,
+            state.sort_dir,
+        )
+        .into_iter()
+        .map(|n| n.id)
+        .collect();
+        assert_eq!(state.secondary_pane.selected_ids, expected);
+    }
+
+    #[test]
+    fn sel_rename_arg_targets_single_node_not_selection() {
+        let mut state = AppState::seeded();
+        state.primary_pane.selected_ids = vec!["f:inv1".into(), "f:inv2".into()];
+        state.dispatch("sel-rename", "f:inv3", "", false);
+        assert!(state.prompt.visible);
+        assert_eq!(state.prompt.target_id, "f:inv3");
+        assert!(!state.bulk.visible);
+    }
+
+    #[test]
+    fn singular_store_messages_are_plural_aware() {
+        let mut state = AppState::seeded();
+        let trash_id = "f:inv1";
+        state
+            .nodes
+            .retain(|n| n.id == trash_id || n.backend != BackendKind::Trash);
+        if let Some(node) = state.nodes.iter_mut().find(|n| n.id == trash_id) {
+            node.backend = BackendKind::Trash;
+        }
+        state.dispatch("trash-empty", "", "", false);
+        assert_eq!(state.snackbar.message, "Permanently deleted 1 item");
+
+        let mut state = AppState::seeded();
+        let (nodes, _) = ops::trash_nodes(&state.nodes, &["f:inv1".into()], state.tick_ms).unwrap();
+        state.nodes = nodes;
+        state.trash_selected_ids = vec!["f:inv1".into()];
+        state.dispatch("sel-restore", "", "", false);
+        assert_eq!(state.snackbar.message, "Restored 1 item");
+
+        let mut state = AppState::seeded();
+        state.dispatch("node-send", "f:inv1", "", false);
+        assert_eq!(state.snackbar.message, "Queued 1 item for Ferry");
+        state.dispatch("ferry-send", "peer:trusted", "", false);
+        assert_eq!(state.jobs[0].label, "Sending 1 item to peer");
+
+        let mut state = AppState::seeded();
+        let (nodes, _) = ops::trash_nodes(&state.nodes, &["f:inv1".into()], state.tick_ms).unwrap();
+        state.nodes = nodes;
+        state.trash_selected_ids = vec!["f:inv1".into()];
+        state.dispatch("sel-delete-forever", "", "", false);
+        assert_eq!(state.snackbar.message, "Deleted 1 item permanently");
+    }
 
     #[test]
     fn seeded_state_navigates_and_creates_folder_with_undo() {

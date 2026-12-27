@@ -61,3 +61,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
 # Statically linked into librfa_ui.so (single-library packaging): JNI bridge,
 # permission check/settings, App files dir and real storage paths.
 rfa-android = { path = "../rfa-android", default-features = false }
+
+# Host-only screenshot harness (`examples/render_screens.rs`); never built for Android.
+[target.'cfg(not(target_os = "android"))'.dev-dependencies]
+png = "0.18"

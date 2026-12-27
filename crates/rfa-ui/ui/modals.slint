@@ -18,12 +18,12 @@ export component ModalsView inherits Rectangle {
         height: 56px;
         x: (parent.width - self.width) / 2;
         y: parent.height - self.height - (root.width < 768px ? 84px : 24px);
-        background: #2B2B2B;
+        background: Theme.surfaceRaised();
         border-radius: 10px;
         clip: true;
         drop-shadow-blur: 8px;
         drop-shadow-offset-y: 4px;
-        drop-shadow-color: #2B2B2B;
+        drop-shadow-color: Theme.scrim();
 
         TouchArea {
             width: parent.width;
@@ -34,7 +34,7 @@ export component ModalsView inherits Rectangle {
         HorizontalLayout {
             width: parent.width;
             height: parent.height;
-            alignment: center;
+            alignment: start;
             spacing: 12px;
             padding-top: 12px;
             padding-bottom: 12px;
@@ -43,7 +43,7 @@ export component ModalsView inherits Rectangle {
 
             Text {
                 text: VmStore.vm.snackbar.message;
-                color: #F5F5F5;
+                color: Theme.ink();
                 font-size: 14px;
                 font-weight: 400;
                 horizontal-alignment: left;
@@ -54,7 +54,7 @@ export component ModalsView inherits Rectangle {
 
             if VmStore.vm.snackbar.has-action : Text {
                 text: VmStore.vm.snackbar.action-label;
-                color: #FFB74D;
+                color: Theme.accentText();
                 font-size: 14px;
                 font-weight: 700;
                 horizontal-alignment: right;
@@ -73,7 +73,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.prompt.visible;
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -85,8 +85,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, prompt_card.preferred-height);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -103,7 +103,7 @@ export component ModalsView inherits Rectangle {
 
                 Text {
                     text: VmStore.vm.prompt.title;
-                    color: #1C1B1F;
+                    color: Theme.ink();
                     font-size: 18px;
                     font-weight: 600;
                     width: parent.width;
@@ -112,7 +112,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.prompt.message != "" : Text {
                     text: VmStore.vm.prompt.message;
-                    color: #55525A;
+                    color: Theme.inkMuted();
                     font-size: 13px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -132,7 +132,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.prompt.error != "" : Text {
                     text: VmStore.vm.prompt.error;
-                    color: #9E1414;
+                    color: Theme.dangerText();
                     font-size: 12px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -165,7 +165,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.bulk.visible;
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -177,8 +177,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, 640px);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -198,7 +198,7 @@ export component ModalsView inherits Rectangle {
 
                     Text {
                         text: VmStore.vm.bulk.title;
-                        color: #1C1B1F;
+                        color: Theme.ink();
                         font-size: 18px;
                         font-weight: 600;
                         width: parent.width;
@@ -212,7 +212,7 @@ export component ModalsView inherits Rectangle {
                         alignment: center;
 
                         VerticalLayout { horizontal-stretch: 1; spacing: 4px;
-                            Text { text: "Find"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            Text { text: "Find"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.pattern;
                                 placeholder: "Pattern";
@@ -221,7 +221,7 @@ export component ModalsView inherits Rectangle {
                             }
                         }
                         VerticalLayout { horizontal-stretch: 1; spacing: 4px;
-                            Text { text: "Replace"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            Text { text: "Replace"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.replacement;
                                 placeholder: "Replacement";
@@ -233,7 +233,7 @@ export component ModalsView inherits Rectangle {
 
                     // Template (full width)
                     VerticalLayout { spacing: 4px; width: parent.width;
-                        Text { text: "Template"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                        Text { text: "Template"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
                         RfTextField {
                             text: VmStore.vm.bulk.template;
                             placeholder: "e.g. {name}_{num}.{ext}";
@@ -253,7 +253,7 @@ export component ModalsView inherits Rectangle {
                             checked: VmStore.vm.bulk.use-regex;
                             changed(flag) => { AppActions.action("bulk-toggle-regex", "", "", flag); }
                         }
-                        Text { text: "Use regex"; color: #1C1B1F; font-size: 13px; vertical-alignment: center; }
+                        Text { text: "Use regex"; color: Theme.ink(); font-size: 13px; vertical-alignment: center; }
 
                         if VmStore.vm.bulk.transform-options.length > 0 : Segmented {
                             options: VmStore.vm.bulk.transform-options;
@@ -270,7 +270,7 @@ export component ModalsView inherits Rectangle {
                         spacing: 12px;
                         alignment: start;
 
-                        Text { text: "Number position:"; color: #55525A; font-size: 13px; vertical-alignment: center; }
+                        Text { text: "Number position:"; color: Theme.inkMuted(); font-size: 13px; vertical-alignment: center; }
                         RfButton {
                             text: "At start";
                             kind: VmStore.vm.bulk.number-position == "prefix" ? "primary" : "outline";
@@ -292,7 +292,7 @@ export component ModalsView inherits Rectangle {
                         alignment: start;
 
                         VerticalLayout { horizontal-stretch: 1; spacing: 4px;
-                            Text { text: "Start number"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            Text { text: "Start number"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.start-number;
                                 placeholder: "0";
@@ -301,7 +301,7 @@ export component ModalsView inherits Rectangle {
                             }
                         }
                         VerticalLayout { horizontal-stretch: 1; spacing: 4px;
-                            Text { text: "Padding (digits)"; color: #55525A; font-size: 12px; font-weight: 500; }
+                            Text { text: "Padding (digits)"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                             RfTextField {
                                 text: VmStore.vm.bulk.padding;
                                 placeholder: "2";
@@ -313,7 +313,7 @@ export component ModalsView inherits Rectangle {
 
                     if VmStore.vm.bulk.regex-error != "" : Text {
                         text: VmStore.vm.bulk.regex-error;
-                        color: #9E1414;
+                        color: Theme.dangerText();
                         font-size: 12px;
                         width: parent.width;
                         horizontal-alignment: center;
@@ -323,8 +323,8 @@ export component ModalsView inherits Rectangle {
                     Rectangle {
                         width: parent.width;
                         height: min(220px, VmStore.vm.bulk.rows.length * 40px + 44px);
-                        background: #F5F5F5;
-                        border-color: #E0DCE4;
+                        background: Theme.surface();
+                        border-color: Theme.divider();
                         border-width: 1px;
                         border-radius: 8px;
                         clip: true;
@@ -336,8 +336,8 @@ export component ModalsView inherits Rectangle {
                             Rectangle {
                                 width: parent.width;
                                 height: 36px;
-                                background: #F5F5F5;
-                                border-color: #E0DCE4;
+                                background: Theme.surface();
+                                border-color: Theme.divider();
                                 border-width: 1px;
                                 HorizontalLayout {
                                     width: parent.width;
@@ -347,10 +347,10 @@ export component ModalsView inherits Rectangle {
                                     padding-right: 12px;
                                     spacing: 8px;
                                     alignment: center;
-                                    Text { text: "Preview"; color: #55525A; font-size: 12px; font-weight: 500; }
+                                    Text { text: "Preview"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; }
                                     Text {
                                         text: VmStore.vm.bulk.summary;
-                                        color: #55525A;
+                                        color: Theme.inkMuted();
                                         font-size: 12px;
                                         font-family: "monospace";
                                         horizontal-alignment: right;
@@ -367,7 +367,7 @@ export component ModalsView inherits Rectangle {
                                     for row[i] in VmStore.vm.bulk.rows : Rectangle {
                                         width: parent.width;
                                         height: 40px;
-                                        border-color: #E0DCE4;
+                                        border-color: Theme.divider();
                                         border-width: i > 0 ? 0.5px : 0;
                                         background: transparent;
                                         HorizontalLayout {
@@ -381,7 +381,7 @@ export component ModalsView inherits Rectangle {
 
                                             Text {
                                                 text: row.old-name;
-                                                color: row.has-error ? #9E1414 : #55525A;
+                                                color: row.has-error ? Theme.dangerText() : Theme.inkMuted();
                                                 font-size: 13px;
                                                 font-family: "monospace";
                                                 width: parent.width * 0.4;
@@ -389,11 +389,11 @@ export component ModalsView inherits Rectangle {
                                                 overflow: elide;
                                             }
 
-                                            AppIcon { name: "chevron-right"; size: 16px; color: #6E6A73; }
+                                            AppIcon { name: "chevron-right"; size: 16px; color: Theme.inkSubtle(); }
 
                                             Text {
                                                 text: row.new-name;
-                                                color: row.has-error ? #9E1414 : (row.new-name != row.old-name ? #B85100 : #6E6A73);
+                                                color: row.has-error ? Theme.dangerText() : (row.new-name != row.old-name ? Theme.accentText() : Theme.inkSubtle());
                                                 font-size: 13px;
                                                 font-family: "monospace";
                                                 font-weight: row.new-name != row.old-name ? 600 : 400;
@@ -404,7 +404,7 @@ export component ModalsView inherits Rectangle {
 
                                             if row.has-error && row.error != "" : Text {
                                                 text: row.error;
-                                                color: #9E1414;
+                                                color: Theme.dangerText();
                                                 font-size: 12px;
                                                 horizontal-alignment: right;
                                             }
@@ -420,8 +420,8 @@ export component ModalsView inherits Rectangle {
                         width: parent.width;
                         spacing: 16px;
                         alignment: center;
-                        Text { text: "Valid: " + VmStore.vm.bulk.valid-count; color: #007A33; font-size: 12px; }
-                        Text { text: "Errors: " + VmStore.vm.bulk.error-count; color: #9E1414; font-size: 12px; }
+                        Text { text: "Valid: " + VmStore.vm.bulk.valid-count; color: Theme.successText(); font-size: 12px; }
+                        Text { text: VmStore.vm.bulk.error-count == 1 ? "Errors: 1 error" : "Errors: " + VmStore.vm.bulk.error-count + " errors"; color: Theme.dangerText(); font-size: 12px; }
                     }
 
                     HorizontalLayout {
@@ -450,7 +450,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.conflict.visible;
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -462,8 +462,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, conflict_card.preferred-height);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -480,7 +480,7 @@ export component ModalsView inherits Rectangle {
 
                 Text {
                     text: VmStore.vm.conflict.title;
-                    color: #1C1B1F;
+                    color: Theme.ink();
                     font-size: 18px;
                     font-weight: 600;
                     width: parent.width;
@@ -489,7 +489,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.conflict.message != "" : Text {
                     text: VmStore.vm.conflict.message;
-                    color: #55525A;
+                    color: Theme.inkMuted();
                     font-size: 13px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -498,8 +498,8 @@ export component ModalsView inherits Rectangle {
 
                 Rectangle {
                     width: parent.width;
-                    background: #F5F5F5;
-                    border-color: #E0DCE4;
+                    background: Theme.surface();
+                    border-color: Theme.divider();
                     border-width: 1px;
                     border-radius: 8px;
                     VerticalLayout {
@@ -507,7 +507,7 @@ export component ModalsView inherits Rectangle {
                         spacing: 4px;
                         Text {
                             text: VmStore.vm.conflict.source-name;
-                            color: #1C1B1F;
+                            color: Theme.ink();
                             font-size: 13px;
                             font-weight: 500;
                             font-family: "monospace";
@@ -517,7 +517,7 @@ export component ModalsView inherits Rectangle {
                         }
                         Text {
                             text: "Existing: " + VmStore.vm.conflict.existing-name;
-                            color: #55525A;
+                            color: Theme.inkMuted();
                             font-size: 12px;
                             font-family: "monospace";
                             width: parent.width;
@@ -533,8 +533,8 @@ export component ModalsView inherits Rectangle {
                     for opt in VmStore.vm.conflict.policy-options : Rectangle {
                         width: parent.width;
                         height: 44px;
-                        background: opt.active ? #FFE0B2 : transparent;
-                        border-color: #E0DCE4;
+                        background: opt.active ? Theme.accentSubtle() : transparent;
+                        border-color: Theme.divider();
                         border-width: 1px;
                         border-radius: 8px;
                         TouchArea {
@@ -553,7 +553,7 @@ export component ModalsView inherits Rectangle {
                             Rectangle {
                                 width: 20px;
                                 height: 20px;
-                                border-color: opt.active ? #FF9800 : #C2BCC7;
+                                border-color: opt.active ? Theme.accent() : Theme.outlineStrong();
                                 border-width: 2px;
                                 border-radius: 10px;
                                 Rectangle {
@@ -561,14 +561,14 @@ export component ModalsView inherits Rectangle {
                                     height: 10px;
                                     x: 5px;
                                     y: 5px;
-                                    background: opt.active ? #FF9800 : transparent;
+                                    background: opt.active ? Theme.accent() : transparent;
                                     border-radius: 5px;
                                     visible: opt.active;
                                 }
                             }
                             Text {
                                 text: opt.label;
-                                color: opt.active ? #4A2500 : #1C1B1F;
+                                color: opt.active ? Theme.onAccentSubtle() : Theme.ink();
                                 font-size: 14px;
                                 font-weight: opt.active ? 500 : 400;
                             }
@@ -595,22 +595,22 @@ export component ModalsView inherits Rectangle {
                         Rectangle {
                             width: 20px;
                             height: 20px;
-                            border-color: VmStore.vm.conflict.apply-to-all ? #FF9800 : #C2BCC7;
+                            border-color: VmStore.vm.conflict.apply-to-all ? Theme.accent() : Theme.outlineStrong();
                             border-width: 2px;
                             border-radius: 4px;
-                            background: VmStore.vm.conflict.apply-to-all ? #FF9800 : transparent;
+                            background: VmStore.vm.conflict.apply-to-all ? Theme.accent() : transparent;
                             Rectangle {
                                 width: 10px;
                                 height: 10px;
                                 x: 5px;
                                 y: 5px;
-                                background: #1F1200;
+                                background: Theme.onAccent();
                                 visible: VmStore.vm.conflict.apply-to-all;
                             }
                         }
                         Text {
                             text: "Apply to all " + VmStore.vm.conflict.count + " remaining conflicts";
-                            color: #1C1B1F;
+                            color: Theme.ink();
                             font-size: 13px;
                         }
                     }
@@ -640,7 +640,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.picker.visible;
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -652,8 +652,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, picker_card.preferred-height);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -670,7 +670,7 @@ export component ModalsView inherits Rectangle {
 
                 Text {
                     text: VmStore.vm.picker.title;
-                    color: #1C1B1F;
+                    color: Theme.ink();
                     font-size: 18px;
                     font-weight: 600;
                     width: parent.width;
@@ -679,7 +679,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.picker.message != "" : Text {
                     text: VmStore.vm.picker.message;
-                    color: #55525A;
+                    color: Theme.inkMuted();
                     font-size: 13px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -689,8 +689,8 @@ export component ModalsView inherits Rectangle {
                 Rectangle {
                     width: parent.width;
                     height: min(280px, VmStore.vm.picker.options.length * 48px + 8px);
-                    background: #F5F5F5;
-                    border-color: #E0DCE4;
+                    background: Theme.surface();
+                    border-color: Theme.divider();
                     border-width: 1px;
                     border-radius: 8px;
                     clip: true;
@@ -704,8 +704,8 @@ export component ModalsView inherits Rectangle {
                             for opt in VmStore.vm.picker.options : Rectangle {
                                 width: parent.width;
                                 height: 48px;
-                                background: opt.selected ? #FFE0B2 : transparent;
-                                border-color: #E0DCE4;
+                                background: opt.selected ? Theme.accentSubtle() : transparent;
+                                border-color: Theme.divider();
                                 border-width: 0.5px;
                                 TouchArea {
                                     width: parent.width;
@@ -720,13 +720,13 @@ export component ModalsView inherits Rectangle {
                                     padding-right: 12px;
                                     spacing: 10px;
                                     alignment: center;
-                                    AppIcon { name: "folder"; size: 20px; color: #B85100; }
+                                    AppIcon { name: "folder"; size: 20px; color: Theme.accentText(); }
                                     VerticalLayout {
                                         horizontal-stretch: 1;
                                         spacing: 0;
                                         Text {
                                             text: opt.label;
-                                            color: opt.selected ? #4A2500 : #1C1B1F;
+                                            color: opt.selected ? Theme.onAccentSubtle() : Theme.ink();
                                             font-size: 13px;
                                             font-weight: opt.selected ? 500 : 400;
                                             horizontal-alignment: left;
@@ -734,13 +734,13 @@ export component ModalsView inherits Rectangle {
                                         }
                                         Text {
                                             text: opt.path;
-                                            color: opt.selected ? #4A2500 : #55525A;
+                                            color: opt.selected ? Theme.onAccentSubtle() : Theme.inkMuted();
                                             font-size: 11px;
                                             horizontal-alignment: left;
                                             overflow: elide;
                                         }
                                     }
-                                    if opt.selected : AppIcon { name: "check"; size: 18px; color: #FF9800; }
+                                    if opt.selected : AppIcon { name: "check"; size: 18px; color: Theme.accent(); }
                                 }
                             }
                         }
@@ -749,13 +749,13 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.picker.selected-path != "" : Rectangle {
                     width: parent.width;
-                    background: #F5F5F5;
-                    border-color: #E0DCE4;
+                    background: Theme.surface();
+                    border-color: Theme.divider();
                     border-width: 1px;
                     border-radius: 8px;
                     Text {
                         text: VmStore.vm.picker.selected-path;
-                        color: #55525A;
+                        color: Theme.inkMuted();
                         font-size: 12px;
                         font-family: "monospace";
                         width: parent.width;
@@ -788,7 +788,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.compress.visible;
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -800,8 +800,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, compress_card.preferred-height);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -818,7 +818,7 @@ export component ModalsView inherits Rectangle {
 
                 Text {
                     text: VmStore.vm.compress.title;
-                    color: #1C1B1F;
+                    color: Theme.ink();
                     font-size: 18px;
                     font-weight: 600;
                     width: parent.width;
@@ -828,7 +828,7 @@ export component ModalsView inherits Rectangle {
                 VerticalLayout {
                     width: parent.width;
                     spacing: 6px;
-                    Text { text: "Archive name"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                    Text { text: "Archive name"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
                     RfTextField {
                         text: VmStore.vm.compress.name;
                         placeholder: "archive_bundle";
@@ -841,7 +841,7 @@ export component ModalsView inherits Rectangle {
                 VerticalLayout {
                     width: parent.width;
                     spacing: 6px;
-                    Text { text: "Format"; color: #55525A; font-size: 12px; font-weight: 500; width: parent.width; }
+                    Text { text: "Format"; color: Theme.inkMuted(); font-size: 12px; font-weight: 500; width: parent.width; }
                     if VmStore.vm.compress.format-options.length > 0 : Segmented {
                         options: VmStore.vm.compress.format-options;
                         selected: VmStore.vm.compress.format;
@@ -853,7 +853,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.compress.item-count-label != "" : Text {
                     text: VmStore.vm.compress.item-count-label;
-                    color: #55525A;
+                    color: Theme.inkMuted();
                     font-size: 12px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -861,7 +861,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.compress.message != "" : Text {
                     text: VmStore.vm.compress.message;
-                    color: #55525A;
+                    color: Theme.inkMuted();
                     font-size: 13px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -870,7 +870,7 @@ export component ModalsView inherits Rectangle {
 
                 if VmStore.vm.compress.error != "" : Text {
                     text: VmStore.vm.compress.error;
-                    color: #9E1414;
+                    color: Theme.dangerText();
                     font-size: 12px;
                     width: parent.width;
                     horizontal-alignment: center;
@@ -900,7 +900,7 @@ export component ModalsView inherits Rectangle {
         visible: VmStore.vm.properties.visible;
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -912,8 +912,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, 640px);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -933,7 +933,7 @@ export component ModalsView inherits Rectangle {
 
                     Text {
                         text: VmStore.vm.properties.title;
-                        color: #1C1B1F;
+                        color: Theme.ink();
                         font-size: 18px;
                         font-weight: 600;
                         width: parent.width;
@@ -953,7 +953,7 @@ export component ModalsView inherits Rectangle {
                             spacing: 2px;
                             Text {
                                 text: VmStore.vm.properties.node.name;
-                                color: #1C1B1F;
+                                color: Theme.ink();
                                 font-size: 15px;
                                 font-weight: 500;
                                 horizontal-alignment: left;
@@ -964,13 +964,13 @@ export component ModalsView inherits Rectangle {
 
                     if VmStore.vm.properties.digest != "" : Rectangle {
                         width: parent.width;
-                        background: #F5F5F5;
-                        border-color: #E0DCE4;
+                        background: Theme.surface();
+                        border-color: Theme.divider();
                         border-width: 1px;
                         border-radius: 8px;
                         Text {
                             text: VmStore.vm.properties.digest;
-                            color: #55525A;
+                            color: Theme.inkMuted();
                             font-size: 12px;
                             font-family: "monospace";
                             width: parent.width;
@@ -988,14 +988,14 @@ export component ModalsView inherits Rectangle {
                             alignment: center;
                             Text {
                                 text: prop.label;
-                                color: #55525A;
+                                color: Theme.inkMuted();
                                 font-size: 12px;
                                 width: parent.width * 0.35;
                                 horizontal-alignment: left;
                             }
                             Text {
                                 text: prop.value;
-                                color: #1C1B1F;
+                                color: Theme.ink();
                                 font-size: 13px;
                                 font-family: prop.mono ? "monospace" : "sans-serif";
                                 width: parent.width * 0.65;
@@ -1024,7 +1024,7 @@ export component ModalsView inherits Rectangle {
     if VmStore.vm.permission.visible : Rectangle {
         width: parent.width;
         height: parent.height;
-        background: #80000000;
+        background: Theme.scrim();
         TouchArea {
             width: parent.width;
             height: parent.height;
@@ -1035,8 +1035,8 @@ export component ModalsView inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             height: min(parent.height - 32px, permission_card.preferred-height);
-            background: #FFFFFF;
-            border-color: #E0DCE4;
+            background: Theme.surfaceRaised();
+            border-color: Theme.divider();
             border-width: 1px;
             border-radius: 16px;
             clip: true;
@@ -1053,7 +1053,7 @@ export component ModalsView inherits Rectangle {
 
                 Text {
                     text: VmStore.vm.permission.title;
-                    color: #1C1B1F;
+                    color: Theme.ink();
                     font-size: 18px;
                     font-weight: 600;
                     width: parent.width;
@@ -1062,7 +1062,7 @@ export component ModalsView inherits Rectangle {
 
                 Text {
                     text: VmStore.vm.permission.message;
-                    color: #55525A;
+                    color: Theme.inkMuted();
                     font-size: 13px;
                     width: parent.width;
                     horizontal-alignment: center;

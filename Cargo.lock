@@ -5781,6 +5781,7 @@ name = "rfa-ui"
 version = "0.1.0"
 dependencies = [
  "i-slint-core",
+ "png",
  "regex",
  "rfa-android",
  "rfa-app",
