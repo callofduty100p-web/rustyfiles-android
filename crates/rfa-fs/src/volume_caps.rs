@@ -5,6 +5,7 @@
 //! safe-eject intent, and volume listing refresh using the frozen
 //! [`rfa_api::VolumeProvider`].
 
+use crate::Volumes;
 use rfa_api::{Volume, VolumeKind, VolumeProvider};
 use std::path::PathBuf;
 use std::sync::Arc;
