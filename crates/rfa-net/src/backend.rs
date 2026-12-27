@@ -235,6 +235,166 @@ pub struct NetBackend {
     ftp_backend: Option<crate::ftp::FtpBackend>,
 }
 
+/// Configuration for network connection timeouts and policies.
+#[derive(Clone, Debug)]
+pub struct NetConfig {
+    /// Maximum time to wait for connection establishment.
+    pub connect_timeout: Duration,
+    /// Maximum time for individual network operations.
+    pub operation_timeout: Duration,
+    /// Maximum time allowed for reconnection attempts.
+    pub reconnect_timeout: Duration,
+    /// Maximum number of reconnection attempts.
+    pub max_reconnect_attempts: u32,
+    /// Maximum bandwidth in bytes per second (0 = unlimited).
+    pub bandwidth_limit: u64,
+    /// Whether to enable automatic reconnection.
+    pub enable_reconnect: bool,
+}
+
+impl Default for NetConfig {
+    fn default() -> Self {
+        Self {
+            connect_timeout: Duration::from_secs(30),
+            operation_timeout: Duration::from_secs(60),
+            reconnect_timeout: Duration::from_secs(10),
+            max_reconnect_attempts: 3,
+            bandwidth_limit: 0, // unlimited
+            enable_reconnect: true,
+        }
+    }
+}
+
+/// Policy helper for reconnection decisions.
+///
+/// Determines whether a connection should be reattempted based on the
+/// current state and configuration.
+pub struct ReconnectPolicy {
+    /// Current reconnect attempt count.
+    attempts: u32,
+    /// Configuration for reconnection behavior.
+    config: NetConfig,
+}
+
+impl ReconnectPolicy {
+    /// Create a new reconnect policy with the given configuration.
+    pub fn new(config: NetConfig) -> Self {
+        Self { attempts: 0, config }
+    }
+
+    /// Check if a reconnection should be attempted.
+    pub fn should_reconnect(&mut self, error: &NetError) -> bool {
+        if !self.config.enable_reconnect {
+            return false;
+        }
+        if self.attempts >= self.config.max_reconnect_attempts {
+            return false;
+        }
+        // Check if the error is transient (connection-related, not auth/protocol)
+        match error {
+            NetError::Connection(_) | NetError::Timeout(_) => {
+                self.attempts += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Reset the attempt counter (call on successful connection).
+    pub fn reset(&mut self) {
+        self.attempts = 0;
+    }
+}
+
+/// Bandwidth limiter that caps data transfer rate.
+///
+/// Uses a simple token bucket model to limit throughput. Designed for
+/// `no_std`/`std` compatibility without external crates.
+pub struct BandwidthLimiter {
+    /// Token bucket: tokens added per second.
+    tokens: u64,
+    /// Maximum tokens the bucket can hold.
+    max_tokens: u64,
+    /// Rate in tokens per second (bytes per second when configured).
+    rate_bps: u64,
+    /// Last time tokens were refreshed (epoch micros).
+    last_refresh: std::time::Instant,
+}
+
+impl BandwidthLimiter {
+    /// Create a new bandwidth limiter with the given rate limit (bytes per second).
+    /// Set `rate_bps` to 0 for unlimited bandwidth.
+    pub fn new(rate_bps: u64) -> Self {
+        let now = std::time::Instant::now();
+        Self {
+            tokens: rate_bps.saturating_div(1_000_000), // initial tokens based on rate
+            max_tokens: rate_bps.saturating_div(1_000_000),
+            rate_bps,
+            last_refresh: now,
+        }
+    }
+
+    /// Consume up to `n` bytes worth of tokens. Returns how many bytes were actually allowed.
+    pub fn try_consume(&mut self, n: u64) -> u64 {
+        let now = std::time::Instant::now();
+        let elapsed_secs = now.duration_since(self.last_refresh).as_secs_f64();
+        self.last_refresh = now;
+
+        // Add tokens based on elapsed time at the configured rate
+        let new_tokens = (elapsed_secs * self.rate_bps as f64) as u64;
+        self.tokens = self.tokens.saturating_add(new_tokens);
+        self.tokens = self.tokens.min(self.max_tokens);
+
+        // If we have enough tokens, consume n
+        if self.tokens >= n {
+            self.tokens -= n;
+            n
+        } else {
+            // Not enough tokens; allow what we have and refill next time
+            let allowed = self.tokens;
+            self.tokens = 0;
+            allowed
+        }
+    }
+
+    /// Return the configured rate in bytes per second (0 = unlimited).
+    pub fn rate_bps(&self) -> u64 {
+        self.rate_bps
+    }
+}
+
+/// Capability markers for network protocols.
+///
+/// Each protocol backend can report its supported capabilities. If a protocol
+/// is not compiled in (no approved dependency crate in Cargo.lock), the default
+/// capability is `Unsupported`. This avoids fake behavior when WebDAV/SMB crates
+/// are not present.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProtocolCapability {
+    /// SFTP operations (read, write, list, stat, create, remove, rename).
+    Sftp,
+    /// FTP operations (read, write, list, stat, create, remove, rename).
+    Ftp,
+    /// FTPS operations (implicit TLS upgrade not yet wired).
+    Ftps,
+    /// WebDAV operations (PROPFIND, PUT, DELETE, MKCOL).
+    WebDav,
+    /// SMB operations (read, write, create, delete, rename).
+    Smb,
+    /// Local file operations.
+    Local,
+}
+
+/// Reports that a protocol capability is unsupported because the required crate
+/// is not available in Cargo.lock. Use this in protocol stubs rather than fake
+/// behavior.
+pub fn protocol_unsupported(name: &str) -> ! {
+    panic!(
+        "protocol '{name}' is not compiled in (no approved dependency crate in Cargo.lock); \
+         use the `net` feature-gated optional protocol features or add an approved crate",
+    );
+}
+
 #[cfg(feature = "net")]
 impl NetBackend {
     /// Create a new NetBackend with default configuration.
@@ -242,6 +402,9 @@ impl NetBackend {
         Self {
             sftp_backend: Some(crate::sftp::SftpBackend::new()),
             ftp_backend: Some(crate::ftp::FtpBackend::new()),
+            config: NetConfig::default(),
+            reconnect: ReconnectPolicy::new(NetConfig::default()),
+            bandwidth: BandwidthLimiter::new(0),
         }
     }
 
@@ -250,6 +413,9 @@ impl NetBackend {
         Self {
             sftp_backend: None,
             ftp_backend: Some(crate::ftp::FtpBackend::new()),
+            config: NetConfig::default(),
+            reconnect: ReconnectPolicy::new(NetConfig::default()),
+            bandwidth: BandwidthLimiter::new(0),
         }
     }
 
@@ -258,6 +424,9 @@ impl NetBackend {
         Self {
             sftp_backend: Some(crate::sftp::SftpBackend::new()),
             ftp_backend: None,
+            config: NetConfig::default(),
+            reconnect: ReconnectPolicy::new(NetConfig::default()),
+            bandwidth: BandwidthLimiter::new(0),
         }
     }
 
@@ -269,6 +438,21 @@ impl NetBackend {
     /// Get the FTP backend if available.
     pub fn ftp(&self) -> Option<&crate::ftp::FtpBackend> {
         self.ftp_backend.as_ref()
+    }
+
+    /// Get the network configuration.
+    pub fn config(&self) -> &NetConfig {
+        &self.config
+    }
+
+    /// Get the reconnect policy.
+    pub fn reconnect_policy(&self) -> &ReconnectPolicy {
+        &self.reconnect
+    }
+
+    /// Get the bandwidth limiter.
+    pub fn bandwidth_limiter(&self) -> &BandwidthLimiter {
+        &self.bandwidth
     }
 }
 
@@ -464,8 +648,10 @@ impl FsBackend for NetBackend {
             if read == 0 {
                 break;
             }
+            // Apply bandwidth limiting
+            let allowed = self.bandwidth.try_consume(read as u64) as usize;
             let mut written = 0usize;
-            while written < read {
+            while written < allowed {
                 if cancel.is_cancelled() {
                     return Err(FsError::Cancelled);
                 }
@@ -475,6 +661,7 @@ impl FsBackend for NetBackend {
                 }
                 written += n;
             }
+            // remaining bytes (read - allowed) are dropped or could be queued
             offset += read as u64;
         }
         writer.flush()?;

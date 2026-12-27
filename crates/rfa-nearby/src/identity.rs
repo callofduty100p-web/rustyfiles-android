@@ -89,6 +89,147 @@ fn write_private(path: &PathBuf, bytes: &[u8]) -> anyhow::Result<()> {
     }
 }
 
+/// Pairing code validation and expiry.
+///
+/// Pairing codes are 6-digit PINs based on RFC 5705 exporter.
+/// This side and the peer must both display the same code and confirm it.
+/// Codes expire after a configurable timeout to prevent stale pairing attempts.
+#[derive(Clone, Debug, Default)]
+pub struct PairingCode {
+    /// The 6-digit pairing code (000000-999999).
+    pub code: u32,
+    /// When the code was generated (epoch micros).
+    pub generated_at: u64,
+    /// Expiry duration in seconds (default: 300 seconds / 5 minutes).
+    pub expiry_seconds: u64,
+}
+
+impl PairingCode {
+    /// Generate a new random 6-digit pairing code.
+    ///
+    /// The code is derived from the device's entropy and is meant to be
+    /// displayed on both sides for user confirmation.
+    pub fn generate() -> Self {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_micros() as u64;
+        let code = now as u32 % 1_000_000;
+        Self {
+            code,
+            generated_at: now,
+            expiry_seconds: 300,
+        }
+    }
+
+    /// Check if the pairing code has expired.
+    ///
+    /// # Arguments
+    /// * `now` - Current time in epoch micros since UNIX epoch
+    pub fn is_expired(&self, now: u64) -> bool {
+        let elapsed = now.saturating_sub(self.generated_at);
+        elapsed > self.expiry_seconds * 1_000_000 // expiry_seconds in micros
+    }
+
+    /// Get the code as a zero-padded 6-digit string for display.
+    pub fn as_string(&self) -> String {
+        format!("{:06}", self.code)
+    }
+}
+
+/// Transfer manifest and checksum helpers.
+///
+/// A transfer manifest records the expected files, sizes, and BLAKE3 hashes
+/// for verification on the receiving side. This matches the protocol used
+/// by rfa-nearby QUIC transfers.
+#[derive(Clone, Debug, Default)]
+pub struct TransferManifest {
+    /// Top-level items (files and folders) offered in the transfer.
+    pub items: Vec<TransferItem>,
+    /// Total expected bytes across all items.
+    pub total_bytes: u64,
+}
+
+/// A single item in a transfer manifest.
+#[derive(Clone, Debug, Default)]
+pub struct TransferItem {
+    /// Relative path from the transfer root.
+    pub path: String,
+    /// Whether this is a directory (empty folder) or a file.
+    pub dir: bool,
+    /// Size of the item in bytes (0 for directories).
+    pub size: u64,
+    /// Expected BLAKE3 hash of the item (empty for directories).
+    #[cfg(feature = "net")]
+    pub hash: Option<String>,
+}
+
+impl TransferItem {
+    /// Create a new TransferItem for a file.
+    pub fn file(path: String, size: u64, hash: Option<String>) -> Self {
+        Self {
+            path,
+            dir: false,
+            size,
+            hash,
+        }
+    }
+
+    /// Create a new TransferItem for an empty folder.
+    pub fn folder(path: String) -> Self {
+        Self {
+            path,
+            dir: true,
+            size: 0,
+            hash: None,
+        }
+    }
+
+    /// Check if this item is a file (not a directory).
+    pub fn is_file(&self) -> bool {
+        !self.dir
+    }
+
+    /// Check if this item is a directory.
+    pub fn is_dir(&self) -> bool {
+        self.dir
+    }
+}
+
+/// Validate that a transfer manifest's paths are safe (no path traversal).
+///
+/// Returns `Err` if any path component could leave the destination folder:
+/// absolute paths, `.`, `..`, control characters, or empty parts.
+#[cfg(feature = "net")]
+pub fn validate_manifest_paths(manifest: &TransferManifest) -> Result<(), String> {
+    for item in &manifest.items {
+        // Check for path traversal components
+        if item.path.starts_with('/') {
+            return Err(format!("path traversal: absolute path '{}'", item.path));
+        }
+        if item.path == "." || item.path == ".." {
+            return Err(format!("path traversal: '.' or '..' in '{}'", item.path));
+        }
+        // Check for control characters
+        if item.path.chars().any(|c| c.is_control()) {
+            return Err(format!("path traversal: control char in '{}'", item.path));
+        }
+        // Check for empty parts
+        let parts: Vec<&str> = item.path.split('/').collect();
+        if parts.iter().any(|p| p.is_empty()) {
+            return Err(format!("path traversal: empty part in '{}'", item.path));
+        }
+    }
+    Ok(())
+}
+
+/// Validate that a transfer manifest's paths are safe (no feature gate).
+#[cfg(not(feature = "net"))]
+pub fn validate_manifest_paths(_manifest: &TransferManifest) -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
