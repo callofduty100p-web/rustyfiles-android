@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Instant, UNIX_EPOCH};
 
-use rfa_api::{BackendId, CancelToken};
+use rfa_api::CancelToken;
 use serde::{Deserialize, Serialize};
 
 /// File category used for storage breakdowns.
@@ -31,8 +31,8 @@ pub enum FileCategory {
 impl FileCategory {
     pub fn from_extension(ext: &str) -> Self {
         match ext.to_ascii_lowercase().as_str() {
-            "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "heic" | "heif" | "avif"
-            | "svg" | "tif" | "tiff" | "raw" | "dng" | "cr2" | "nef" => Self::Images,
+            "jpg" | "jpeg" | "png" | "gif" | "webp" | "bmp" | "heic" | "heif" | "avif" | "svg"
+            | "tif" | "tiff" | "raw" | "dng" | "cr2" | "nef" => Self::Images,
             "mp4" | "mkv" | "mov" | "avi" | "webm" | "3gp" | "m4v" | "flv" | "wmv" | "ts" => {
                 Self::Videos
             }
@@ -43,9 +43,9 @@ impl FileCategory {
                 Self::Archives
             }
             "apk" | "apks" | "xapk" => Self::Apk,
-            "rs" | "py" | "js" | "ts" | "tsx" | "jsx" | "html" | "css" | "json" | "xml"
-            | "yaml" | "yml" | "toml" | "sh" | "java" | "kt" | "c" | "cpp" | "h" | "go"
-            | "lua" | "rb" | "php" | "sql" | "swift" | "dart" => Self::Code,
+            "rs" | "py" | "js" | "tsx" | "jsx" | "html" | "css" | "json" | "xml" | "yaml"
+            | "yml" | "toml" | "sh" | "java" | "kt" | "c" | "cpp" | "h" | "go" | "lua" | "rb"
+            | "php" | "sql" | "swift" | "dart" => Self::Code,
             _ => Self::Other,
         }
     }
@@ -330,34 +330,20 @@ pub(crate) fn metadata_modified_ms(meta: &Metadata) -> Option<i64> {
         .and_then(|d| i64::try_from(d.as_millis()).ok())
 }
 
-/// Validate and deduplicate a list of roots.
-///
-/// If one enabled root is inside another enabled root, the nested root is
-/// disabled so its entries are not double-counted. Identical roots are also
-/// deduplicated. The input slice is updated in place.
-pub(crate) fn dedupe_roots(roots: &mut [RootConfig]) {
-    let mut disabled: Vec<bool> = vec![false; roots.len()];
-    for i in 0..roots.len() {
-        if roots[i].enabled && !disabled[i] {
-            for j in (i + 1)..roots.len() {
-                if roots[j].enabled && !disabled[j] {
-                    let a = &roots[i].location.path;
-                    let b = &roots[j].location.path;
-                    if b.starts_with(a) {
-                        disabled[j] = true;
-                    } else if a.starts_with(b) {
-                        disabled[i] = true;
-                        break;
-                    }
-                }
-            }
+/// Removes roots that are nested inside another root (including duplicates),
+/// preserving the first occurrence order, so entries are not double-counted.
+pub(crate) fn dedupe_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for (index, root) in roots.iter().enumerate() {
+        let nested_in_earlier = roots
+            .iter()
+            .take(index)
+            .any(|existing| root.starts_with(existing));
+        if !nested_in_earlier && !out.contains(root) {
+            out.push(root.clone());
         }
     }
-    for (i, d) in disabled.into_iter().enumerate() {
-        if d {
-            roots[i].enabled = false;
-        }
-    }
+    out
 }
 
 /// Bounded fingerprint of a directory for cache validation. Includes the
@@ -403,12 +389,14 @@ fn dir_fingerprint(dir: &Path) -> Option<u64> {
     let mut h: u64 = 0;
     for (name, mtime, size) in &entries {
         let name_bytes = name.as_bytes();
-        h = h.wrapping_mul(0x9e3779b9).wrapping_add(name_bytes.len() as u64);
+        h = h
+            .wrapping_mul(0x9e3779b9)
+            .wrapping_add(name_bytes.len() as u64);
         for &b in name_bytes {
             h = h.wrapping_mul(0x9e3779b9).wrapping_add(b as u64);
         }
         h = h.wrapping_mul(0x9e3779b9).wrapping_add(0u64); // null byte
-        if let Some(mm) = mtime {
+        if let Some(mm) = *mtime {
             h = h.wrapping_mul(0x9e3779b9).wrapping_add(mm as u64);
         }
         h = h.wrapping_mul(0x9e3779b9).wrapping_add(*size as u64);
@@ -456,7 +444,13 @@ impl SubtreeStats {
         }
     }
 
-    fn to_cached(&self, path: &Path, dir_fingerprint: Option<u64>, dir_mtime_ms: Option<i64>, scanned_at_ms: i64) -> CachedAnalysis {
+    fn to_cached(
+        &self,
+        path: &Path,
+        dir_fingerprint: Option<u64>,
+        dir_mtime_ms: Option<i64>,
+        scanned_at_ms: i64,
+    ) -> CachedAnalysis {
         CachedAnalysis {
             path: path.to_path_buf(),
             dir_fingerprint,
@@ -494,7 +488,11 @@ impl SubtreeStats {
             entry.bytes = entry.bytes.saturating_add(stat.bytes);
         }
         merge_top_files(&mut self.largest_files, child.largest_files, top_files);
-        merge_top_folders(&mut self.largest_folders, child.largest_folders, top_folders);
+        merge_top_folders(
+            &mut self.largest_folders,
+            child.largest_folders,
+            top_folders,
+        );
         self.inaccessible = self.inaccessible.saturating_add(child.inaccessible);
         self.depth_limited = self.depth_limited.saturating_add(child.depth_limited);
         self.symlinks_skipped = self.symlinks_skipped.saturating_add(child.symlinks_skipped);
@@ -679,10 +677,7 @@ impl Analyzer {
         }
     }
 
-    pub fn with_volume_stats_provider(
-        mut self,
-        provider: Arc<dyn VolumeStatsProvider>,
-    ) -> Self {
+    pub fn with_volume_stats_provider(mut self, provider: Arc<dyn VolumeStatsProvider>) -> Self {
         self.stats_provider = provider;
         self
     }
@@ -716,18 +711,8 @@ impl Analyzer {
             .map(|s| s.trim().to_lowercase())
             .collect();
 
-        // Dedupe nested roots: disable any root whose path is a subdirectory
-        // of another enabled root, to avoid double‑counting.
-        let mut root_configs: Vec<RootConfig> = roots
-            .iter()
-            .map(|p| RootConfig::new(IndexLocation::new(BackendId(0), p.clone())))
-            .collect();
-        dedupe_roots(&mut root_configs);
-        let enabled_roots: Vec<&RootConfig> = root_configs
-            .iter()
-            .filter(|rc| rc.enabled)
-            .map(|rc| rc as &RootConfig)
-            .collect();
+        // Dedupe nested roots to avoid double-counting.
+        let enabled_roots = dedupe_roots(roots);
 
         let mut state = ScanState {
             config: &self.config,
@@ -1006,22 +991,12 @@ impl Analyzer {
                         }
                     }
                     if !looped {
-                        let child = self.scan_dir(
-                            &path,
-                            &meta,
-                            depth + 1,
-                            exclusions,
-                            state,
-                        );
+                        let child = self.scan_dir(&path, &meta, depth + 1, exclusions, state);
                         let child_size = child.size_bytes;
                         let child_files = child.file_count;
                         let child_dirs = child.dir_count;
                         let child_complete = child.complete;
-                        stats.merge_child(
-                            child,
-                            self.config.top_files,
-                            self.config.top_folders,
-                        );
+                        stats.merge_child(child, self.config.top_files, self.config.top_folders);
                         if !child_complete {
                             stats.complete = false;
                         }
@@ -1041,24 +1016,16 @@ impl Analyzer {
                 let size = meta.len();
                 let modified_ms = metadata_modified_ms(&meta);
                 let ext = file_extension_lower(&name);
-                let ext_key = ext
-                    .clone()
-                    .unwrap_or_else(|| "(none)".to_string());
+                let ext_key = ext.clone().unwrap_or_else(|| "(none)".to_string());
                 let category = match &ext {
                     Some(e) => FileCategory::from_extension(e),
                     None => FileCategory::Other,
                 };
                 stats.size_bytes = stats.size_bytes.saturating_add(size);
                 stats.file_count = stats.file_count.saturating_add(1);
-                let b = stats
-                    .bytes_by_extension
-                    .entry(ext_key.clone())
-                    .or_insert(0);
+                let b = stats.bytes_by_extension.entry(ext_key.clone()).or_insert(0);
                 *b = b.saturating_add(size);
-                let c = stats
-                    .counts_by_extension
-                    .entry(ext_key)
-                    .or_insert(0);
+                let c = stats.counts_by_extension.entry(ext_key).or_insert(0);
                 *c = c.saturating_add(1);
                 let cb = stats.bytes_by_category.entry(category).or_insert(0);
                 *cb = cb.saturating_add(size);
@@ -1098,6 +1065,7 @@ impl Analyzer {
             stats.largest_folders.sort_by(folder_cmp);
             stats.largest_folders.truncate(self.config.top_folders);
             let fp = dir_fingerprint(dir);
+            let dir_mtime_ms = metadata_modified_ms(dir_meta);
             if let Some(cache) = &self.cache {
                 cache.store(stats.to_cached(dir, fp, dir_mtime_ms, state.now_ms));
             }
@@ -1146,8 +1114,7 @@ mod tests {
             now_ms: Some(10_000_000_000_000),
             ..Default::default()
         };
-        let analyzer = Analyzer::new(cfg)
-            .with_volume_stats_provider(Arc::new(FakeStats));
+        let analyzer = Analyzer::new(cfg).with_volume_stats_provider(Arc::new(FakeStats));
         let cancel = CancelToken::new();
         let r1 = analyzer.analyze(&[dir.path().to_path_buf()], &cancel);
         let r2 = analyzer.analyze(&[dir.path().to_path_buf()], &cancel);
@@ -1221,18 +1188,15 @@ mod tests {
         let during = CancelToken::new();
         let during_for_cb = during.clone();
         let mut progress_calls = 0u64;
-        let report = analyzer.analyze_with_progress(
-            &[dir.path().to_path_buf()],
-            &during,
-            &mut |p| {
+        let report =
+            analyzer.analyze_with_progress(&[dir.path().to_path_buf()], &during, &mut |p| {
                 if !p.done {
                     progress_calls += 1;
                     if progress_calls >= 2 {
                         during_for_cb.cancel();
                     }
                 }
-            },
-        );
+            });
         assert!(report.cancelled);
         assert!(progress_calls >= 2);
         assert!(report.total_size_bytes <= 30);
@@ -1270,7 +1234,10 @@ mod tests {
     fn age_buckets_classify() {
         assert_eq!(AgeBucket::from_age_ms(None), AgeBucket::Unknown);
         assert_eq!(AgeBucket::from_age_ms(Some(0)), AgeBucket::Last24Hours);
-        assert_eq!(AgeBucket::from_age_ms(Some(2 * 86_400_000)), AgeBucket::Last7Days);
+        assert_eq!(
+            AgeBucket::from_age_ms(Some(2 * 86_400_000)),
+            AgeBucket::Last7Days
+        );
         assert_eq!(
             AgeBucket::from_age_ms(Some(400 * 86_400_000)),
             AgeBucket::Older

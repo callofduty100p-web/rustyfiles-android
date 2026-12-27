@@ -405,9 +405,7 @@ impl CleanupScanner {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_lowercase())
                 .unwrap_or_default();
-            if !root_name_lower.is_empty()
-                && self.protected_dir_names.contains(&root_name_lower)
-            {
+            if !root_name_lower.is_empty() && self.protected_dir_names.contains(&root_name_lower) {
                 let reason = format!(
                     "protected location: {}",
                     root.file_name().unwrap_or_default().to_string_lossy()
@@ -427,7 +425,7 @@ impl CleanupScanner {
                 );
                 continue;
             }
-            self.scan_dir(root, 0, &mut state);
+            self.scan_dir(root, root, 0, &mut state);
         }
 
         if cancel.is_cancelled() {
@@ -446,10 +444,8 @@ impl CleanupScanner {
         }
         match candidate.class {
             CleanupClass::Safe => {
-                state.report.safe_bytes = state
-                    .report
-                    .safe_bytes
-                    .saturating_add(candidate.size_bytes);
+                state.report.safe_bytes =
+                    state.report.safe_bytes.saturating_add(candidate.size_bytes);
             }
             CleanupClass::Review => {
                 state.report.review_bytes = state
@@ -458,8 +454,7 @@ impl CleanupScanner {
                     .saturating_add(candidate.size_bytes);
             }
             CleanupClass::Protected => {
-                state.report.protected_entries =
-                    state.report.protected_entries.saturating_add(1);
+                state.report.protected_entries = state.report.protected_entries.saturating_add(1);
             }
         }
         state.report.total_candidate_bytes = state
@@ -673,87 +668,74 @@ impl CleanupScanner {
                 .eq_ignore_ascii_case(".thumbnails")
         }) || name_lower.starts_with("thumbdata");
 
-        let matched: Option<(CleanupRuleKind, CleanupClass, String)> =
-            if is_thumb_cache && self.is_older_than(modified_ms, self.config.temp_older_than_days) {
-                Some((
-                    CleanupRuleKind::ThumbnailCache,
-                    CleanupClass::Safe,
-                    "thumbnail cache file".into(),
-                ))
-            } else if self.is_temp_name(name_lower, ext_lower)
-                && self.is_older_than(modified_ms, self.config.temp_older_than_days)
-            {
-                Some((
-                    CleanupRuleKind::TempOrLeftover,
-                    CleanupClass::Safe,
-                    "temporary/leftover file".into(),
-                ))
-            } else if size == 0 {
-                Some((
-                    CleanupRuleKind::ZeroByteFile,
-                    CleanupClass::Review,
-                    "zero-byte file".into(),
-                ))
-            } else if matches!(ext_lower, "apk" | "apks" | "xapk")
-                && self.is_older_than(modified_ms, self.config.old_apk_days)
-            {
-                Some((
-                    CleanupRuleKind::OldApk,
-                    CleanupClass::Review,
-                    format!(
-                        "old APK ({} days+)",
-                        self.config.old_apk_days
-                    ),
-                ))
-            } else if is_archive_ext(ext_lower)
-                && self.is_older_than(modified_ms, self.config.old_archive_days)
-            {
-                Some((
-                    CleanupRuleKind::OldArchive,
-                    CleanupClass::Review,
-                    format!(
-                        "old archive ({} days+)",
-                        self.config.old_archive_days
-                    ),
-                ))
-            } else if is_screenshot_name(name_lower)
-                && is_image_ext(ext_lower)
-                && self.is_older_than(modified_ms, self.config.old_screenshot_days)
-            {
-                Some((
-                    CleanupRuleKind::OldScreenshot,
-                    CleanupClass::Review,
-                    format!(
-                        "old screenshot ({} days+)",
-                        self.config.old_screenshot_days
-                    ),
-                ))
-            } else if is_download
-                && self.is_older_than(modified_ms, self.config.old_downloads_days)
-            {
-                Some((
-                    CleanupRuleKind::OldDownloads,
-                    CleanupClass::Review,
-                    format!(
-                        "old download ({} days+)",
-                        self.config.old_downloads_days
-                    ),
-                ))
-            } else if is_video_ext(ext_lower) && size >= self.config.large_video_bytes {
-                Some((
-                    CleanupRuleKind::LargeVideo,
-                    CleanupClass::Review,
-                    format!("large video ({} bytes)", size),
-                ))
-            } else if size >= self.config.large_file_bytes {
-                Some((
-                    CleanupRuleKind::LargeFile,
-                    CleanupClass::Review,
-                    format!("large file ({} bytes)", size),
-                ))
-            } else {
-                None
-            };
+        let matched: Option<(CleanupRuleKind, CleanupClass, String)> = if is_thumb_cache
+            && self.is_older_than(modified_ms, self.config.temp_older_than_days)
+        {
+            Some((
+                CleanupRuleKind::ThumbnailCache,
+                CleanupClass::Safe,
+                "thumbnail cache file".into(),
+            ))
+        } else if self.is_temp_name(name_lower, ext_lower)
+            && self.is_older_than(modified_ms, self.config.temp_older_than_days)
+        {
+            Some((
+                CleanupRuleKind::TempOrLeftover,
+                CleanupClass::Safe,
+                "temporary/leftover file".into(),
+            ))
+        } else if size == 0 {
+            Some((
+                CleanupRuleKind::ZeroByteFile,
+                CleanupClass::Review,
+                "zero-byte file".into(),
+            ))
+        } else if matches!(ext_lower, "apk" | "apks" | "xapk")
+            && self.is_older_than(modified_ms, self.config.old_apk_days)
+        {
+            Some((
+                CleanupRuleKind::OldApk,
+                CleanupClass::Review,
+                format!("old APK ({} days+)", self.config.old_apk_days),
+            ))
+        } else if is_archive_ext(ext_lower)
+            && self.is_older_than(modified_ms, self.config.old_archive_days)
+        {
+            Some((
+                CleanupRuleKind::OldArchive,
+                CleanupClass::Review,
+                format!("old archive ({} days+)", self.config.old_archive_days),
+            ))
+        } else if is_screenshot_name(name_lower)
+            && is_image_ext(ext_lower)
+            && self.is_older_than(modified_ms, self.config.old_screenshot_days)
+        {
+            Some((
+                CleanupRuleKind::OldScreenshot,
+                CleanupClass::Review,
+                format!("old screenshot ({} days+)", self.config.old_screenshot_days),
+            ))
+        } else if is_download && self.is_older_than(modified_ms, self.config.old_downloads_days) {
+            Some((
+                CleanupRuleKind::OldDownloads,
+                CleanupClass::Review,
+                format!("old download ({} days+)", self.config.old_downloads_days),
+            ))
+        } else if is_video_ext(ext_lower) && size >= self.config.large_video_bytes {
+            Some((
+                CleanupRuleKind::LargeVideo,
+                CleanupClass::Review,
+                format!("large video ({} bytes)", size),
+            ))
+        } else if size >= self.config.large_file_bytes {
+            Some((
+                CleanupRuleKind::LargeFile,
+                CleanupClass::Review,
+                format!("large file ({} bytes)", size),
+            ))
+        } else {
+            None
+        };
 
         if let Some((rule, class, reason)) = matched {
             self.push_candidate(
@@ -784,8 +766,15 @@ impl CleanupScanner {
     fn is_temp_name(&self, name_lower: &str, ext_lower: &str) -> bool {
         if matches!(
             ext_lower,
-            "tmp" | "temp" | "part" | "partial" | "crdownload" | "download" | "trash"
-                | "swp" | "swo"
+            "tmp"
+                | "temp"
+                | "part"
+                | "partial"
+                | "crdownload"
+                | "download"
+                | "trash"
+                | "swp"
+                | "swo"
         ) {
             return true;
         }
@@ -804,7 +793,10 @@ fn is_archive_ext(ext: &str) -> bool {
 }
 
 fn is_image_ext(ext: &str) -> bool {
-    matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "heic" | "heif")
+    matches!(
+        ext,
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" | "heic" | "heif"
+    )
 }
 
 fn is_video_ext(ext: &str) -> bool {
@@ -886,10 +878,19 @@ mod tests {
                 .find(|c| c.path.to_string_lossy().contains(needle))
         };
         assert_eq!(by_name("junk.tmp").unwrap().class, CleanupClass::Safe);
-        assert_eq!(by_name("junk.tmp").unwrap().rule, CleanupRuleKind::TempOrLeftover);
-        assert_eq!(by_name("empty.txt").unwrap().rule, CleanupRuleKind::ZeroByteFile);
+        assert_eq!(
+            by_name("junk.tmp").unwrap().rule,
+            CleanupRuleKind::TempOrLeftover
+        );
+        assert_eq!(
+            by_name("empty.txt").unwrap().rule,
+            CleanupRuleKind::ZeroByteFile
+        );
         assert_eq!(by_name("app.apk").unwrap().rule, CleanupRuleKind::OldApk);
-        assert_eq!(by_name("old.zip").unwrap().rule, CleanupRuleKind::OldArchive);
+        assert_eq!(
+            by_name("old.zip").unwrap().rule,
+            CleanupRuleKind::OldArchive
+        );
         assert_eq!(
             by_name("Screenshot_2020-01-01.png").unwrap().rule,
             CleanupRuleKind::OldScreenshot
@@ -898,8 +899,14 @@ mod tests {
             by_name("old-download.pdf").unwrap().rule,
             CleanupRuleKind::OldDownloads
         );
-        assert_eq!(by_name("big.mkv").unwrap().rule, CleanupRuleKind::LargeVideo);
-        assert_eq!(by_name("emptydir").unwrap().rule, CleanupRuleKind::EmptyFolder);
+        assert_eq!(
+            by_name("big.mkv").unwrap().rule,
+            CleanupRuleKind::LargeVideo
+        );
+        assert_eq!(
+            by_name("emptydir").unwrap().rule,
+            CleanupRuleKind::EmptyFolder
+        );
         assert_eq!(
             by_name(".thumbnails").unwrap().rule,
             CleanupRuleKind::ThumbnailCache
@@ -915,7 +922,10 @@ mod tests {
         assert!(by_name("com.example/cache.tmp").is_none());
         // totals: safe + review only, protected not counted
         assert_eq!(report.safe_bytes, 3 + 4);
-        assert_eq!(report.total_candidate_bytes, report.safe_bytes + report.review_bytes);
+        assert_eq!(
+            report.total_candidate_bytes,
+            report.safe_bytes + report.review_bytes
+        );
         assert_eq!(report.protected_entries, 1);
     }
 
@@ -928,19 +938,25 @@ mod tests {
         assert!(plan.requires_confirmation);
         assert!(!plan.auto_delete);
         assert_eq!(plan.created_ms, 1234);
-        assert!(plan.items.iter().all(|i| i.class != CleanupClass::Protected));
-        assert!(plan
-            .items
-            .iter()
-            .all(|i| !i.path.to_string_lossy().contains("Android")));
+        assert!(
+            plan.items
+                .iter()
+                .all(|i| i.class != CleanupClass::Protected)
+        );
+        assert!(
+            plan.items
+                .iter()
+                .all(|i| !i.path.to_string_lossy().contains("Android"))
+        );
         assert_eq!(plan.protected_skipped, 1);
-        assert_eq!(plan.estimated_reclaimable_bytes, report.total_candidate_bytes);
+        assert_eq!(
+            plan.estimated_reclaimable_bytes,
+            report.total_candidate_bytes
+        );
         assert_eq!(plan.safe_bytes, report.safe_bytes);
         assert_eq!(plan.review_bytes, report.review_bytes);
         assert_eq!(
-            plan.items
-                .first()
-                .map(|i| i.class),
+            plan.items.first().map(|i| i.class),
             Some(CleanupClass::Safe)
         );
         let mut plan2 = plan.clone();
@@ -973,15 +989,12 @@ mod tests {
             ..config_for(now)
         });
         let mut calls = 0u64;
-        let report = capped.scan_with_progress(
-            &[dir.path().to_path_buf()],
-            &CancelToken::new(),
-            &mut |p| {
+        let report =
+            capped.scan_with_progress(&[dir.path().to_path_buf()], &CancelToken::new(), &mut |p| {
                 if p.done {
                     calls += 1;
                 }
-            },
-        );
+            });
         assert!(report.truncated);
         assert_eq!(report.candidates.len(), 1);
         assert_eq!(calls, 1);
@@ -997,14 +1010,24 @@ mod tests {
             ..Default::default()
         });
         let report = with_hidden.scan(&[root.to_path_buf()], &CancelToken::new());
-        assert!(report.candidates.iter().any(|c| c.path.ends_with(".hidden.tmp")));
+        assert!(
+            report
+                .candidates
+                .iter()
+                .any(|c| c.path.ends_with(".hidden.tmp"))
+        );
         let without_hidden = CleanupScanner::new(CleanupConfig {
             include_hidden: false,
             now_ms: Some(future_now()),
             ..Default::default()
         });
         let report = without_hidden.scan(&[root.to_path_buf()], &CancelToken::new());
-        assert!(!report.candidates.iter().any(|c| c.path.ends_with(".hidden.tmp")));
+        assert!(
+            !report
+                .candidates
+                .iter()
+                .any(|c| c.path.ends_with(".hidden.tmp"))
+        );
         let missing = root.join("missing");
         let report = with_hidden.scan(&[missing], &CancelToken::new());
         assert_eq!(report.inaccessible, 1);

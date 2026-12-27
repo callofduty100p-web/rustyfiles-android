@@ -308,10 +308,7 @@ impl DuplicateFinder {
             })
             .collect();
         size_candidates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
-        let candidate_files: u64 = size_candidates
-            .iter()
-            .map(|(_, p)| p.len() as u64)
-            .sum();
+        let candidate_files: u64 = size_candidates.iter().map(|(_, p)| p.len() as u64).sum();
         state.candidate_files = candidate_files;
 
         let mut groups: Vec<DuplicateGroup> = Vec::new();
@@ -332,20 +329,18 @@ impl DuplicateFinder {
             // Partial hash phase.
             state.phase = DuplicatePhase::PartialHashing;
             state.emit(None);
-            let partial_limit = self
-                .config
-                .partial_bytes
-                .min(usize::try_from(size).unwrap_or(usize::MAX)) as u64;
+            let partial_limit =
+                self.config
+                    .partial_bytes
+                    .min(usize::try_from(size).unwrap_or(usize::MAX)) as u64;
             let mut by_partial: BTreeMap<[u8; 32], Vec<PathBuf>> = BTreeMap::new();
             for path in paths {
                 if cancel.is_cancelled() {
                     state.cancelled = true;
-                    stop = true;
                     break 'size_loop;
                 }
                 if !state.budget_allows(partial_limit) {
                     state.truncated = true;
-                    stop = true;
                     break 'size_loop;
                 }
                 let outcome = self.hash_file(&path, Some(partial_limit), &mut state);
@@ -356,12 +351,10 @@ impl DuplicateFinder {
                     }
                     HashOutcome::Cancelled => {
                         state.cancelled = true;
-                        stop = true;
                         break 'size_loop;
                     }
                     HashOutcome::BudgetExhausted => {
                         state.truncated = true;
-                        stop = true;
                         break 'size_loop;
                     }
                     HashOutcome::Io => {
@@ -381,19 +374,16 @@ impl DuplicateFinder {
                     if cancel.is_cancelled() {
                         state.cancelled = true;
                     }
-                    stop = true;
                     break;
                 }
                 let mut by_full: BTreeMap<[u8; 32], Vec<PathBuf>> = BTreeMap::new();
                 for path in partial_paths {
                     if cancel.is_cancelled() {
                         state.cancelled = true;
-                        stop = true;
                         break;
                     }
                     if !state.budget_allows(size) {
                         state.truncated = true;
-                        stop = true;
                         break;
                     }
                     match self.hash_file(&path, None, &mut state) {
@@ -402,12 +392,10 @@ impl DuplicateFinder {
                         }
                         HashOutcome::Cancelled => {
                             state.cancelled = true;
-                            stop = true;
                             break;
                         }
                         HashOutcome::BudgetExhausted => {
                             state.truncated = true;
-                            stop = true;
                             break;
                         }
                         HashOutcome::Io => {
@@ -416,7 +404,6 @@ impl DuplicateFinder {
                     }
                 }
                 if state.cancelled || state.truncated {
-                    stop = true;
                     break;
                 }
                 for (digest, mut files) in by_full {
@@ -425,7 +412,6 @@ impl DuplicateFinder {
                     }
                     if groups.len() >= self.config.max_groups {
                         state.truncated = true;
-                        stop = true;
                         break;
                     }
                     files.sort();
@@ -439,9 +425,8 @@ impl DuplicateFinder {
                             path: p,
                         })
                         .collect();
-                    let reclaimable = size.saturating_mul(
-                        (duplicate_files.len().saturating_sub(1)) as u64,
-                    );
+                    let reclaimable =
+                        size.saturating_mul((duplicate_files.len().saturating_sub(1)) as u64);
                     groups.push(DuplicateGroup {
                         kind: DuplicateKind::Exact,
                         size_bytes: size,
@@ -461,9 +446,12 @@ impl DuplicateFinder {
         state.emit(None);
 
         groups.sort_by(|a, b| {
-            b.reclaimable_bytes
-                .cmp(&a.reclaimable_bytes)
-                .then_with(|| a.files.first().map(|f| &f.path).cmp(&b.files.first().map(|f| &f.path)))
+            b.reclaimable_bytes.cmp(&a.reclaimable_bytes).then_with(|| {
+                a.files
+                    .first()
+                    .map(|f| &f.path)
+                    .cmp(&b.files.first().map(|f| &f.path))
+            })
         });
         let reclaimable_bytes = groups
             .iter()
@@ -578,12 +566,7 @@ impl DuplicateFinder {
     /// Rechecks file metadata (len, mtime) before each chunk to detect
     /// modifications during hashing; if the file changed, returns Io to
     /// trigger a retry or cancellation.
-    fn hash_file(
-        &self,
-        path: &Path,
-        limit: Option<u64>,
-        state: &mut FindState<'_>,
-    ) -> HashOutcome {
+    fn hash_file(&self, path: &Path, limit: Option<u64>, state: &mut FindState<'_>) -> HashOutcome {
         // Verify file still exists and has not shrunk before we start.
         let initial_meta = match fs::symlink_metadata(path) {
             Ok(m) => m,
@@ -721,9 +704,10 @@ pub struct ImageSimilarityReport {
 /// through the analyzer/crawler; this function itself does not take a
 /// cancel token — callers should avoid calling it on cancelled paths.
 fn dct2_32(f: &[[f64; 32]; 32]) -> [[f64; 32]; 32] {
+    let n: f64 = 32.0;
+    let c0: f64 = 1.0 / n.sqrt();
+    let ck: f64 = (2.0 / n).sqrt();
     const N: f64 = 32.0;
-    const C0: f64 = 1.0 / N.sqrt();
-    const Ck: f64 = (2.0 / N).sqrt();
     let mut F = [[0.0; 32]; 32];
     for u in 0..32 {
         for v in 0..32 {
@@ -737,8 +721,8 @@ fn dct2_32(f: &[[f64; 32]; 32]) -> [[f64; 32]; 32] {
                     sum += f[x][y] * cosx * cosy;
                 }
             }
-            let cu = if u == 0 { C0 } else { Ck };
-            let cv = if v == 0 { C0 } else { Ck };
+            let cu = if u == 0 { c0 } else { ck };
+            let cv = if v == 0 { c0 } else { ck };
             F[u][v] = (cu * cv / N) * sum;
         }
     }
@@ -770,12 +754,7 @@ pub fn compute_image_phash(
     // Convert to grayscale luminance.
     let gray = img.to_luma8();
     // Resize to exactly 32×32 using triangle filter (good trade-off).
-    let small = image::imageops::resize(
-        &gray,
-        32,
-        32,
-        FilterType::Triangle,
-    );
+    let small = image::imageops::resize(&gray, 32, 32, FilterType::Triangle);
     // Build a 32×32 f64 matrix from the resized grayscale pixels (0..255).
     let mut pixels_f64: [[f64; 32]; 32] = [[0.0; 32]; 32];
     for x in 0..32 {
@@ -833,9 +812,7 @@ pub fn find_similar_images(
         visited[i] = true;
         let mut members = vec![hashed[i].0.clone()];
         for j in (i + 1)..hashed.len() {
-            if !visited[j]
-                && hashed[i].1.hamming_distance(&hashed[j].1) <= config.max_distance
-            {
+            if !visited[j] && hashed[i].1.hamming_distance(&hashed[j].1) <= config.max_distance {
                 visited[j] = true;
                 members.push(hashed[j].0.clone());
             }
@@ -1005,7 +982,12 @@ mod tests {
             },
         );
         assert_eq!(report.hashed, 3);
-        assert!(report.groups.iter().all(|g| g.kind == DuplicateKind::Similar));
+        assert!(
+            report
+                .groups
+                .iter()
+                .all(|g| g.kind == DuplicateKind::Similar)
+        );
         assert!(compute_image_phash(&p1, 10).is_err());
     }
 }

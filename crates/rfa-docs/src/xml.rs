@@ -179,7 +179,7 @@ impl XmlStream {
                     };
                     return Ok(Some(XmlEvent::Text(text)));
                 }
-                Event::Decl(_) | Event::PI(_) => continue,
+                Event::Comment(_) | Event::Decl(_) | Event::PI(_) => continue,
                 Event::DocType(_) => {
                     return Err(DocsError::Xml("DOCTYPE declaration rejected".into()));
                 }

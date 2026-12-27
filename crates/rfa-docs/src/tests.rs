@@ -1086,7 +1086,7 @@ fn sniffing_unknown_extensions_and_rejecting_binaries() {
     ));
 
     let rtf_no_ext = write_file(dir.path(), "mystery", b"{\\rtf1 Hello\\par}");
-    let mut reader = DocumentReader::open(&rtf_no_ext, DocumentLimits::default(), &cancel).unwrap();
+    let reader = DocumentReader::open(&rtf_no_ext, DocumentLimits::default(), &cancel).unwrap();
     assert_eq!(reader.kind(), DocumentKind::Rtf);
 }
 
