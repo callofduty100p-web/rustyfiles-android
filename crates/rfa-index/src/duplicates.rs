@@ -780,7 +780,7 @@ pub fn compute_image_phash(
     let mut pixels_f64: [[f64; 32]; 32] = [[0.0; 32]; 32];
     for x in 0..32 {
         for y in 0..32 {
-            let p = small.get_pixel(x, y)[0] as f64;
+            let p = small.get_pixel(x as u32, y as u32)[0] as f64;
             pixels_f64[x][y] = p;
         }
     }

@@ -326,33 +326,10 @@ impl Trash {
         Ok(Some(restored_path))
     }
 
-    /// Restores a trashed item to its original location (delegates to policy).
+    /// Restores a trashed item to its original location, never overwriting an
+    /// existing path (it renames to a unique candidate when needed).
     pub fn restore(&self, id: &str) -> OpResult<PathBuf> {
-        // Default: always rename when original exists (backward-compatible behavior).
-        self.restore_with_policy(id, &RestoreConflict::Rename {
-            base_name: info.entry.original_path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-        }).map_err(|e| match e {
-            OpError::Trash(TrashError::EntryNotFound { .. }) => e,
-            OpError::Io { .. } => e,
-            other => OpError::Trash(TrashError::RestoreFailed(other.to_string())),
-        })?;
-        // The policy returns Ok(None) only for Skip; we don't expect that here
-        // since the default Rename plan always produces a candidate.
-        // Re-read the path we just restored — the caller expects a PathBuf.
-        // Since restore_with_policy already renamed, we just return the candidate.
-        // We need the original_path from the trashinfo.
-        let info_path = self.root.join(format!("{}.trashinfo", id));
-        // After restore the info file is removed; reconstruct from what we know.
-        // Actually, let's just use the original_path from the entry that was
-        // passed in — but we don't have it here. Let's keep the old behavior:
-        // restore the original path (which may have been renamed if it existed).
-        // The simplest approach: call the old restore loop internally.
-        // For now, delegate to the existing restore logic that always renames.
-        // Re-implement using the old loop for backward compatibility.
-        let info_path = self.root.join(format!("{}.trashinfo", id));
+        let info_path = self.root.join(format!("{id}.trashinfo"));
         if !info_path.exists() {
             return Err(OpError::Trash(TrashError::EntryNotFound { id: id.into() }));
         }
@@ -362,56 +339,19 @@ impl Trash {
         })?;
         let info: TrashInfo = serde_json::from_slice(&info_data)
             .map_err(|e| OpError::Trash(TrashError::InvalidMetadata(e.to_string())))?;
-        let original_path = &info.entry.original_path;
-
-        // Ensure parent directory exists before attempting the atomic rename.
-        if let Some(parent) = original_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| OpError::Io {
-                code: e.raw_os_error().unwrap_or(-1),
-                context: format!("create parent {}", parent.display()),
-            })?;
+        let base_name = info
+            .entry
+            .original_path
+            .file_stem()
+            .and_then(OsStr::to_str)
+            .unwrap_or("file")
+            .to_string();
+        match self.restore_with_policy(id, &RestoreConflict::Rename { base_name })? {
+            Some(path) => Ok(path),
+            None => Err(OpError::Trash(TrashError::RestoreFailed(
+                "restore skipped by conflict policy".into(),
+            ))),
         }
-
-        // Restore with an atomic no-replace rename. If the original path exists
-        // (including a broken symlink) or a concurrent creator wins the race,
-        // pick the next unique candidate and retry. Never overwrite (BUG-4).
-        let mut restored_path = None;
-        let mut last_error = None;
-        for attempt in 0..10_000u32 {
-            let candidate = unique_restore_candidate(original_path, attempt);
-            match rename_noreplace(&trash_path, &candidate) {
-                Ok(()) => {
-                    restored_path = Some(candidate);
-                    break;
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                    last_error = Some(error);
-                    continue;
-                }
-                Err(error) => {
-                    return Err(OpError::Io {
-                        code: error.raw_os_error().unwrap_or(-1),
-                        context: format!("restore to {}", candidate.display()),
-                    });
-                }
-            }
-        }
-        let Some(restored_path) = restored_path else {
-            let code = last_error
-                .as_ref()
-                .and_then(|e| e.raw_os_error())
-                .unwrap_or(-1);
-            return Err(OpError::Io {
-                code,
-                context: "restore: no free destination name after 10000 attempts".into(),
-            });
-        };
-
-        // Remove trashinfo
-        fs::remove_file(&info_path).ok();
-        self.invalidate_count();
-
-        Ok(restored_path)
     }
 
     /// Permanently deletes a trashed item.
@@ -487,6 +427,11 @@ impl Trash {
     }
 
     /// Empty the trash while preserving entries matching `policy.excluded_paths`.
+    /// Backward-compatible alias for [`Trash::empty`].
+    pub fn empty_trash(&self) -> OpResult<usize> {
+        self.empty()
+    }
+
     pub fn empty_trash_with_policy(&self, policy: &TrashPolicy) -> OpResult<usize> {
         let entries = self.list_entries()?;
         let mut removed = 0usize;
@@ -617,7 +562,7 @@ impl RestoreConflict {
                     .and_then(OsStr::to_str)
                     .map(|e| format!(".{}", e))
                     .unwrap_or_default();
-                let n = attempt.max(2);
+                let n = attempt.saturating_add(2);
                 Some(parent.join(format!("{stem} ({n}){extension}")))
             }
         }
@@ -659,49 +604,49 @@ impl Trash {
         let mut purged = 0usize;
         let mut remaining: Vec<TrashEntry> = Vec::new();
 
-        // First pass: keep non-expired, non-excluded entries.
         for entry in entries {
-            if !policy.is_excluded(&entry.original_path)
-                && !(policy.expire_by_age && policy.is_expired(entry.deleted_at, now_ms))
-            {
+            if policy.is_excluded(&entry.original_path) {
                 remaining.push(entry);
+                continue;
             }
+            if policy.expire_by_age && policy.is_expired(entry.deleted_at, now_ms) {
+                if self.delete_permanently(&entry.id).is_ok() {
+                    purged += 1;
+                    continue;
+                }
+            }
+            remaining.push(entry);
         }
 
-        // Second pass: if expire_by_size, evict oldest entries until under max_size.
         if policy.expire_by_size && policy.max_size > 0 {
-            // Sort remaining by deleted_at ascending (oldest first).
             remaining.sort_by_key(|e| e.deleted_at);
             let mut total: u64 = remaining.iter().map(|e| e.size).sum();
-            let mut to_purge: Vec<usize> = Vec::new();
-            for (i, entry) in remaining.iter().enumerate() {
+            for entry in remaining {
                 if total <= policy.max_size {
                     break;
                 }
                 if policy.is_excluded(&entry.original_path) {
-                    // Already excluded; should not happen since we filtered above,
-                    // but guard anyway.
                     continue;
                 }
-                to_purge.push(i);
-                total = total.saturating_sub(entry.size);
-            }
-            // Purge in reverse order so indices stay valid.
-            for &i in to_purge.iter().rev() {
-                if let Err(_) = self.delete_permanently(&remaining[i].id) {
-                    // If delete fails, keep the entry in remaining.
-                    // Re-add it (it was already removed from remaining by our
-                    // earlier logic, but delete_permanently removed it from disk;
-                    // we need to re-add it conceptually. For simplicity, we just
-                    // skip and keep it since the disk state is now inconsistent;
-                    // the caller should handle this at a higher level.
+                if self.delete_permanently(&entry.id).is_ok() {
+                    total = total.saturating_sub(entry.size);
+                    purged += 1;
                 }
-                purged += 1;
             }
         }
 
         self.invalidate_count();
         Ok(purged)
+    }
+
+    /// Backward-compatible alias for [`Trash::purge_expired_with_policy`].
+    pub fn purge_expired(&self, policy: &TrashPolicy) -> OpResult<usize> {
+        self.purge_expired_with_policy(policy)
+    }
+
+    /// Backward-compatible alias for deterministic purge using an explicit clock.
+    pub fn purge_expired_at(&self, policy: &TrashPolicy, now_ms: u64) -> OpResult<usize> {
+        self.purge_expired_at_with_policy(policy, now_ms)
     }
 
     /// Automatic purge scheduler that respects policy max_age, max_size, and

@@ -1424,7 +1424,7 @@ mod tests {
         assert!(notices.iter().any(|n| matches!(
             n,
             OperationNotice::Failed { job_id, error } if *job_id == b && error.message == "disk full"
-        ));
+        )));
     }
 
     #[test]
