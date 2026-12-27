@@ -136,17 +136,16 @@ impl AppState {
     }
 
     /// Clears the applied result, any pending/in-flight request and (in
-    /// `prune_real_cache`) result-only nodes. Requests worker cancellation when
-    /// a search was waiting or in flight and `cancel_worker` is true.
+    /// `prune_real_cache`) result-only nodes. Requests worker cancellation only
+    /// when a request was actually sent (in flight) and `cancel_worker` is true.
     fn reset_real_search_state(&mut self, cancel_worker: bool) {
-        let had_worker =
-            self.real_search.pending.is_some() || self.real_search.inflight_tag.is_some();
+        let had_inflight = self.real_search.inflight_tag.is_some();
         let had_result = self.real_search.result.is_some();
         self.real_search.result = None;
         self.real_search.pending = None;
         self.real_search.debounce_ticks = 0;
         self.real_search.inflight_tag = None;
-        if cancel_worker && had_worker {
+        if cancel_worker && had_inflight {
             self.real_search.cancel_requested = true;
         }
         if had_result {
@@ -306,6 +305,7 @@ mod tests {
         assert_eq!(pending.path, PathBuf::from("/storage/emulated/0"));
         assert_eq!(state.real_search.debounce_ticks, SEARCH_DEBOUNCE_TICKS);
         assert!(state.real_search.inflight_tag.is_none());
+        assert!(!state.real_search.cancel_requested);
         assert!(state.search_result_ids().is_empty());
 
         // Not ready until the debounce ticks elapse.
@@ -367,7 +367,8 @@ mod tests {
         assert!(state.real_search.result.is_none());
         assert!(state.real_search.pending.is_none());
         assert!(state.real_search.inflight_tag.is_none());
-        assert!(state.real_search.cancel_requested);
+        // The completed search was already answered, so no worker cancel is queued.
+        assert!(!state.real_search.cancel_requested);
         assert!(!state.nodes.iter().any(|n| n.id == id));
         assert!(!state.real_paths.contains_key(&id));
         assert!(state.search_result_ids().is_empty());
@@ -379,6 +380,14 @@ mod tests {
         assert!(state.take_ready_real_search().is_none());
         state.dispatch("search-set-query", "   ", "", false);
         assert!(state.real_search.pending.is_none());
+
+        // Clearing a queued (not yet dispatched) query cancels the pending work.
+        state.dispatch("search-set-query", "report", "", false);
+        assert!(state.real_search.pending.is_some());
+        state.dispatch("search-set-query", "", "", false);
+        assert!(state.real_search.pending.is_none());
+        assert!(!state.real_search.cancel_requested);
+        assert!(!state.real_search_wants_dispatch());
     }
 
     #[test]
@@ -401,17 +410,16 @@ mod tests {
         assert!(state.nodes.iter().any(|n| n.id == file_id));
         assert_eq!(state.search_result_ids().len(), 2);
 
-        // Leaving Search clears the result, requests cancellation and prunes
-        // result-only nodes.
+        // Leaving Search clears the result and prunes result-only nodes. The
+        // completed search needs no worker cancel.
         state.dispatch("navigate", "browser", ROOT_INTERNAL_ID, false);
         assert_eq!(state.route, AppRoute::Browser);
         assert!(state.real_search.result.is_none());
-        assert!(state.real_search.cancel_requested);
+        assert!(!state.real_search.cancel_requested);
         assert!(!state.nodes.iter().any(|n| n.id == dir_id));
         assert!(!state.nodes.iter().any(|n| n.id == file_id));
 
         // Re-entering Search with the retained query starts a new search.
-        state.real_search.cancel_requested = false;
         state.dispatch("navigate", "search", "", false);
         assert!(state.real_search.pending.is_some());
         assert_eq!(state.real_search.debounce_ticks, SEARCH_DEBOUNCE_TICKS);
