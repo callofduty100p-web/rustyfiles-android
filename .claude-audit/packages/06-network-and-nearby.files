@@ -1,0 +1,17 @@
+crates/rfa-nearby/Cargo.toml
+crates/rfa-nearby/src/discovery.rs
+crates/rfa-nearby/src/identity.rs
+crates/rfa-nearby/src/lib.rs
+crates/rfa-nearby/src/proto.rs
+crates/rfa-nearby/src/tls.rs
+crates/rfa-nearby/src/transfer.rs
+crates/rfa-nearby/src/trust.rs
+crates/rfa-nearby/tests/loopback.rs
+crates/rfa-net/Cargo.toml
+crates/rfa-net/src/backend.rs
+crates/rfa-net/src/credentials.rs
+crates/rfa-net/src/error.rs
+crates/rfa-net/src/ftp.rs
+crates/rfa-net/src/keystore.rs
+crates/rfa-net/src/lib.rs
+crates/rfa-net/src/sftp.rs

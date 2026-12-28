@@ -1,0 +1,10 @@
+crates/rfa-index/Cargo.toml
+crates/rfa-index/src/build.rs
+crates/rfa-index/src/crawl.rs
+crates/rfa-index/src/index.rs
+crates/rfa-index/src/lib.rs
+crates/rfa-index/src/matchers.rs
+crates/rfa-index/src/persist.rs
+crates/rfa-index/src/search.rs
+crates/rfa-index/src/types.rs
+crates/rfa-index/src/watcher.rs

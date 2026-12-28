@@ -1,0 +1,6 @@
+Cargo.lock
+Cargo.toml
+deny.toml
+rust-toolchain.toml
+scripts/cs-slint-check.ps1
+scripts/gen-icons.mjs
