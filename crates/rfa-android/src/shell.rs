@@ -1,4 +1,4 @@
-//! Permission, SAF picker, keyboard, clipboard and FileProvider share logic.
+//! Permission, SAF picker, keyboard, clipboard and normal external-file opening.
 //!
 //! This is Rust-side glue that turns raw Java shim calls into state the UI can
 //! present: which storage access mode is active, whether a persisted tree grant
@@ -52,7 +52,6 @@ pub trait ShellBackend: Send + Sync {
     fn keyboard_commit_text(&self, text: &str);
     fn clipboard_set_text(&self, text: &str) -> bool;
     fn clipboard_get_text(&self) -> Option<String>;
-    fn share_file(&self, path: &str, mime: &str, title: &str) -> bool;
     fn open_file(&self, path: &str, mime: &str) -> bool;
 }
 
@@ -139,10 +138,6 @@ impl<B: ShellBackend> Shell<B> {
 
     pub fn clipboard_get_text(&self) -> Option<String> {
         self.backend.clipboard_get_text()
-    }
-
-    pub fn share_file(&self, path: &str, mime: &str, title: &str) -> bool {
-        self.backend.share_file(path, mime, title)
     }
 
     pub fn open_file(&self, path: &str, mime: &str) -> bool {

@@ -749,13 +749,6 @@ impl ShellBackend for FakeShell {
     fn clipboard_get_text(&self) -> Option<String> {
         self.clipboard.lock().unwrap().clone()
     }
-    fn share_file(&self, path: &str, mime: &str, title: &str) -> bool {
-        self.calls
-            .lock()
-            .unwrap()
-            .push(format!("share:{path}:{mime}:{title}"));
-        true
-    }
     fn open_file(&self, path: &str, mime: &str) -> bool {
         self.calls
             .lock()
@@ -836,8 +829,7 @@ fn shell_all_files_short_circuits_and_forwards_actions() {
     shell.keyboard_commit_text("hello");
     assert!(shell.clipboard_set_text("copied"));
     assert_eq!(shell.clipboard_get_text(), Some("copied".into()));
-    assert!(shell.share_file("/cache/shared/a.txt", "text/plain", "Share"));
-    assert!(shell.open_file("/cache/shared/a.txt", "text/plain"));
+    assert!(shell.open_file("/tmp/a.txt", "text/plain"));
     assert_eq!(
         *shell.backend().calls.lock().unwrap(),
         vec![
@@ -846,8 +838,7 @@ fn shell_all_files_short_circuits_and_forwards_actions() {
             "kb-show",
             "kb-hide",
             "kb-commit:hello",
-            "share:/cache/shared/a.txt:text/plain:Share",
-            "open:/cache/shared/a.txt:text/plain",
+            "open:/tmp/a.txt:text/plain",
         ]
     );
 }

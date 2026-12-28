@@ -18,6 +18,8 @@ import android.webkit.MimeTypeMap;
 import android.widget.EditText;
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 /** Static JNI surface for rfa-android; all logic and UI state live in Rust. */
 public final class Bridge {
     static { System.loadLibrary("rfa_android"); }
@@ -25,8 +27,8 @@ public final class Bridge {
     private static EditText capture;
     private static boolean forwarding;
     private static android.net.wifi.WifiManager.MulticastLock multicast;
-    private static final Map<Long, Cursor> SESSIONS = new HashMap<>();
-    private static long nextSession = 1;
+    private static final Map<Long, Cursor> SESSIONS = new ConcurrentHashMap<>();
+    private static final AtomicLong NEXT_SESSION = new AtomicLong(1);
     private static native void nativeInit();
     private static native void nativeOnLowMemory();
     private static native void nativeOnTreePicked(String uri);
@@ -61,24 +63,36 @@ public final class Bridge {
     }
     public static long safListOpen(String tree, String doc) {
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(Uri.parse(tree), doc);
-        String[] cols = { DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
+        String[] cols = { DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_DOCUMENT_ID };
         Cursor c = activity.getContentResolver().query(children, cols, null, null, null);
-        if (c == null) throw new IllegalStateException("query returned null cursor"); SESSIONS.put(nextSession, c); return nextSession++;
+        if (c == null) throw new IllegalStateException("query returned null cursor");
+        long session = NEXT_SESSION.getAndIncrement();
+        SESSIONS.put(session, c);
+        return session;
     }
     public static String safListPage(long session, int limit) {
+        if (limit < 1) throw new IllegalArgumentException("limit must be positive");
         Cursor c = SESSIONS.get(session);
         if (c == null) throw new IllegalStateException("unknown SAF session");
-        StringBuilder out = new StringBuilder();
-        int n = 0;
-        while (n++ < limit && c.moveToNext()) {
-            String name = c.isNull(0) ? "" : c.getString(0), mime = c.isNull(1) ? "" : c.getString(1);
-            boolean dir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
-            long size = c.isNull(2) ? 0 : c.getLong(2), modified = c.isNull(3) ? 0 : c.getLong(3);
-            out.append(rec(name, dir ? "d" : "f", Long.toString(size), Long.toString(modified), mime));
+        synchronized (c) {
+            StringBuilder out = new StringBuilder();
+            int n = 0;
+            while (n < limit && c.moveToNext()) {
+                n++;
+                String name = c.isNull(0) ? "" : c.getString(0), mime = c.isNull(1) ? "" : c.getString(1);
+                boolean dir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
+                long size = c.isNull(2) ? 0 : c.getLong(2), modified = c.isNull(3) ? 0 : c.getLong(3);
+                String documentId = c.isNull(4) ? "" : c.getString(4);
+                out.append(rec(name, dir ? "d" : "f", Long.toString(size), Long.toString(modified), mime, documentId));
+            }
+            boolean done = c.isAfterLast() || c.getPosition() >= c.getCount() - 1;
+            return (done ? "D\n" : "M\n") + out;
         }
-        return (c.getPosition() >= c.getCount() - 1 ? "D\n" : "M\n") + out;
     }
-    public static void safListClose(long session) { Cursor c = SESSIONS.remove(session); if (c != null) c.close(); }
+    public static void safListClose(long session) {
+        Cursor c = SESSIONS.remove(session);
+        if (c != null) synchronized (c) { c.close(); }
+    }
     public static String safStat(String tree, String doc) throws FileNotFoundException {
         Uri uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), doc);
         String[] cols = { DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
@@ -199,24 +213,25 @@ public final class Bridge {
         CharSequence text = cm.getPrimaryClip().getItemAt(0).coerceToText(activity);
         return text == null ? null : text.toString();
     }
-    private static Uri sharedUri(String path) {
+    private static Uri openUri(String path) {
         try {
-            File shared = new File(activity.getCacheDir(), "shared").getCanonicalFile(), file = new File(path).getCanonicalFile();
+            File shared = new File(activity.getCacheDir(), "shared").getCanonicalFile();
+            File file = new File(path).getCanonicalFile();
             if (!shared.equals(file.getParentFile()) || !file.isFile()) return null;
             return new Uri.Builder().scheme("content").authority(activity.getPackageName() + ".files").appendPath("shared").appendPath(file.getName()).build();
-        } catch (IOException e) { return null; }
-    }
-    public static boolean shareFile(String path, String mime, String title) {
-        Uri uri = sharedUri(path);
-        if (uri == null) return false;
-        activity.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), title));
-        return true;
+        } catch (IOException e) {
+            return null;
+        }
     }
     public static boolean openFile(String path, String mime) {
-        Uri uri = sharedUri(path);
+        Uri uri = openUri(path);
         if (uri == null) return false;
-        activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-        return true;
+        try {
+            activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
     private Bridge() {}
 }

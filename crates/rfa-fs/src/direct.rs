@@ -9,7 +9,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, FileType};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::sync::mpsc::{RecvTimeoutError, SyncSender, sync_channel};
 use std::time::Duration;
 
 use rfa_api::{
@@ -269,13 +269,16 @@ fn fill_metadata(
                     if chunk.len() >= METADATA_CHUNK {
                         let batch =
                             std::mem::replace(&mut chunk, Vec::with_capacity(METADATA_CHUNK));
-                        if tx.send(batch).is_err() {
+                        if worker_cancel.is_cancelled() {
+                            return;
+                        }
+                        if send_metadata_chunk(&tx, batch, &worker_cancel).is_err() {
                             return;
                         }
                     }
                 }
                 if !chunk.is_empty() {
-                    let _ = tx.send(chunk);
+                    let _ = send_metadata_chunk(&tx, chunk, &worker_cancel);
                 }
             })
             .map_err(|error| FsError::Other(format!("metadata worker: {error}").into()))?;
@@ -302,6 +305,26 @@ fn fill_metadata(
             Err(_) => Err(FsError::Other("metadata worker failed".into())),
         }
     })
+}
+
+fn send_metadata_chunk(
+    tx: &SyncSender<Vec<(u32, Meta)>>,
+    mut chunk: Vec<(u32, Meta)>,
+    cancel: &CancelToken,
+) -> Result<(), ()> {
+    loop {
+        if cancel.is_cancelled() {
+            return Err(());
+        }
+        match tx.try_send(chunk) {
+            Ok(()) => return Ok(()),
+            Err(std::sync::mpsc::TrySendError::Full(returned)) => {
+                chunk = returned;
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => return Err(()),
+        }
+    }
 }
 
 fn kind_from_file_type(file_type: FileType) -> Kind {

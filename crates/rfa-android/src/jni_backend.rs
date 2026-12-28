@@ -431,15 +431,6 @@ impl ShellBackend for JniBackend {
         call_optional_string("clipboardGetText", "()Ljava/lang/String;", &[])
     }
 
-    fn share_file(&self, path: &str, mime: &str, title: &str) -> bool {
-        call_bool(
-            "shareFile",
-            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
-            &[Arg::Str(path), Arg::Str(mime), Arg::Str(title)],
-        )
-        .unwrap_or(false)
-    }
-
     fn open_file(&self, path: &str, mime: &str) -> bool {
         call_bool(
             "openFile",
