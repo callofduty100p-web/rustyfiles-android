@@ -79,14 +79,17 @@ jobs:
             # Close preview (top-left X)
             adb shell input tap 95 136
             sleep 3
-            # Bottom tabs (3 equal thirds)
-            adb shell input tap 540 1710
+            # Bottom tabs (4 equal quarters)
+            adb shell input tap 405 1710
             sleep 4
             adb exec-out screencap -p > recent.png
-            adb shell input tap 900 1710
+            adb shell input tap 675 1710
+            sleep 4
+            adb exec-out screencap -p > transfers.png
+            adb shell input tap 945 1710
             sleep 4
             adb exec-out screencap -p > settings.png
-            adb shell input tap 180 1710
+            adb shell input tap 135 1710
             sleep 4
             adb exec-out screencap -p > home2.png
             adb shell dumpsys window windows > windows.txt || true
@@ -111,6 +114,7 @@ jobs:
             preview.png
             recent.png
             settings.png
+            transfers.png
             logcat.txt
             pid.txt
             windows.txt
