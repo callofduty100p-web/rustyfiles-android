@@ -24,7 +24,7 @@
 - Animation: opacity pulse 0.55–0.85 over 1200 ms on `skeletonBase`↔`skeletonHighlight` **only while loading**; no animation on scroll; reduced motion → static `skeletonBase`. Skeleton has `aria-busy="true"`, TalkBack `Loading invoices`.
 - Once names arrive from `ListingBatch`, rows become real immediately; size/date show static 10 dp metadata bars (no pulse) until `ListingMetadata` fills them. Never show a blocking full-screen spinner for listings.
 
-### 1.2 Progress loading (jobs, extraction, Ferry, index build)
+### 1.2 Progress loading (jobs, extraction, index build)
 
 - Determinate 4 dp bar with numeric text (`48,210 of 61,304`, `46%`, `412 MB of 1.5 GB`); updates throttled to <= 10 per second; no layout jump (tabular numerals).
 - Indeterminate 4 dp sweep 1200 ms only for short unknown waits (scanning, connecting, "Opening archive…"); reduced motion makes the track static with status text.
@@ -44,8 +44,6 @@
 | Search — empty query | Search glyph 64 dp | `Search file and folder names` | `Type a name to search. Results are grouped by folder.` | none |
 | Trash empty | Trash bin with lid | `Trash is empty` | `Items you delete appear here for 30 days.` | `Back to files` (text) |
 | Recent empty | Clock with file outline | `Nothing recent yet` | `Files you open or edit appear here.` | none |
-| Ferry — no devices | Two device outlines + dashed signal arc | `No devices found` | `Make sure the other device is on the same Wi-Fi and has Ferry open.` | `Scan again` |
-| Trusted devices empty | Two device outlines + link line | `No trusted devices yet` | `Pair from the Ferry screen to skip the code when you send files.` | `Open Ferry` |
 | Archive empty | Archive box open | `This archive is empty` | `It contains no files or folders.` | none |
 | Home — no volumes | Storage drive outline | `No storage available` | `Connect storage or check device storage settings.` | `Retry` |
 | Text file empty (preview) | none (document area empty) | inline `This file is empty.` | — | none |
@@ -113,8 +111,6 @@ See `components.md §17` permission card and Screen 01. Cross-screen rules:
 | Home, access denied | Denied permission card above Storage; volume rows navigate to access screen instead of empty folders |
 | Browser open when access revoked | List freezes read-only; stale rows remain visible; Revoked card pinned above rows; fab hidden; mutating actions disabled; `Grant access` re-opens system settings or SAF picker; `Choose another folder` opens picker |
 | Search, index needs access | Permission card under field; direct walk of granted folder remains available (`Search this folder instead`) |
-| Ferry, nearby permission needed | Permission card with `Allow` / `Not now`; discovery paused; active transfers paused with error + `Open settings` / `Stop` |
-| Notifications permission (Ferry background) | Inline banner `Turn on notifications to accept incoming files when RustyFiles is in the background.` + `Allow notifications` |
 | Read-only granted folder (write denied) | Info card/banner, not error: `This location is read-only` / `You can browse and preview files here, but changes aren't allowed.` / `Dismiss` |
 | Permission revoked mid-job | Job pauses; progress sheet replaces controls with Revoked copy (`Grant access` / `Stop job`); completed items stay; journal retains undo where applicable |
 
@@ -123,16 +119,13 @@ See `components.md §17` permission card and Screen 01. Cross-screen rules:
 ## 5. Offline and network states
 
 - **Local browsing is never blocked by lack of network.** No global offline banner on browser/Home/Search/Settings/Trash/archives/preview.
-- **Ferry:** offline banner `Not connected to Wi-Fi` / `Connect to a Wi-Fi network to find nearby devices.` + `Wi-Fi settings` (48 dp); scanning stops; exposes warning glyph + text. Mid-transfer connection loss → progress sheet error `Transfer stopped` / `Connection lost. 4 of 12 files were sent.` / `Retry remaining` / `Close`.
 - **Wave-3 network locations (SFTP/FTP, WP-13):** not in v1; when added, a location row shows `Offline` subtitle + `wifi-off` glyph, actions disabled, and the browser shows an inline offline banner with `Retry`; this spec is a placeholder for that wave only and is flagged as out of v1 implementation.
-- **Airplane mode:** treat as offline for Ferry; local screens unaffected. No fake "sync" or cloud states.
 
 ## 6. Scanning / indexing states
 
 - **Name index building/updating** (Settings status row, Search status strip, Home Archives subtitle): 4 dp determinate bar when counts are known, indeterminate when not; text `Building name index… 48,210 of 61,304 · Partial results` / `Updating changed folders… Showing results from the last index.`; remains usable; no blocking dialog. If permission revoked or storage full, transition to warning/error strip (`Needs access`, `Storage full · Index couldn't be saved`).
 - **Listing in progress:** progressive rows; optional 4 dp indeterminate line under the tab strip if first batch > 150 ms; no full-screen spinner.
 - **Archive opening:** status strip `Opening archive…` with 4 dp line; progressive entries; cancel/back always works.
-- **Ferry discovery:** `Scanning for nearby devices…` with 4 dp indeterminate bar; stops when screen off or leaving Ferry screen; no perpetual animation; reduced motion static.
 - **Thumbnails:** `surfaceSunken` placeholder + type glyph; no spinner per tile; decoded fade-in 120 ms.
 
 ## 7. Low storage
@@ -140,7 +133,6 @@ See `components.md §17` permission card and Screen 01. Cross-screen rules:
 - **Inline warning banner** at top of Home/Settings/destination picker when platform reports low storage; `warningSubtle` background, 1 dp `warning` border, `onWarningSubtle` text, 24 dp `warning-triangle` glyph, `Dismiss` text button 48 dp: `Storage is almost full` / `Free up space to avoid failed copies.` / `Dismiss`. Banner is dismissible per session (reappears on next launch or when free space drops further if platform reports).
 - **Destination picker / extract dialog:** if destination volume free space is known and smaller than required bytes, block start with inline warning + disabled primary: `Not enough free space in Download. Choose another destination.` (extract) / `Not enough free space on SD card. Free up space or choose another folder.` (copy/move). If free space is unknown, allow start and handle failure.
 - **Mid-job `OutOfSpace`:** progress sheet error: `Moving stopped` / `Not enough storage on SD card` / `2 of 3 items completed.` / `Retry remaining` / `Close`; extract variant `Extraction stopped` / `Not enough storage in Download. Free up space and try again.`; index variant status `Storage full · Index couldn't be saved`; create-folder variant inline dialog error.
-- **Ferry receive low space:** warning in incoming offer sheet (`Not enough free space to save all 12 files` / `Open storage settings`); mid-receive error `Not enough space on this device` / `Free up space and try again.` / `Retry remaining` / `Close`.
 
 ## 8. State coverage matrix (global)
 
@@ -157,15 +149,13 @@ See `components.md §17` permission card and Screen 01. Cross-screen rules:
 | Search | Result skeletons / progressive | Empty query + no results | Index fallback strip + inline errors | Index permission card + direct walk | local unaffected | Building/updating strips | Index save warning |
 | Quick preview | Placeholder / text lines / card skeleton | Empty text / empty archive | Themed error cards on canvas / card | Revoked card | n/a | n/a | n/a |
 | Settings | Value skeletons / index bar | Trusted devices empty | Inline status + dialog errors + snackbar | Index permission card | local unaffected | Index status row | Banner + storage full status |
-| Ferry | Scanning bar / connecting / preparing | No devices / no files | Pairing mismatch, declined, timeout, lost, full | Nearby permission card / notifications banner / revoked | No Wi-Fi banner | Discovery bar | Offer warning + receive stopped |
 
 ## Copy strings (global)
 
-- Loading: `Loading invoices`; `Loading…`; `Preparing…`; `Opening archive…`; `Scanning for nearby devices…`.
+- Loading: `Loading invoices`; `Loading…`; `Preparing…`; `Opening archive…`.
 - Empty: `This folder is empty` / `Copy files here or create a new folder.` / `New folder`; `No matches for “invoices_2026”` / `Check the spelling or try a shorter name.` / `Clear search`; `Trash is empty` / `Items you delete appear here for 30 days.` / `Back to files`; `Nothing recent yet` / `Files you open or edit appear here.`; `No devices found` / `Make sure the other device is on the same Wi-Fi and has Ferry open.` / `Scan again`; `No trusted devices yet` / `Pair from the Ferry screen to skip the code when you send files.` / `Open Ferry`; `This archive is empty` / `It contains no files or folders.`
 - Error: `Couldn't open this folder` / `The storage may be busy or disconnected.` / `Retry`; `Folder not found` / `It may have been moved or deleted.` / `Go to Internal storage`; `Not enough storage` / `Free up space, then try again.` / `Retry`; `This format isn't supported` / `Try opening the file with another app.` / `Open in another app`; `Something went wrong` / `The operation didn't finish. Try again.` / `Retry`; `Technical details`.
 - Permission: `Access revoked` / `RustyFiles no longer has access to this folder. Re-grant access to continue.` / `Grant access` / `Choose another folder`; `This location is read-only` / `You can browse and preview files here, but changes aren't allowed.` / `Dismiss`; `Nearby devices permission needed` / `RustyFiles needs permission to find devices on this Wi-Fi. Nothing is sent without your confirmation.` / `Allow` / `Not now`.
-- Offline/scanning/storage: `Not connected to Wi-Fi` / `Connect to a Wi-Fi network to find nearby devices.` / `Wi-Fi settings`; `Building name index… 48,210 of 61,304 · Partial results`; `Storage is almost full` / `Free up space to avoid failed copies.` / `Dismiss`; `Not enough free space in Download. Choose another destination.`
 - TalkBack: live regions announce loading start/end, result counts, job phase changes, snackbar messages; errors use `role=alert` and move focus to title when full-area; empty states announce title then body; banners read once when they appear (not on every scroll).
 
 ## Accessibility
@@ -196,5 +186,4 @@ See `components.md §17` permission card and Screen 01. Cross-screen rules:
 | Snackbar action (`Details`, `UNDO`, `OPEN`) | 48 dp tall | PASS |
 | Job/progress controls & job bar cancel | 48 dp tall / 48 × 48 dp | PASS |
 | Search empty `Clear search`, error `Retry` | 48 dp tall | PASS |
-| Ferry empty `Scan again`, `Open Ferry` | 48 dp tall | PASS |
 | Illustrations, skeleton blocks, progress bars | non-interactive (n/a) | n/a |

@@ -16,7 +16,6 @@ interface InspectorPanelProps {
   allNodes: FsNode[];
   showHidden: boolean;
   onOpen: (node: FsNode) => void;
-  onSend: (node: FsNode) => void;
 }
 
 export function InspectorPanel({
@@ -24,7 +23,6 @@ export function InspectorPanel({
   allNodes,
   showHidden,
   onOpen,
-  onSend,
 }: InspectorPanelProps) {
   const [checksum, setChecksum] = useState<string | null>(null);
   const [computing, setComputing] = useState(false);
@@ -98,21 +96,14 @@ export function InspectorPanel({
           </p>
         </div>
 
-        {/* Primary Open + Secondary Send */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Primary Open */}
+        <div className="grid grid-cols-1 gap-2">
           <button
             type="button"
             onClick={() => onOpen(node)}
             className="h-9 px-3 rounded-[8px] bg-[var(--rf-accent)] hover:bg-[var(--rf-accent-pressed)] text-[var(--rf-on-accent)] text-[13px] font-medium cursor-pointer transition-colors"
           >
             Open
-          </button>
-          <button
-            type="button"
-            onClick={() => onSend(node)}
-            className="h-9 px-3 rounded-[8px] bg-[var(--rf-surface)] border border-[var(--rf-outline-strong)] hover:bg-[var(--rf-hover)] text-[var(--rf-ink)] text-[13px] font-medium cursor-pointer transition-colors"
-          >
-            Send
           </button>
         </div>
 

@@ -73,7 +73,7 @@ waits on the disk.** Priorities, in order:
 
 **v1 scope:** browsing (list and grid), tabs, dual pane on wide screens, selection, copy / move /
 delete with trash and undo, bulk rename, archives opened as folders, name search with an index,
-quick preview, thumbnails, and Ferry-compatible device-to-device transfer.
+quick preview, thumbnails.
 
 **Out of scope for v1:** Windows-shell features (Dock, desktop, default file manager,
 HyperGlass), the rustdecoder video engine, the Convert feature, add-ons and HyperDownload.
@@ -92,7 +92,7 @@ SDK chosen at WP-0/G1. Scoped storage, SAF and Play policy rules apply.
 3. **Memory first:** no heap object per list row; every cache is bounded in bytes; every cache can
    be dropped on a low-memory event.
 4. **Dependencies:** `default-features = false`; justify each new crate in your WP note; no
-   multi-thread async runtime outside `rfa-nearby` and `rfa-net`. Prefer std threads and
+   multi-thread async runtime outside `rfa-net`. Prefer std threads and
    `crossbeam-channel`. Do not add a dependency outside your crate's `Cargo.toml`; root workspace
    deps need a CR.
 5. **Licensing:** code copied or adapted from rustyfiles keeps its MIT notice. Record file,
@@ -146,7 +146,6 @@ produce device baselines. Record baseline, device model, Android version, and th
 | `rfa-index` (`crates/rfa-index`) | On-disk mmap name index and search | WP-7 |
 | `rfa-android`, `android/` | JNI bridge, Kotlin shim, Gradle app | WP-8 |
 | `rfa-ui` (`crates/rfa-ui`) | Slint UI (pending gate G1) | WP-9 |
-| `rfa-nearby` (`crates/rfa-nearby`) | Ferry port of `rf-nearby` | WP-10 |
 | `rfa-preview` (`crates/rfa-preview`) | Quick preview | WP-11 |
 | `bench/`, `ci/` | Build, fixtures, on-device benchmarks | WP-12 |
 | `rfa-net` (`crates/rfa-net`) | SFTP/FTP behind a feature flag (wave 3) | WP-13 |
@@ -173,8 +172,7 @@ The full proposed interface is in `docs/CONTRACTS.md`. Summary:
   `ListingSink::batch(&[RawEntry])`, `CancelToken`, `ReadAt`, `WriteAt`.
 - Android bridge traits implemented in Kotlin over JNI by WP-8, faked for host tests:
   `VolumeProvider`, `SafBridge`, `MediaBridge`, `JobHost`, `Platform`.
-- `Platform::on_low_memory(callback)` and `Platform::multicast_lock(held)` support cache release
-  and Ferry mDNS.
+- `Platform::on_low_memory(callback)` supports cache release.
 
 ### 5.3 Upstream vs new code (from the REA/source case study)
 
@@ -284,7 +282,7 @@ signature. Not stock Material, not a generic template, not “AI slop”.
   motion durations/easing, icon stroke), component specs, screen specs for every v1 surface:
   browse list, browse grid, tabs, dual pane, selection mode + action bar, sort/view menu,
   long-press menu, bulk rename dialog, conflict dialog, progress sheet, trash/undo, settings,
-  search, archives-as-folders, quick preview, Ferry receive/send, permission/onboarding flows.
+  search, archives-as-folders, quick preview, permission/onboarding flows.
 - **Every state specified:** default, pressed, focused, selected, disabled, loading/skeleton,
   empty, error, permission revoked, offline/scanning. Realistic sample content (fixture-style file
   names, not lorem ipsum).
@@ -370,7 +368,6 @@ Done when:
 | WP-7 | rust-builder | `rfa-index`: name index and search | WP-0, WP-3 | 1 | `plan/tasks/WP-7.md` |
 | WP-8 | android-builder | `rfa-android` + Kotlin shim | WP-0 | 1 | `plan/tasks/WP-8.md` |
 | WP-9 | ui-builder | `rfa-ui`: Slint UI | WP-0, WP-D (+ G1) | 1→2 | `plan/tasks/WP-9.md` |
-| WP-10 | rust-builder | `rfa-nearby`: Ferry on Android | WP-0, WP-8 | 1 | `plan/tasks/WP-10.md` |
 | WP-11 | rust-builder | `rfa-preview`: quick preview | WP-5, WP-6, WP-9 | 2 | `plan/tasks/WP-11.md` |
 | WP-12 | rust-builder | Build, CI and benchmark harness | WP-0 | 1 | `plan/tasks/WP-12.md` |
 | WP-13 | rust-builder | `rfa-net`: SFTP/FTP (feature-flagged) | WP-0, WP-8 | 3 | `plan/tasks/WP-13.md` |
@@ -385,7 +382,7 @@ policy.
 **Cost example:** WP-12's fixture generator scripts, CI YAML and shell runner glue can be written
 by `tokens/qwen/qwen4-35b-a3b`, then compiled/tested by the WP-12 primary model; WP-0 Gradle/manifest
 boilerplate and sample fixture data in WP-8 can also be cheap-model subtasks. Never delegate the
-contract code in WP-0, `unsafe`/JNI in WP-8, crypto/QUIC in WP-10, or design tokens/WP-9 design
+contract code in WP-0, `unsafe`/JNI in WP-8, or design tokens/WP-9 design
 judgement.
 
 ---

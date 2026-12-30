@@ -136,7 +136,7 @@ fn codec_stat_string_list_and_meta_conversion() {
     );
     assert!(codec::meta_from_record(&plain).mime.is_none());
     assert_eq!(codec::mode_wire(Mode::Read), "r");
-    assert_eq!(codec::mode_wire(Mode::WriteTruncate), "w");
+    assert_eq!(codec::mode_wire(Mode::WriteTruncate), "wt");
     assert_eq!(codec::mode_wire(Mode::WriteAppend), "wa");
     assert_eq!(codec::mode_wire(Mode::ReadWrite), "rw");
 }
@@ -243,7 +243,6 @@ struct FakeNative {
     open_fd: Mutex<Result<i32, FsError>>,
     recorded: Mutex<Recorder>,
     callbacks: CallbackRegistry,
-    multicast: Mutex<Vec<bool>>,
     thumbnail: Mutex<Option<Bitmap>>,
     page_gate: PageGate,
 }
@@ -264,7 +263,6 @@ impl Default for FakeNative {
             open_fd: Mutex::new(Ok(55)),
             recorded: Mutex::new(Recorder::default()),
             callbacks: CallbackRegistry::new(),
-            multicast: Mutex::new(Vec::new()),
             thumbnail: Mutex::new(None),
             page_gate: Mutex::new(None),
         }
@@ -374,10 +372,6 @@ impl NativeBackend for FakeNative {
 
     fn on_low_memory(&self, callback: Box<dyn Fn() + Send + Sync>) {
         self.callbacks.register(callback);
-    }
-
-    fn multicast_lock(&self, held: bool) {
-        self.multicast.lock().unwrap().push(held);
     }
 
     // Keystore stubs (WP-13)
@@ -673,13 +667,6 @@ fn bridge_media_jobs_platform_and_callback_dispatch() {
     assert_eq!(bridge.backend().callbacks.count(), 3);
     assert_eq!(bridge.backend().callbacks.dispatch(), 3);
     assert_eq!(hits.load(Ordering::SeqCst), 3);
-
-    bridge.multicast_lock(true);
-    bridge.multicast_lock(false);
-    assert_eq!(
-        *bridge.backend().multicast.lock().unwrap(),
-        vec![true, false]
-    );
 }
 
 #[test]
@@ -829,7 +816,7 @@ fn shell_all_files_short_circuits_and_forwards_actions() {
     shell.keyboard_commit_text("hello");
     assert!(shell.clipboard_set_text("copied"));
     assert_eq!(shell.clipboard_get_text(), Some("copied".into()));
-    assert!(shell.open_file("/tmp/a.txt", "text/plain"));
+    assert!(shell.open_file("/cache/open/a.txt", "text/plain"));
     assert_eq!(
         *shell.backend().calls.lock().unwrap(),
         vec![
@@ -838,7 +825,7 @@ fn shell_all_files_short_circuits_and_forwards_actions() {
             "kb-show",
             "kb-hide",
             "kb-commit:hello",
-            "open:/tmp/a.txt:text/plain",
+            "open:/cache/open/a.txt:text/plain",
         ]
     );
 }
@@ -887,7 +874,6 @@ fn jni_backend_without_vm_fails_gracefully() {
     backend.job_started(JobId(1), "t");
     backend.job_progress(JobId(1), 1, 2);
     backend.job_finished(JobId(1));
-    backend.multicast_lock(true);
     let bridge = AndroidBridge::new(JniBackend);
     assert!(bridge.volumes().is_empty());
     assert!(bridge.stat("t", "d").is_err());
@@ -947,8 +933,6 @@ fn rfa_mock_fakes_implement_all_bridge_traits() {
     platform.on_low_memory(Box::new(move || {
         hits_clone.fetch_add(1, Ordering::SeqCst);
     }));
-    platform.multicast_lock(true);
-    platform.multicast_lock(false);
     let fake_platform = FakePlatform::new();
     fake_platform.on_low_memory(Box::new(|| {}));
     fake_platform.trigger_low_memory();
@@ -959,4 +943,24 @@ fn rfa_mock_fakes_implement_all_bridge_traits() {
     host.job_progress(JobId(9), 5, 20);
     host.job_finished(JobId(9));
     assert!(matches!(host.events().last(), Some(JobHostEvent::Finished { id }) if *id == JobId(9)));
+}
+
+#[test]
+fn a_panic_inside_a_native_export_returns_the_fallback() {
+    use rfa_android::exception::guarded;
+    assert_eq!(guarded(-1, || 7), 7);
+    assert_eq!(guarded(-1, || panic!("boom")), -1);
+}
+
+#[test]
+fn a_panicking_low_memory_callback_does_not_stop_the_rest() {
+    use rfa_android::callbacks::{dispatch_low_memory, register_low_memory};
+    let hits = Arc::new(AtomicUsize::new(0));
+    register_low_memory(Box::new(|| panic!("boom")));
+    let seen = Arc::clone(&hits);
+    register_low_memory(Box::new(move || {
+        seen.fetch_add(1, Ordering::SeqCst);
+    }));
+    dispatch_low_memory();
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
 }

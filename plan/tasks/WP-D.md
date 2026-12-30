@@ -29,7 +29,7 @@ patterns with a custom visual signature. Not stock Material template, not generi
    skeleton, conflict row, search field, permission card. Include states and measurements.
 3. Write `design/screens/*.md` for every v1 surface and state matrix:
    - onboarding/permissions (all-files intent + SAF fallback, denied/revoked);
-   - home/places (recent, internal, SD, trash, archives, Ferry) — utility-first, not a marketing
+   - home/places (recent, internal, SD, trash, archives) — utility-first, not a marketing
      dashboard;
    - browser list view, grid view, sort/view menu, breadcrumbs, tabs strip/switcher, dual pane
      (>= 600 dp), selection mode + action bar, long-press menu, rename, new folder;
@@ -39,9 +39,8 @@ patterns with a custom visual signature. Not stock Material template, not generi
    - archives-as-folders, extract dialog, extract progress;
    - search (index building/ready/off, filters, results by folder, direct-walk notice);
    - quick preview (image zoom/pan, text/code, archive contents, system hand-off);
-   - settings (appearance, sorting, hidden files, thumbnails, name index, Ferry visibility/trusted,
+   - settings (appearance, sorting, hidden files, thumbnails, name index, ,
      trash, about/licenses);
-   - Ferry discover/send/receive, pairing code, incoming offer sheet, transfer progress;
    - global loading skeleton, empty, error, permission revoked, offline, low storage.
    Every screen: layout mock (ASCII or `design/previews/*.html`), tokens used, states
    (default/pressed/focus/selected/disabled/loading/empty/error), copy strings, accessibility,

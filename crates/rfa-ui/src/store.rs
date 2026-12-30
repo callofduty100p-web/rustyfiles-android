@@ -4,7 +4,6 @@ use crate::logic;
 use crate::model::*;
 use crate::ops;
 use crate::seed;
-use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PromptKind {
@@ -156,11 +155,6 @@ pub struct AppState {
     pub jobs: Vec<JobEntry>,
     pub undo_stack: Vec<JournalEntry>,
     pub redo_stack: Vec<JournalEntry>,
-    pub peers: Vec<FerryPeer>,
-    pub selected_peer_id: Option<String>,
-    pub pairing_peer_id: Option<String>,
-    pub incoming_transfers: Vec<IncomingTransfer>,
-    pub ferry_queued_ids: Vec<String>,
     pub remotes: Vec<RemoteConnection>,
     pub snackbar: SnackbarState,
     pub prompt: PromptState,
@@ -214,11 +208,6 @@ impl AppState {
             jobs: seed::initial_jobs(),
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
-            peers: seed::initial_ferry_peers(),
-            selected_peer_id: None,
-            pairing_peer_id: None,
-            incoming_transfers: seed::initial_incoming_transfers(),
-            ferry_queued_ids: Vec::new(),
             remotes: seed::initial_remotes(),
             snackbar: SnackbarState::default(),
             prompt: PromptState::default(),
@@ -325,7 +314,6 @@ impl AppState {
             "large" | "big-files" | "bigfiles" => Some(AppRoute::Large),
             "search" => Some(AppRoute::Search),
             "operations" => Some(AppRoute::Operations),
-            "ferry" => Some(AppRoute::Ferry),
             "remote" => Some(AppRoute::Remote),
             "settings" => Some(AppRoute::Settings),
             _ => None,
@@ -561,10 +549,6 @@ impl AppState {
                 let ids = self.active_pane_ref().selected_ids.clone();
                 self.open_compress(ids);
             }
-            "sel-send" => {
-                let ids = self.active_pane_ref().selected_ids.clone();
-                self.queue_ferry(&ids);
-            }
             "sel-trash" => {
                 let ids = self.active_pane_ref().selected_ids.clone();
                 self.trash_ids(&ids);
@@ -599,7 +583,6 @@ impl AppState {
             // Single-node actions
             "node-properties" => self.properties_node_id = Some(arg.to_string()),
             "node-compress" => self.open_compress(vec![arg.to_string()]),
-            "node-send" => self.queue_ferry(&[arg.to_string()]),
             "node-extract" => self.extract_archive_by_id(arg),
             "node-trash" => self.trash_ids(&[arg.to_string()]),
             "node-restore" => {
@@ -713,75 +696,6 @@ impl AppState {
                     .retain(|j| !matches!(j.status, JobStatus::Done | JobStatus::Cancelled));
             }
 
-            // Ferry
-            "ferry-select-peer" => {
-                let is_trusted = self
-                    .peers
-                    .iter()
-                    .find(|p| p.id == arg)
-                    .is_some_and(|p| p.trusted);
-                self.selected_peer_id = Some(arg.to_string());
-                if !is_trusted {
-                    self.pairing_peer_id = Some(arg.to_string());
-                }
-            }
-            "ferry-confirm-pair" => {
-                if let Some(pid) = self.pairing_peer_id.take() {
-                    let paired_name = self.peers.iter_mut().find(|p| p.id == pid).map(|peer| {
-                        peer.trusted = true;
-                        peer.name.clone()
-                    });
-                    if let Some(name) = paired_name {
-                        self.show_snack(format!("Paired with {}", name), false);
-                    }
-                }
-            }
-            "ferry-cancel-pair" => self.pairing_peer_id = None,
-            "ferry-send" => {
-                let count = self.ferry_queued_ids.len().max(1);
-                let peer_name = self
-                    .peers
-                    .iter()
-                    .find(|p| p.id == arg)
-                    .map_or_else(|| "peer".into(), |p| p.name.clone());
-                let ms = self.next_ms();
-                self.jobs.insert(
-                    0,
-                    JobEntry {
-                        id: format!("job:ferry:{ms}"),
-                        kind: JobKind::Ferry,
-                        label: format!("Sending {count} item(s) to {peer_name}"),
-                        detail: "Nearby Wi-Fi transfer".into(),
-                        status: JobStatus::Done,
-                        progress: 100,
-                        bytes_done: 1024,
-                        bytes_total: 1024,
-                        item_count: count as u32,
-                        created_at: ms,
-                        error_message: None,
-                    },
-                );
-                self.ferry_queued_ids.clear();
-                self.show_snack(format!("Sent to {peer_name}"), false);
-            }
-            "ferry-accept" => {
-                logic::update_incoming_transfer(&mut self.incoming_transfers, arg, "done", 100);
-                self.show_snack("Transfer accepted", false);
-            }
-            "ferry-decline" => {
-                logic::update_incoming_transfer(&mut self.incoming_transfers, arg, "declined", 0);
-                self.show_snack("Transfer declined", false);
-            }
-            "ferry-set-visibility" => {
-                self.settings.ferry_visibility = match arg {
-                    "off" => FerryVisibility::Off,
-                    "everyone" => FerryVisibility::Everyone,
-                    _ => FerryVisibility::Trusted,
-                };
-            }
-            "ferry-clear-queued" => self.ferry_queued_ids.clear(),
-            "ferry-remove-queued" => self.ferry_queued_ids.retain(|id| id != arg),
-
             // Remote
             "remote-toggle" => self.settings.remote_enabled = flag,
             "remote-add" => {
@@ -865,13 +779,6 @@ impl AppState {
                         self.settings.trash_retention_days = days;
                     }
                 }
-                "ferryVisibility" => {
-                    self.settings.ferry_visibility = match arg2 {
-                        "off" => FerryVisibility::Off,
-                        "everyone" => FerryVisibility::Everyone,
-                        _ => FerryVisibility::Trusted,
-                    };
-                }
                 _ => {}
             },
 
@@ -886,7 +793,6 @@ impl AppState {
                 }
             }
             "inspector-open" => self.handle_open(arg),
-            "inspector-send" => self.queue_ferry(&[arg.to_string()]),
             _ => {}
         }
     }
@@ -1279,21 +1185,6 @@ impl AppState {
         self.nodes = ops::delete_permanently(&self.nodes, &ids);
         self.trash_selected_ids.clear();
         self.show_snack(format!("Deleted {} item(s) permanently", ids.len()), false);
-    }
-
-    fn queue_ferry(&mut self, ids: &[String]) {
-        let set: HashSet<String> = self.ferry_queued_ids.iter().cloned().collect();
-        let mut added = 0;
-        for id in ids {
-            if !set.contains(id.as_str()) {
-                self.ferry_queued_ids.push(id.clone());
-                added += 1;
-            }
-        }
-        if added > 0 {
-            self.route = AppRoute::Ferry;
-            self.show_snack(format!("Queued {added} item(s) for Ferry"), false);
-        }
     }
 
     fn undo(&mut self) {

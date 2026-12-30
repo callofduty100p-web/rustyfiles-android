@@ -1,7 +1,7 @@
 # Screen 12 — Settings
 
 **Surfaces:** Settings list, Appearance (theme + dynamic colour), Browsing defaults, Search/name index status + rebuild confirmation, Ferry visibility + trusted devices, Trash, About/licences.
-**Entry:** Home → Settings; app bar overflow; Search strip `Fix in Settings`; Ferry screen link. **Tokens:** `background`, `surface`, `surfaceRaised`, `surfaceSunken`, `onSurface`, `onSurfaceMuted`, `onSurfaceSubtle`, `accent`, `onAccent`, `accentPressed`, `accentText`, `accentSubtle`, `onAccentSubtle`, `accentSubtlePressed`, `outline`, `outlineStrong`, `outlineDisabled`, `focusRing`, `disabledContainer`, `disabledContent`, `warningSubtle`, `warningText`, `danger`, `dangerText`, `successText`, `selectionFill`, `radius.sm/md`, `elevation 0`, rows 56 dp, type `titleMedium/bodyLarge/bodyMedium/bodySmall/labelLarge/labelMedium`.
+**Entry:** Home → Settings; app bar overflow; Search strip `Fix in Settings`. **Tokens:** `background`, `surface`, `surfaceRaised`, `surfaceSunken`, `onSurface`, `onSurfaceMuted`, `onSurfaceSubtle`, `accent`, `onAccent`, `accentPressed`, `accentText`, `accentSubtle`, `onAccentSubtle`, `accentSubtlePressed`, `outline`, `outlineStrong`, `outlineDisabled`, `focusRing`, `disabledContainer`, `disabledContent`, `warningSubtle`, `warningText`, `danger`, `dangerText`, `successText`, `selectionFill`, `radius.sm/md`, `elevation 0`, rows 56 dp, type `titleMedium/bodyLarge/bodyMedium/bodySmall/labelLarge/labelMedium`.
 
 ## Layout wireframe — phone 360 × 640 (scrollable; max width 720 on wide, centred)
 
@@ -29,7 +29,6 @@
 │ Index status             Ready · 61,304 ›│ row 56 (opens Index details)
 │ Rebuild index                             │ row 56 action (text button?)
 │──────────────────────────────────────────│
-│ Ferry                                    │ group header 32
 │ Visibility       Trusted devices only ›  │ row 56
 │ Trusted devices          2 devices     › │ row 56
 │ Device name            Sharif's Pixel 9 ›│ row 56 (editable dialog)
@@ -57,12 +56,9 @@
 - **Index status row:** values: `Ready · 61,304 names` / `Building · 48,210 of 61,304` / `Off` / `Needs access` / `Storage full`; tap opens `Index details` sheet: status, last updated (relative if reported), saved size MB (only if reported), covered folders (`Internal storage`, SD card label), excluded folders list (`Android/data`, `Android/obb`, `.git`, `node_modules`, caches — sample policy; actual backend-defined list), actions `Rebuild index` (48 dp), `Delete index` (danger text, confirmation). Any unavailable metric is omitted, never invented.
 - **Rebuild index:** row/action opens confirmation dialog `Rebuild name index?` / `Search will use folders as you type until the new index is ready.` / `Cancel` / `Rebuild`; progress shown on status row; Search shows building strip.
 - **Permission needed for index:** if all-files access off, Name index row switch disabled? Direct folder-access grants still allow indexing those granted trees? Spec: enabling name index without all-files access opens permission card sheet `Name index needs access` (`Allow all files access` / `Use granted folders only` / `Cancel`) — direct matches Screen 10; marking verify backend scope WP-7.
-- **Ferry visibility:** value `Off` / `Trusted devices only` / `Everyone on this network`; dialog `Ferry visibility` radio rows 48 dp with supporting lines (`Off` — `Ferry stays hidden. Nothing is discovered.`; `Trusted devices only` — `Only devices you paired before can find you.`; `Everyone on this network` — `Any device with Ferry open on this Wi-Fi can find you and ask to pair.`). Default `Off`. Mere opening Ferry screen doesn't turn visibility on? Screen 13 has a `Turn on` control with the same choices; visibility persists. For `Everyone`, pairing still requires code confirmation (protocol).
-- **Trusted devices:** opens `Trusted devices` screen: app bar back + title; list rows 56 dp: device glyph, device name `Nadia's Galaxy Tab`, subtitle `Tablet · Paired 12 Mar 2026` (date from pairing record; if none omit), trailing `Remove` icon button 48 dp? A destructive action directly on row risky; use row tap/long-press? Spec: row trailing `more-vertical` 48 dp opening sheet `Remove trusted device` (danger, confirmation dialog `Remove “Nadia's Galaxy Tab”?` / `Ferry will ask for a new pairing code next time this device connects.` / `Cancel` / `Remove`). Empty state: geometric two-device illustration `No trusted devices yet` / `Pair from the Ferry screen to skip the code when you send files.` / `Open Ferry` (tonal button).
-- **Device name:** value current name; dialog `Device name` with text field 48 dp (helper `Other Ferry devices see this name. Max 40 characters.`), validation empty → `Enter a device name`, > 40 chars → `Use 40 characters or fewer.`; buttons `Cancel` / `Save`; saved to local settings/platform identity (WP-10).
 - **Trash:** value `Kept for 30 days` (or `Off`? no trash off); tap opens Trash screen (Screen 07); no destructive button here. Retention change? Brief says "Trash" settings; provide `Trash` row opens Trash, and inside Trash overflow? Keep retention fixed 30 days policy; not configurable v1 (gap note).
 - **Clear thumbnail cache:** tap shows snackbar/progress? Action row with trailing text value `48 MB`? Only show size if engine reports it; tapping clears bounded caches (no confirmation; snackbar `Thumbnail cache cleared`); while clearing trailing 16 dp ring; error snackbar `Couldn't clear thumbnail cache` / `Details`.
-- **About / Version:** `Version` `1.0.0` (read from app metadata at runtime; sample copy). `Licences` opens licence list screen (app bar + scrollable text: `RustyFiles — MIT`, `Open source components` with library names/licences; includes upstream RustyFiles MIT notice per AGENTS.md). `Privacy` opens short plain-language page: `RustyFiles doesn't collect or send data. Ferry transfers files directly between your devices over the local network. The name index stays on this device.` No external links required? Include `Source code`? Not in brief; keep Licences/Privacy.
+- **About / Version:** `Version` `1.0.0` (read from app metadata at runtime; sample copy). `Licences` opens licence list screen (app bar + scrollable text: `RustyFiles — MIT`, `Open source components` with library names/licences; includes upstream RustyFiles MIT notice per AGENTS.md). `Privacy` opens short plain-language page: `RustyFiles doesn't collect or send data.` No external links required? Include `Source code`? Not in brief; keep Licences/Privacy.
 
 ## States
 
@@ -79,17 +75,15 @@
 | Permission revoked / missing | Index row summary `Needs access` + tapping shows permission card (`Allow all files access` / `Use granted folders only` / `Cancel`); Ferry nearby-device permission missing → Ferry section row/banner `Nearby devices permission needed` with `Allow` (opens system permission). Revoked: `Access revoked` card variant. |
 | Scanning | Index building/updating: status row `Building · 48,210 of 61,304` with 4 dp bar; Search strip mirrors; app remains fully usable. |
 | Low storage | Index build/save fails: status `Storage full`; low storage banner at top of Settings? Only if platform reports low storage: warning banner `Storage is almost full` / `Free up space to avoid failed copies.` / `Dismiss` above Appearance. |
-| Offline | Local settings work offline; Ferry section shows `Offline — connect to Wi-Fi to pair devices` helper? Ferry visibility can be set offline; trusted devices list local. Add helper under Ferry visibility only when Ferry screen open and offline; in Settings no offline banner needed. |
 
 ## Copy strings
 
-- Title `Settings`; groups `Appearance`, `Browsing`, `Search`, `Ferry`, `Storage`, `About`.
+- Title `Settings`; groups `Appearance`, `Browsing`, `Search`, `Storage`, `About`.
 - Appearance: `Theme` / `System` / `Light` / `Dark`; dialog `Theme`; `Dynamic colour` / `Use wallpaper colours on Android 12+. RustyFiles keeps its rust marker and warm neutrals.` / disabled `Available on Android 12 and later.`
 - Browsing: `Default sort` / `Default view` / `Sort folders first` / `Show hidden files` / `Thumbnails` / `Load image thumbnails in grid view. Uses more memory.` / `Show files and folders whose names start with a dot.`; dialogs `Default sort` (`Name`, `Modified`, `Size`, `Type`), `Default view` (`List`, `Grid`).
 - Search: `Name index` / `Search names across storage without waiting for each folder. File contents are never read.`; dialog `Build name index?` / `RustyFiles will scan file and folder names on this device in the background. File contents are never read. You can keep using the app, and you can turn the index off at any time.` / `Cancel` / `Turn on`; off dialog `Turn off name index?` / `Search will scan folders as you type until you turn it on again. The saved index will be deleted.` / `Keep on` / `Turn off`; `Index status` / `Ready · 61,304 names` / `Building · 48,210 of 61,304` / `Off` / `Needs access` / `Storage full`; `Index details` / `Rebuild index` / `Delete index`; dialog `Rebuild name index?` / `Search will use folders as you type until the new index is ready.` / `Cancel` / `Rebuild`; permission card `Name index needs access` / `Allow all files access to search all storage without waiting.` / `Allow all files access` / `Use granted folders only` / `Cancel`.
-- Ferry: `Visibility` / `Off` / `Trusted devices only` / `Everyone on this network`; dialog `Ferry visibility` with supporting lines; `Trusted devices` / `2 devices`; `Device name`; dialog `Device name` / `Other Ferry devices see this name. Max 40 characters.` / `Enter a device name` / `Use 40 characters or fewer.` / `Cancel` / `Save`; Trusted devices screen: `Trusted devices`, row `Nadia's Galaxy Tab` / `Tablet · Paired 12 Mar 2026`; remove sheet `Remove trusted device`; dialog `Remove “Nadia's Galaxy Tab”?` / `Ferry will ask for a new pairing code next time this device connects.` / `Cancel` / `Remove`; empty `No trusted devices yet` / `Pair from the Ferry screen to skip the code when you send files.` / `Open Ferry`.
 - Storage: `Trash` / `Kept for 30 days`; `Clear thumbnail cache`; `Thumbnail cache cleared`; error `Couldn't clear thumbnail cache` / `Details`.
-- About: `Version` / `1.0.0`; `Licences`; `Privacy`; Privacy copy `RustyFiles doesn't collect or send data. Ferry transfers files directly between your devices over the local network. The name index stays on this device.`; Licences heading `Open source licences` and entry `RustyFiles for Android — MIT licence`.
+- About: `Version` / `1.0.0`; `Licences`; `Privacy`; Privacy copy `RustyFiles doesn't collect or send data.`; Licences heading `Open source licences` and entry `RustyFiles for Android — MIT licence`.
 - Error/status: `Storage full · Index couldn't be saved`; `Couldn't save device name. Try again.`; `Stopping index…`; `Using RustyFiles colours instead`.
 - TalkBack: switch rows read `Dynamic colour, off, double tap to toggle`; disabled `Dynamic colour, unavailable on Android 12 and later?` — correct: `Dynamic colour, unavailable. Available on Android 12 and later.`; value rows `Theme, System. Double tap to change.`; index status `Index status, Building, 48,210 of 61,304 names`.
 
@@ -119,7 +113,6 @@
 | Text fields (device name) | 48 dp min height | PASS |
 | Dialog buttons (`Cancel`/`Turn on`/`Rebuild`/`Save`/`Remove`) | 48 dp tall | PASS |
 | Trusted devices rows, more button | 56 dp row; 48 × 48 dp | PASS |
-| Trusted devices `Open Ferry` / remove sheet rows | 48 dp tall / 56 dp rows | PASS |
 | Index details actions (`Rebuild index`, `Delete index`) | 48 dp tall | PASS |
 | `Clear thumbnail cache` row | 56 dp | PASS |
 | Licences / Privacy rows + back | 56 dp row; 48 × 48 back | PASS |

@@ -66,7 +66,6 @@ component ListRow {
     callback on-toggle-fav(string);
     callback on-properties(string);
     callback on-compress(string);
-    callback on-send(string);
     callback on-trash(string);
     callback on-extract(string);
     callback on-rename(string);
@@ -218,7 +217,6 @@ component GridItem {
     callback on-toggle-fav(string);
     callback on-properties(string);
     callback on-compress(string);
-    callback on-send(string);
     callback on-trash(string);
     callback on-extract(string);
     callback on-rename(string);
@@ -355,7 +353,6 @@ component GridItemPhone {
     callback on-toggle-fav(string);
     callback on-properties(string);
     callback on-compress(string);
-    callback on-send(string);
     callback on-trash(string);
     callback on-extract(string);
     callback on-rename(string);
@@ -1025,7 +1022,6 @@ export component BrowserPaneView inherits Rectangle {
                         on-toggle-fav(id) => { AppActions.action("toggle-favorite", id, "", false); }
                         on-properties(id) => { AppActions.action("node-properties", id, "", false); }
                         on-compress(id) => { AppActions.action("node-compress", id, "", false); }
-                        on-send(id) => { AppActions.action("node-send", id, "", false); }
                         on-trash(id) => { AppActions.action("node-trash", id, "", false); }
                         on-extract(id) => { AppActions.action("node-extract", id, "", false); }
                         on-rename(id) => { AppActions.action("sel-rename", id, "", false); }
@@ -1050,7 +1046,6 @@ export component BrowserPaneView inherits Rectangle {
                 SelectionAction { icon: "copy"; label: "Copy"; action: "sel-copy"; }
                 SelectionAction { icon: "arrow-right"; label: "Move"; action: "sel-move"; }
                 SelectionAction { icon: "package-plus"; label: "Compress"; action: "sel-compress"; }
-                SelectionAction { icon: "send"; label: "Send"; action: "sel-send"; }
                 SelectionAction { icon: "trash-2"; label: "Trash"; action: "sel-trash"; danger: true; }
             }
         }
@@ -1184,7 +1179,6 @@ export component BrowserPaneView inherits Rectangle {
                 RfButton { text: "Move"; icon: "arrow-right"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-move", "", "", false); } }
                 RfButton { text: pane.items.length == 1 ? "Rename" : "Bulk rename"; icon: "edit-3"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-rename", "", "", pane.items.length > 1); } }
                 RfButton { text: "Compress"; icon: "package-plus"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-compress", "", "", false); } }
-                RfButton { text: "Send"; icon: "send"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-send", "", "", false); } }
                 RfButton { text: "Trash"; icon: "trash-2"; kind: "danger-tonal"; compact: true; clicked => { AppActions.action("sel-trash", "", "", false); } }
                 if pane.can-extract-selection : RfButton { text: "Extract"; icon: "package-plus"; kind: "tonal"; compact: true; clicked => { AppActions.action("sel-extract", "", "", false); } }
             }
@@ -1519,7 +1513,6 @@ export component BrowserPaneView inherits Rectangle {
                             on-toggle-fav(id) => { AppActions.action("toggle-favorite", id, "", false); }
                             on-properties(id) => { AppActions.action("node-properties", id, "", false); }
                             on-compress(id) => { AppActions.action("node-compress", id, "", false); }
-                            on-send(id) => { AppActions.action("node-send", id, "", false); }
                             on-trash(id) => { AppActions.action("node-trash", id, "", false); }
                             on-extract(id) => { AppActions.action("node-extract", id, "", false); }
                             on-rename(id) => { AppActions.action("sel-rename", id, "", false); }
@@ -1550,7 +1543,6 @@ export component BrowserPaneView inherits Rectangle {
                         on-toggle-fav(id) => { AppActions.action("toggle-favorite", id, "", false); }
                         on-properties(id) => { AppActions.action("node-properties", id, "", false); }
                         on-compress(id) => { AppActions.action("node-compress", id, "", false); }
-                        on-send(id) => { AppActions.action("node-send", id, "", false); }
                         on-trash(id) => { AppActions.action("node-trash", id, "", false); }
                         on-extract(id) => { AppActions.action("node-extract", id, "", false); }
                         on-rename(id) => { AppActions.action("sel-rename", id, "", false); }

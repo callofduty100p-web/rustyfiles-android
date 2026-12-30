@@ -204,6 +204,28 @@ fn finish_journal<T>(
     result
 }
 
+/// Like `finish_journal`, but undo must act on the path really written. If
+/// everything was skipped there is nothing to undo, so the entry is dropped.
+fn record_destination<T>(
+    journal: Option<&Journal>,
+    entry_id: Option<String>,
+    result: OpResult<T>,
+    written_to: Option<PathBuf>,
+) -> OpResult<T> {
+    if result.is_ok()
+        && let (Some(j), Some(id)) = (journal, &entry_id)
+    {
+        match written_to {
+            Some(path) => j.set_destination(id, path)?,
+            None => {
+                j.discard(id)?;
+                return result;
+            }
+        }
+    }
+    finish_journal(journal, entry_id, result)
+}
+
 /// Removes a file entry that may hold a partial copy, ignoring "not found".
 fn remove_partial(backend: &dyn FsBackend, location: &Location) {
     if matches!(backend.stat(location), Ok(meta) if meta.kind != Kind::Dir) {
@@ -214,13 +236,12 @@ fn remove_partial(backend: &dyn FsBackend, location: &Location) {
 /// Recursively removes a directory tree through the backend.
 fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
     struct CollectSink {
-        entries: Vec<(String, Kind)>,
+        entries: Vec<(std::ffi::OsString, Kind)>,
     }
     impl rfa_api::ListingSink for CollectSink {
         fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
             for entry in raw {
-                self.entries
-                    .push((entry.name.to_string_lossy().into_owned(), entry.kind));
+                self.entries.push((entry.name.to_os_string(), entry.kind));
             }
         }
         fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
@@ -232,7 +253,7 @@ fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
     };
     backend.list(location, &mut sink, &cancel)?;
     for (name, kind) in sink.entries {
-        let child = child_location(location, std::ffi::OsStr::new(&name))?;
+        let child = child_location(location, &name)?;
         if kind == Kind::Dir {
             remove_tree(backend, &child)?;
         } else {
@@ -240,6 +261,78 @@ fn remove_tree(backend: &dyn FsBackend, location: &Location) -> OpResult<()> {
         }
     }
     backend.remove(location)?;
+    Ok(())
+}
+
+/// Every entry under `source` (itself included) in pre-order, each paired with
+/// its counterpart under `dest`.
+fn walk_tree(
+    backend: &dyn FsBackend,
+    source: &Location,
+    dest: &Location,
+    out: &mut Vec<(Location, Location, Kind)>,
+) -> OpResult<()> {
+    struct Names(Vec<std::ffi::OsString>);
+    impl rfa_api::ListingSink for Names {
+        fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
+            self.0
+                .extend(raw.iter().map(|entry| entry.name.to_os_string()));
+        }
+        fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
+    }
+
+    let kind = backend.stat(source)?.kind;
+    out.push((source.clone(), dest.clone(), kind));
+    if kind == Kind::Dir {
+        let mut names = Names(Vec::new());
+        backend.list(source, &mut names, &CancelToken::new())?;
+        for name in names.0 {
+            walk_tree(
+                backend,
+                &child_location(source, &name)?,
+                &child_location(dest, &name)?,
+                out,
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuses trees holding entries a copy would silently leave out.
+fn require_copyable(backend: &dyn FsBackend, source: &Location) -> OpResult<()> {
+    let mut entries = Vec::new();
+    walk_tree(backend, source, source, &mut entries)?;
+    if entries
+        .iter()
+        .any(|(_, _, kind)| !matches!(kind, Kind::File | Kind::Dir))
+    {
+        return Err(FsError::Unsupported.into());
+    }
+    Ok(())
+}
+
+/// Deletes `source` only after every one of its entries is found in `copy`.
+/// Directories are removed non-recursively, so late arrivals survive.
+fn remove_verified_source(
+    backend: &dyn FsBackend,
+    source: &Location,
+    copy: &Location,
+) -> OpResult<()> {
+    let mut entries = Vec::new();
+    walk_tree(backend, source, copy, &mut entries)?;
+    for (from, to, kind) in &entries {
+        let found = backend.stat(to)?;
+        let size_matches = *kind != Kind::File || found.size == backend.stat(from)?.size;
+        if !matches!(kind, Kind::File | Kind::Dir) || found.kind != *kind || !size_matches {
+            return Err(OpError::CrossVolumeVerificationFailed(format!(
+                "destination does not match {}",
+                Path::new(&from.path).display()
+            )));
+        }
+    }
+    for (from, _, _) in entries.iter().rev() {
+        backend.remove(from)?;
+    }
     Ok(())
 }
 
@@ -268,6 +361,11 @@ fn copy_file(
     // removed up front.
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
+    if let Err(err) = &dest_meta
+        && *err != FsError::NotFound
+    {
+        return Err(err.clone().into());
+    }
     let dest_exists = dest_meta.is_ok();
     let dest_is_dir = dest_meta.as_ref().is_ok_and(|meta| meta.kind == Kind::Dir);
 
@@ -315,6 +413,10 @@ fn copy_file(
     let replacing = dest_exists && conflict_policy == ConflictPolicy::Replace;
 
     let source_meta = backend.stat(source)?;
+    if source_meta.kind != Kind::File {
+        // Reading through a symlink would copy the target, not the entry.
+        return Err(FsError::Unsupported.into());
+    }
     let source_size = source_meta.size;
     let mut reader = backend.open_read(source)?;
 
@@ -341,13 +443,7 @@ fn copy_file(
         None => final_dest.clone(),
     };
 
-    let mut writer = match backend.create(&write_dest, Kind::File) {
-        Ok(writer) => writer,
-        Err(err) => {
-            remove_partial(backend, &write_dest);
-            return Err(err.into());
-        }
-    };
+    let mut writer = backend.create(&write_dest, Kind::File)?;
 
     let mut buffer = [0u8; COPY_BUFFER_SIZE];
     let mut offset = 0u64;
@@ -478,17 +574,15 @@ fn copy_dir_contents(
     conflict_resolver: &mut ConflictResolver,
 ) -> OpResult<u64> {
     let mut total_copied = 0u64;
-    backend.create(final_dest, Kind::Dir)?;
 
     // List source directory
     struct CollectSink {
-        entries: Vec<(String, Kind)>,
+        entries: Vec<(std::ffi::OsString, Kind)>,
     }
     impl rfa_api::ListingSink for CollectSink {
         fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
             for entry in raw {
-                self.entries
-                    .push((entry.name.to_string_lossy().into_owned(), entry.kind));
+                self.entries.push((entry.name.to_os_string(), entry.kind));
             }
         }
         fn metadata(&mut self, _index: u32, _meta: &rfa_api::Meta) {}
@@ -506,8 +600,8 @@ fn copy_dir_contents(
             return Err(OpError::Cancelled);
         }
 
-        let child_source = child_location(source, std::ffi::OsStr::new(&name))?;
-        let child_dest = child_location(final_dest, std::ffi::OsStr::new(&name))?;
+        let child_source = child_location(source, &name)?;
+        let child_dest = child_location(final_dest, &name)?;
 
         match kind {
             Kind::File => {
@@ -532,6 +626,29 @@ fn copy_dir_contents(
     Ok(total_copied)
 }
 
+/// Creates `final_dest` and fills it, removing it again if anything fails.
+fn copy_new_dir(
+    backend: &dyn FsBackend,
+    source: &Location,
+    final_dest: &Location,
+    job: &JobHandle,
+    conflict_policy: ConflictPolicy,
+    conflict_resolver: &mut ConflictResolver,
+) -> OpResult<u64> {
+    backend.create(final_dest, Kind::Dir)?;
+    copy_dir_contents(
+        backend,
+        source,
+        final_dest,
+        job,
+        conflict_policy,
+        conflict_resolver,
+    )
+    .inspect_err(|_| {
+        let _ = remove_tree(backend, final_dest);
+    })
+}
+
 /// Recursively copies a directory.
 fn copy_dir(
     backend: &dyn FsBackend,
@@ -544,6 +661,11 @@ fn copy_dir(
     let source_path = PathBuf::from(&source.path);
     let dest_path = PathBuf::from(&dest.path);
     let dest_meta = backend.stat(dest);
+    if let Err(err) = &dest_meta
+        && *err != FsError::NotFound
+    {
+        return Err(err.clone().into());
+    }
     let dest_exists = dest_meta.is_ok();
     let dest_is_dir = dest_meta.as_ref().is_ok_and(|meta| meta.kind == Kind::Dir);
 
@@ -567,7 +689,7 @@ fn copy_dir(
     }
 
     if !dest_exists {
-        let bytes = copy_dir_contents(
+        let bytes = copy_new_dir(
             backend,
             source,
             dest,
@@ -597,20 +719,14 @@ fn copy_dir(
         };
         let staging_loc = Location::new(dest.backend, staging_path.into_os_string());
 
-        let copied = match copy_dir_contents(
+        let copied = copy_new_dir(
             backend,
             source,
             &staging_loc,
             job,
             conflict_policy,
             conflict_resolver,
-        ) {
-            Ok(copied) => copied,
-            Err(err) => {
-                let _ = remove_tree(backend, &staging_loc);
-                return Err(err);
-            }
-        };
+        )?;
 
         let backup_path = crate::conflict::generate_unique_name(&dest_path);
         let backup_loc = Location::new(dest.backend, backup_path.into_os_string());
@@ -638,7 +754,7 @@ fn copy_dir(
     match resolved {
         Some(path) => {
             let final_dest = Location::new(dest.backend, path.into_os_string());
-            let bytes = copy_dir_contents(
+            let bytes = copy_new_dir(
                 backend,
                 source,
                 &final_dest,
@@ -691,6 +807,7 @@ pub fn copy(
         None
     };
 
+    let mut written_to: Option<PathBuf> = None;
     let result = (|| -> OpResult<u64> {
         let mut total_copied = 0u64;
         for source in sources {
@@ -704,6 +821,9 @@ pub fn copy(
                 Kind::File => {
                     let outcome = copy_file(backend, &source, &destination, job, conflict_policy)?;
                     total_copied += outcome.bytes;
+                    if let Some(dest) = outcome.dest {
+                        written_to = Some(PathBuf::from(dest.path));
+                    }
                 }
                 Kind::Dir => {
                     let outcome = copy_dir(
@@ -715,6 +835,9 @@ pub fn copy(
                         &mut conflict_resolver,
                     )?;
                     total_copied += outcome.bytes;
+                    if let Some(dest) = outcome.dest {
+                        written_to = Some(PathBuf::from(dest.path));
+                    }
                 }
                 _ => {}
             }
@@ -722,7 +845,7 @@ pub fn copy(
         Ok(total_copied)
     })();
 
-    finish_journal(journal, entry_id, result)
+    record_destination(journal, entry_id, result, written_to)
 }
 
 /// Move operation (same volume = rename, cross volume = copy + delete).
@@ -737,6 +860,13 @@ pub fn move_op(
 ) -> OpResult<u64> {
     let mut total_moved = 0u64;
     let mut conflict_resolver = ConflictResolver::new(conflict_policy);
+
+    // Each Replace would overwrite the source moved there just before it.
+    if sources.len() > 1 && conflict_policy == ConflictPolicy::Replace {
+        return Err(OpError::InvalidState(
+            "cannot replace one target with several sources".into(),
+        ));
+    }
 
     // For each source, determine if same-volume or cross-volume
     for source in sources {
@@ -847,7 +977,12 @@ pub fn move_op(
                 None
             };
 
+            let mut written_to: Option<PathBuf> = None;
             let result = (|| -> OpResult<u64> {
+                // Checked first, so Replace never discards a destination for a
+                // source that cannot be moved in full.
+                require_copyable(backend, &source)?;
+
                 // Copy. `outcome.dest` is None when conflict policy `Skip`
                 // skipped the destination; the source must then be left intact.
                 let outcome = if meta.kind == Kind::Dir {
@@ -865,6 +1000,10 @@ pub fn move_op(
                 let Some(copy_dest) = outcome.dest else {
                     return Ok(0);
                 };
+                if copy_dest.backend == source.backend && copy_dest.path == source.path {
+                    return Ok(0);
+                }
+                written_to = Some(PathBuf::from(&copy_dest.path));
 
                 // Verify the actual copied destination (not the pre-existing
                 // target, which may differ for KeepBoth or be untouched on Skip).
@@ -883,16 +1022,12 @@ pub fn move_op(
                 }
 
                 // Delete source only after the destination copy is verified.
-                if meta.kind == Kind::Dir {
-                    remove_tree(backend, &source)?;
-                } else {
-                    backend.remove(&source)?;
-                }
+                remove_verified_source(backend, &source, &copy_dest)?;
 
                 Ok(outcome.bytes)
             })();
 
-            let moved = finish_journal(journal, entry_id, result)?;
+            let moved = record_destination(journal, entry_id, result, written_to)?;
             total_moved += moved;
         }
     }
@@ -1176,19 +1311,17 @@ pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
             })
         }
         OpType::Mkdir => {
-            // Undo mkdir = remove directory
-            Ok(UndoAction::Delete {
-                paths: vec![
-                    entry
-                        .destination
-                        .as_ref()
-                        .ok_or_else(|| {
-                            OpError::Journal(crate::error::JournalError::InvalidState(
-                                "mkdir has no destination".into(),
-                            ))
-                        })?
-                        .clone(),
-                ],
+            // Undo mkdir = remove the directory, only while it is still empty
+            Ok(UndoAction::RemoveEmptyDir {
+                path: entry
+                    .destination
+                    .as_ref()
+                    .ok_or_else(|| {
+                        OpError::Journal(crate::error::JournalError::InvalidState(
+                            "mkdir has no destination".into(),
+                        ))
+                    })?
+                    .clone(),
             })
         }
     }
@@ -1259,6 +1392,33 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
     }
 }
 
+/// Renames unless that would destroy a different entry at `to`.
+fn rename_no_replace(backend: &dyn FsBackend, from: &Location, to: &Location) -> OpResult<()> {
+    if backend.stat(to).is_ok() && !same_entry(Path::new(&from.path), Path::new(&to.path)) {
+        return Err(OpError::Conflict(crate::error::ConflictError::FileExists {
+            path: PathBuf::from(&to.path),
+        }));
+    }
+    backend.rename(from, to)?;
+    Ok(())
+}
+
+/// True for two spellings of one file, as on case-insensitive shared storage.
+fn same_entry(a: &Path, b: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!(
+            (fs::symlink_metadata(a), fs::symlink_metadata(b)),
+            (Ok(x), Ok(y)) if x.dev() == y.dev() && x.ino() == y.ino()
+        )
+    }
+    #[cfg(not(unix))]
+    {
+        a == b
+    }
+}
+
 /// Executes an undo action.
 pub fn execute_undo(
     backend: &dyn FsBackend,
@@ -1282,6 +1442,10 @@ pub fn execute_undo(
                 }
             }
         }
+        UndoAction::RemoveEmptyDir { path } => {
+            let loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
+            backend.remove(&loc)?;
+        }
         UndoAction::MoveBack { from, to } => {
             job.wait_while_paused();
             if job.is_cancelled() {
@@ -1289,7 +1453,7 @@ pub fn execute_undo(
             }
             let from_loc = Location::new(rfa_api::BackendId(1), from.into_os_string());
             let to_loc = Location::new(rfa_api::BackendId(1), to.into_os_string());
-            backend.rename(&from_loc, &to_loc)?;
+            rename_no_replace(backend, &from_loc, &to_loc)?;
         }
         UndoAction::RestoreFromTrash {
             trash_id,
@@ -1312,7 +1476,7 @@ pub fn execute_undo(
             let old_path = parent.join(old_name);
             let from_loc = Location::new(rfa_api::BackendId(1), path.into_os_string());
             let to_loc = Location::new(rfa_api::BackendId(1), old_path.into_os_string());
-            backend.rename(&from_loc, &to_loc)?;
+            rename_no_replace(backend, &from_loc, &to_loc)?;
         }
     }
     Ok(())

@@ -280,49 +280,6 @@ export struct OperationsVm {
     journal-title: string
 }
 
-export struct PeerVm {
-    id: string,
-    name: string,
-    device: string,
-    trusted: bool,
-    pin: string,
-    distance-label: string,
-    initials: string,
-    status-label: string,
-    is-selected: bool
-}
-
-export struct IncomingVm {
-    id: string,
-    file-name: string,
-    sender: string,
-    device: string,
-    size-label: string,
-    progress: float,
-    progress-label: string,
-    status-label: string,
-    pending: bool
-}
-
-export struct FerryVm {
-    peers: [PeerVm],
-    incoming: [IncomingVm],
-    queued: [NodeVm],
-    queued-count: int,
-    queued-label: string,
-    visibility: string,
-    visibility-options: [OptionVm],
-    pairing: bool,
-    pairing-pin: string,
-    pairing-peer: string,
-    peers-empty: bool,
-    incoming-empty: bool,
-    queued-empty: bool,
-    send-label: string,
-    title: string,
-    subtitle: string
-}
-
 export struct RemoteVm {
     id: string,
     label: string,
@@ -361,8 +318,6 @@ export struct SettingsVm {
     cache-budget-label: string,
     cache-percent: float,
     cache-options: [OptionVm],
-    ferry-visibility: string,
-    ferry-options: [OptionVm],
     trash-retention: string,
     retention-options: [OptionVm],
     remote-enabled: bool,
@@ -526,7 +481,6 @@ export struct AppVm {
     storage-percent: float,
     storage-label: string,
     storage-side-title: string,
-    pending-transfers: int,
     remote-enabled: bool,
     home: HomeVm,
     favorites: FavoritesVm,
@@ -538,7 +492,6 @@ export struct AppVm {
     browser: BrowserVm,
     inspector: InspectorVm,
     operations: OperationsVm,
-    ferry: FerryVm,
     remote: RemoteViewVm,
     settings: SettingsVm,
     snackbar: SnackbarVm,

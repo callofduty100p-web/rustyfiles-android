@@ -125,7 +125,6 @@ pub trait JobHost: Send + Sync {
 
 pub trait Platform: Send + Sync {
     fn on_low_memory(&self, f: Box<dyn Fn() + Send + Sync>);
-    fn multicast_lock(&self, held: bool);
 }
 ```
 

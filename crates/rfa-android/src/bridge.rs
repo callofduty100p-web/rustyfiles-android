@@ -200,10 +200,6 @@ impl<B: NativeBackend> Platform for AndroidBridge<B> {
     fn on_low_memory(&self, f: Box<dyn Fn() + Send + Sync>) {
         self.backend.on_low_memory(f);
     }
-
-    fn multicast_lock(&self, held: bool) {
-        self.backend.multicast_lock(held);
-    }
 }
 
 // --- Keystore passthrough (WP-13) ---

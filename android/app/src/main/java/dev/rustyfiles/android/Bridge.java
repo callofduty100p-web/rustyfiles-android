@@ -18,17 +18,14 @@ import android.webkit.MimeTypeMap;
 import android.widget.EditText;
 import java.io.*;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 /** Static JNI surface for rfa-android; all logic and UI state live in Rust. */
 public final class Bridge {
     static { System.loadLibrary("rfa_android"); }
     private static Activity activity;
     private static EditText capture;
     private static boolean forwarding;
-    private static android.net.wifi.WifiManager.MulticastLock multicast;
-    private static final Map<Long, Cursor> SESSIONS = new ConcurrentHashMap<>();
-    private static final AtomicLong NEXT_SESSION = new AtomicLong(1);
+    private static final CursorSessions<Cursor> SESSIONS = new CursorSessions<>();
+    private static final String EXTERNAL_STORAGE = "com.android.externalstorage.documents";
     private static native void nativeInit();
     private static native void nativeOnLowMemory();
     private static native void nativeOnTreePicked(String uri);
@@ -43,7 +40,10 @@ public final class Bridge {
         Uri uri = data.getData();
         int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
         try { activity.getContentResolver().takePersistableUriPermission(uri, flags); }
-        catch (SecurityException e) { activity.getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+        catch (SecurityException e) {
+            try { activity.getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (SecurityException denied) { return; }
+        }
         nativeOnTreePicked(uri.toString());
     }
     private static String esc(String s) { return s.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r"); }
@@ -61,40 +61,66 @@ public final class Bridge {
         }
         return out.toString();
     }
-    public static long safListOpen(String tree, String doc) {
-        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(Uri.parse(tree), doc);
-        String[] cols = { DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, DocumentsContract.Document.COLUMN_DOCUMENT_ID };
+    /** True if the provider answers for this exact document id. */
+    private static boolean exists(Uri tree, String id) {
+        String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID };
+        try (Cursor c = activity.getContentResolver().query(DocumentsContract.buildDocumentUriUsingTree(tree, id), cols, null, null, null)) {
+            return c != null && c.moveToFirst();
+        } catch (SecurityException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+    /**
+     * Rust names a child "parentId/name". Local storage ids really look like that;
+     * other providers use opaque ids, so those are found by display name.
+     */
+    private static String docId(Uri tree, String id) throws IOException {
+        if (EXTERNAL_STORAGE.equals(tree.getAuthority()) || exists(tree, id)) return id;
+        int slash = id.lastIndexOf('/');
+        if (slash <= 0) throw new FileNotFoundException("ENOENT: " + id);
+        String parent = docId(tree, id.substring(0, slash)), name = id.substring(slash + 1), found = null;
+        String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME };
+        try (Cursor c = activity.getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, parent), cols, null, null, null)) {
+            while (c != null && c.moveToNext()) {
+                if (!name.equals(c.getString(1))) continue;
+                // Providers may allow duplicate names; guessing could delete the wrong file.
+                if (found != null) throw new IOException("ambiguous document name: " + name);
+                found = c.getString(0);
+            }
+        }
+        if (found == null) throw new FileNotFoundException("ENOENT: " + id);
+        return found;
+    }
+    private static Uri documentUri(String tree, String doc) throws IOException {
+        Uri treeUri = Uri.parse(tree);
+        return DocumentsContract.buildDocumentUriUsingTree(treeUri, docId(treeUri, doc));
+    }
+    public static long safListOpen(String tree, String doc) throws IOException {
+        Uri treeUri = Uri.parse(tree);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId(treeUri, doc));
+        String[] cols = { DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
         Cursor c = activity.getContentResolver().query(children, cols, null, null, null);
         if (c == null) throw new IllegalStateException("query returned null cursor");
-        long session = NEXT_SESSION.getAndIncrement();
-        SESSIONS.put(session, c);
-        return session;
+        return SESSIONS.add(c);
     }
     public static String safListPage(long session, int limit) {
-        if (limit < 1) throw new IllegalArgumentException("limit must be positive");
-        Cursor c = SESSIONS.get(session);
-        if (c == null) throw new IllegalStateException("unknown SAF session");
-        synchronized (c) {
+        return SESSIONS.use(session, c -> {
             StringBuilder out = new StringBuilder();
             int n = 0;
-            while (n < limit && c.moveToNext()) {
-                n++;
+            while (n++ < limit && c.moveToNext()) {
                 String name = c.isNull(0) ? "" : c.getString(0), mime = c.isNull(1) ? "" : c.getString(1);
                 boolean dir = DocumentsContract.Document.MIME_TYPE_DIR.equals(mime);
                 long size = c.isNull(2) ? 0 : c.getLong(2), modified = c.isNull(3) ? 0 : c.getLong(3);
-                String documentId = c.isNull(4) ? "" : c.getString(4);
-                out.append(rec(name, dir ? "d" : "f", Long.toString(size), Long.toString(modified), mime, documentId));
+                out.append(rec(name, dir ? "d" : "f", Long.toString(size), Long.toString(modified), mime));
             }
-            boolean done = c.isAfterLast() || c.getPosition() >= c.getCount() - 1;
-            return (done ? "D\n" : "M\n") + out;
-        }
+            return (c.getPosition() >= c.getCount() - 1 ? "D\n" : "M\n") + out;
+        });
     }
-    public static void safListClose(long session) {
-        Cursor c = SESSIONS.remove(session);
-        if (c != null) synchronized (c) { c.close(); }
-    }
-    public static String safStat(String tree, String doc) throws FileNotFoundException {
-        Uri uri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), doc);
+    public static void safListClose(long session) { SESSIONS.close(session); }
+    public static String safStat(String tree, String doc) throws IOException {
+        Uri uri = documentUri(tree, doc);
         String[] cols = { DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED };
         try (Cursor c = activity.getContentResolver().query(uri, cols, null, null, null)) {
             if (c == null || !c.moveToFirst()) throw new FileNotFoundException("ENOENT: " + doc);
@@ -103,12 +129,18 @@ public final class Bridge {
         }
     }
     public static int safOpenFd(String uri, String mode) throws IOException {
-        ParcelFileDescriptor p = activity.getContentResolver().openFileDescriptor(Uri.parse(uri), mode);
+        Uri target = Uri.parse(uri);
+        if (!"content".equals(target.getScheme())) throw new FileNotFoundException("ENOENT: not a content URI: " + uri);
+        if (DocumentsContract.isDocumentUri(activity, target) && target.getPathSegments().contains("tree")) {
+            Uri tree = DocumentsContract.buildTreeDocumentUri(target.getAuthority(), DocumentsContract.getTreeDocumentId(target));
+            target = DocumentsContract.buildDocumentUriUsingTree(tree, docId(tree, DocumentsContract.getDocumentId(target)));
+        }
+        ParcelFileDescriptor p = activity.getContentResolver().openFileDescriptor(target, mode);
         if (p == null) throw new FileNotFoundException(uri);
         try { return p.detachFd(); } finally { p.close(); }
     }
     public static String safCreate(String tree, String parent, String name, boolean dir) throws IOException {
-        Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), parent);
+        Uri parentUri = documentUri(tree, parent);
         String mime = DocumentsContract.Document.MIME_TYPE_DIR;
         if (!dir) {
             mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
@@ -118,11 +150,11 @@ public final class Bridge {
         if (created == null) throw new IOException("createDocument returned null"); return created.toString();
     }
     public static String safRename(String tree, String doc, String newName) throws IOException {
-        Uri renamed = DocumentsContract.renameDocument(activity.getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), doc), newName);
+        Uri renamed = DocumentsContract.renameDocument(activity.getContentResolver(), documentUri(tree, doc), newName);
         if (renamed == null) throw new IOException("renameDocument returned null"); return renamed.toString();
     }
     public static void safRemove(String tree, String doc) throws IOException {
-        if (!DocumentsContract.deleteDocument(activity.getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree), doc))) throw new IOException("deleteDocument failed");
+        if (!DocumentsContract.deleteDocument(activity.getContentResolver(), documentUri(tree, doc))) throw new IOException("deleteDocument failed");
     }
     public static byte[] mediaThumbnail(String uri, int maxPx) {
         try {
@@ -163,13 +195,6 @@ public final class Bridge {
             nativeOnTreeRevoked(uri);
             return true;
         } catch (SecurityException e) { return false; }
-    }
-    public static void multicastLock(boolean held) {
-        if (multicast == null) {
-            multicast = activity.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class).createMulticastLock("rfa-mdns");
-            multicast.setReferenceCounted(false);
-        }
-        if (held) multicast.acquire(); else if (multicast.isHeld()) multicast.release();
     }
     private static void ensureCapture() {
         if (capture != null) return;
@@ -215,23 +240,16 @@ public final class Bridge {
     }
     private static Uri openUri(String path) {
         try {
-            File shared = new File(activity.getCacheDir(), "shared").getCanonicalFile();
-            File file = new File(path).getCanonicalFile();
-            if (!shared.equals(file.getParentFile()) || !file.isFile()) return null;
-            return new Uri.Builder().scheme("content").authority(activity.getPackageName() + ".files").appendPath("shared").appendPath(file.getName()).build();
-        } catch (IOException e) {
-            return null;
-        }
+            File openDir = new File(activity.getCacheDir(), "open").getCanonicalFile(), file = new File(path).getCanonicalFile();
+            if (!openDir.equals(file.getParentFile()) || !file.isFile()) return null;
+            return new Uri.Builder().scheme("content").authority(activity.getPackageName() + ".files").appendPath("open").appendPath(file.getName()).build();
+        } catch (IOException e) { return null; }
     }
     public static boolean openFile(String path, String mime) {
         Uri uri = openUri(path);
         if (uri == null) return false;
-        try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
-            return true;
-        } catch (RuntimeException e) {
-            return false;
-        }
+        activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+        return true;
     }
     private Bridge() {}
 }

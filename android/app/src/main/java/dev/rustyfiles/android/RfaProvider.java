@@ -5,13 +5,13 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.webkit.MimeTypeMap;
 import java.io.*;
-/** Minimal read-only FileProvider for cache/shared external open-with handoff. */
+/** Minimal read-only FileProvider for cache/open (open-with). */
 public class RfaProvider extends ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public Cursor query(Uri u, String[] p, String s, String[] a, String o) { return null; }
     @Override public Uri insert(Uri u, ContentValues v) { return null; } @Override public int delete(Uri u, String s, String[] a) { return 0; } @Override public int update(Uri u, ContentValues v, String s, String[] a) { return 0; }
     private File resolve(Uri uri) throws FileNotFoundException {
-        File base = new File(getContext().getCacheDir(), "shared");
+        File base = new File(getContext().getCacheDir(), "open");
         String name = uri.getLastPathSegment();
         try {
             File f = name == null ? null : new File(base, name).getCanonicalFile();
@@ -20,7 +20,6 @@ public class RfaProvider extends ContentProvider {
         } catch (IOException e) { throw new FileNotFoundException(uri.toString()); }
     }
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
-        if (mode != null && !"r".equals(mode)) throw new FileNotFoundException("read-only provider");
         return ParcelFileDescriptor.open(resolve(uri), ParcelFileDescriptor.MODE_READ_ONLY);
     }
     @Override public String getType(Uri uri) {

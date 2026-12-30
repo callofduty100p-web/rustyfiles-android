@@ -26,7 +26,7 @@
 | Empty | `empty-state` component with geometric glyph, title, body and one primary action | Icon + explanatory text |
 | Error | `dangerText` headline + error glyph + body + recovery action | Error icon + explicit wording |
 | Permission revoked | `permission-card` (warning/lock glyph, explanation, re-grant action); affected actions disabled | Lock/warning glyph + "Access revoked" text |
-| Offline | Inline banner/card on network-dependent surfaces (Ferry, future network locations); local browsing unaffected | `wifi-off` glyph + "Not connected" text |
+| Offline | Inline banner/card on network-dependent surfaces (network locations); local browsing unaffected | `wifi-off` glyph + "Not connected" text |
 | Scanning / indexing | Status strip with determinate or indeterminate bar and numeric text; list remains usable | Progress bar + numeric/status text |
 
 ---
@@ -371,7 +371,7 @@ Used inside Conflict dialog or bottom sheet when a destination name exists.
 
 ## 17. Permission card
 
-Inline card for onboarding, Home, browser revoked state, Search index permission, and Ferry nearby permission.
+Inline card for onboarding, Home, browser revoked state, Search index permission.
 
 - Container: `surface` (or `surfaceRaised` on `background`), 1 dp `outline` border, radius 12 dp, padding 16 dp, width min(400 dp, container − 32 dp). Not floating; no shadow.
 - Anatomy: 32 dp status glyph in a 48 dp square tonal badge (`warningSubtle` + `warningText` glyph, or `accentSubtle` + `accentText` for informational access request); title `titleMedium` 16/24 500 `onSurface`; body `bodyMedium` 14/20 `onSurfaceMuted`; actions row: primary 48 dp button + secondary text button, wrap vertically at narrow widths.

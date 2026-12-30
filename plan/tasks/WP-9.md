@@ -18,7 +18,7 @@
   colours/sizes — keep a generated/tokens mapping in sync with WP-D.
 - Browse screen (list and grid), breadcrumbs, tabs strip + tab switcher, selection mode with
   action bar, sort and view menu, long-press menu, bulk rename dialog, conflict dialog, progress
-  sheet, settings, permission/onboarding screens. Search/archive/preview/ferry shells as specs
+  sheet, settings, permission/onboarding screens. Search/archive/preview shells as specs
   allow, wired to mock events.
 - Adaptive dual pane for wide screens, foldables and landscape (>= 600 dp).
 - Models read directly from the `rfa-core` arena read-only view; every action goes through the

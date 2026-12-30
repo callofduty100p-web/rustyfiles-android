@@ -36,6 +36,11 @@ jobs:
         with:
           key: rustyfiles-host-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
 
+      - name: Java session-map concurrency test
+        run: |
+          javac -d /tmp/jt android/app/src/main/java/dev/rustyfiles/android/CursorSessions.java android/tests/CursorSessionsTest.java
+          java -cp /tmp/jt dev.rustyfiles.android.CursorSessionsTest
+
       - name: cargo clippy --workspace --all-targets -- -D warnings
         run: cargo clippy --workspace --all-targets -- -D warnings
 

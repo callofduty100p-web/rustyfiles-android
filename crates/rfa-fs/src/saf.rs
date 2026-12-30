@@ -8,8 +8,9 @@
 //! saf://tree/<percent-encoded tree id>/doc/<percent-encoded document id>
 //! ```
 //!
-//! The same string is passed to `SafBridge::open_fd` for existing documents;
-//! for a freshly created document the bridge-returned URI is passed directly.
+//! That string is internal and never reaches Android. `SafBridge::open_fd` gets
+//! a document URI ([`document_uri`]) for existing documents and the
+//! bridge-returned URI for freshly created ones.
 //! Child document ids are hierarchical (`<parent document>/<name>`), matching
 //! Android's `DocumentsContract` document-id convention (for example
 //! `primary:DCIM/photo.jpg`).
@@ -67,6 +68,12 @@ fn parse_saf_uri(text: &str) -> Option<(String, String)> {
         return None;
     }
     Some((tree, document))
+}
+
+/// Same shape as `DocumentsContract.buildDocumentUriUsingTree`; `tree` is the
+/// tree URI returned by the system folder picker.
+fn document_uri(tree: &str, document: &str) -> String {
+    format!("{tree}/document/{}", percent_encode(document))
 }
 
 fn percent_encode(text: &str) -> String {
@@ -201,11 +208,7 @@ impl FsBackend for SafFs {
 
     fn open_read(&self, at: &Location) -> Result<Box<dyn ReadAt>, FsError> {
         let (tree, document) = decode_saf_location(at)?;
-        let uri = format!(
-            "{PREFIX}{}{DOC_SEP}{}",
-            percent_encode(&tree),
-            percent_encode(&document)
-        );
+        let uri = document_uri(&tree, &document);
         let owned = self
             .bridge
             .open_fd(&uri, Mode::Read)
@@ -228,10 +231,20 @@ impl FsBackend for SafFs {
         if kind == Kind::Dir {
             return Ok(Box::new(DirWriteHandle));
         }
-        let owned = self
-            .bridge
-            .open_fd(&uri, Mode::WriteTruncate)
-            .map_err(map_saf_error)?;
+        let owned = match self.bridge.open_fd(&uri, Mode::WriteTruncate) {
+            Ok(owned) => owned,
+            Err(err) => {
+                // Remove exactly the document just made. Its name may differ
+                // from the one asked for, so go by the returned id.
+                let id = uri
+                    .rsplit_once("/document/")
+                    .and_then(|(_, id)| percent_decode(id));
+                if let Some(id) = id {
+                    let _ = self.bridge.remove(&tree, &id);
+                }
+                return Err(map_saf_error(err));
+            }
+        };
         Ok(Box::new(FdWriter {
             fd: FdGuard::new(owned.0),
         }))
@@ -240,7 +253,10 @@ impl FsBackend for SafFs {
     fn rename(&self, from: &Location, to: &Location) -> Result<(), FsError> {
         let (from_tree, from_doc) = decode_saf_location(from)?;
         let (to_tree, to_doc) = decode_saf_location(to)?;
-        if from_tree != to_tree {
+        // Only a rename within one folder is possible here; reporting success
+        // for a move would leave the entry where it was.
+        let parent = |doc: &str| doc.rsplit_once('/').map(|(p, _)| p.to_owned());
+        if from_tree != to_tree || parent(&from_doc) != parent(&to_doc) {
             return Err(FsError::Unsupported);
         }
         let new_name = match to_doc.rsplit_once('/') {
@@ -255,8 +271,27 @@ impl FsBackend for SafFs {
 
     fn remove(&self, at: &Location) -> Result<(), FsError> {
         let (tree, document) = decode_saf_location(at)?;
+        // `deleteDocument` is recursive; `FsBackend::remove` must not be.
+        if matches!(self.bridge.stat(&tree, &document), Ok(meta) if meta.kind == Kind::Dir) {
+            let mut children = CountSink(0);
+            self.bridge
+                .list_children(&tree, &document, &mut children, &CancelToken::new())
+                .map_err(map_saf_error)?;
+            if children.0 != 0 {
+                return Err(FsError::Other("directory is not empty".into()));
+            }
+        }
         self.bridge.remove(&tree, &document).map_err(map_saf_error)
     }
+}
+
+struct CountSink(usize);
+
+impl ListingSink for CountSink {
+    fn batch(&mut self, raw: &[rfa_api::RawEntry<'_>]) {
+        self.0 += raw.len();
+    }
+    fn metadata(&mut self, _index: u32, _meta: &Meta) {}
 }
 
 /// Unique owner of a descriptor returned by `SafBridge::open_fd`.

@@ -1,5 +1,5 @@
 import { ROOT_INTERNAL_ID } from './fsOps';
-import type { AppSettings, FerryPeer, FsNode, RemoteConnection } from './fsTypes';
+import type { AppSettings, FsNode, RemoteConnection } from './fsTypes';
 
 const d = (year: number, month: number, day: number, hour = 10, min = 15) =>
   Date.UTC(year, month - 1, day, hour, min, 0);
@@ -299,7 +299,7 @@ export const INITIAL_NODES: FsNode[] = [
     size: 6_144,
     modifiedAt: d(2026, 12, 2, 9, 10),
     mime: 'text/plain',
-    content: 'Release notes checklist:\n- Confirm SHA-256 checksum on Q3-report.pdf\n- Archive signed spreadsheets into Archive/\n- Share bundle via nearby Transfers',
+    content: 'Release notes checklist:\n- Confirm SHA-256 checksum on Q3-report.pdf\n- Archive signed spreadsheets into Archive/\n- Keep a backup copy on the SD card',
   },
   {
     id: 'arc:rep_site',
@@ -335,7 +335,7 @@ export const INITIAL_NODES: FsNode[] = [
     backend: 'local',
     size: 2_562,
     modifiedAt: d(2026, 3, 13, 17, 45),
-    content: `# RustyFiles for Android\n\nA file manager written in Rust that never waits on the disk.\nPriorities, in order:\n1. Low memory use\n2. Fast response\n\n## Completed modules\n- rfa-api: backend-neutral contracts\n- rfa-core: entry arena & snapshot sorting\n- rfa-fs: storage backends & watchers\n- rfa-ops: file jobs, conflict policy, trash & undo/redo journal\n- rfa-archive: zip-slip-safe virtual archive browsing\n- rfa-thumb: bounded thumbnail cache\n- rfa-index: instant name index\n- rfa-nearby: Ferry peer transfer\n- rfa-ui: neutral light & dark RustyFiles Pro UI\n- rfa-preview: bounded quick preview with syntax & hex views\n- rfa-net: feature-flagged SFTP/FTP remote locations`,
+    content: `# RustyFiles for Android\n\nA file manager written in Rust that never waits on the disk.\nPriorities, in order:\n1. Low memory use\n2. Fast response\n\n## Completed modules\n- rfa-api: backend-neutral contracts\n- rfa-core: entry arena & snapshot sorting\n- rfa-fs: storage backends & watchers\n- rfa-ops: file jobs, conflict policy, trash & undo/redo journal\n- rfa-archive: zip-slip-safe virtual archive browsing\n- rfa-thumb: bounded thumbnail cache\n- rfa-index: instant name index\n- rfa-ui: neutral light & dark RustyFiles Pro UI\n- rfa-preview: bounded quick preview with syntax & hex views\n- rfa-net: feature-flagged SFTP/FTP remote locations`,
   },
   {
     id: 'doc:tokens',
@@ -447,12 +447,6 @@ export const INITIAL_NODES: FsNode[] = [
   { id: 'remote:nas:notes', name: 'deploy-checklist.md', parentId: 'remote:nas', kind: 'file', backend: 'remote', remoteId: 'conn:nas', size: 1_120, modifiedAt: d(2026, 3, 13, 16, 15), content: '# Deployment Checklist\n- Verify SHA-256 checksum before sideloading.\n- Keep credentials strictly in Android Keystore.\n- Run bench/gate.py against release binary.' },
 ];
 
-export const INITIAL_FERRY_PEERS: FerryPeer[] = [
-  { id: 'peer:1', name: 'Pixel 9 Pro', device: 'Android · Wi-Fi Direct', trusted: true, pairingPin: '482-910', distanceLabel: 'Same desk' },
-  { id: 'peer:2', name: 'Workstation', device: 'Linux · Local LAN', trusted: true, pairingPin: '719-304', distanceLabel: '2 m away' },
-  { id: 'peer:3', name: 'Tab S9', device: 'Android · Nearby', trusted: false, pairingPin: '605-218', distanceLabel: 'Nearby' },
-];
-
 export const INITIAL_REMOTES: RemoteConnection[] = [
   {
     id: 'conn:nas',
@@ -479,7 +473,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   nameIndexEnabled: true,
   cacheBudgetMb: 64,
   cacheUsedMb: 18,
-  ferryVisibility: 'trusted',
   trashRetentionDays: 30,
   remoteEnabled: false,
   dynamicColor: false,

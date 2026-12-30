@@ -35,7 +35,7 @@ RustyFiles for Android: all logic and UI in Rust, with one small Kotlin/Java shi
 - Never edit root build files, `docs/AGENT_GUIDANCE.md`, `docs/CONTRACTS.md`, `plan/`, or another
   WP's crate/module. Only WP-0 (and the orchestrator) may change contracts or the root workspace.
 - Dependencies: `default-features = false`; justify every new crate in your WP note. Prefer std
-  threads + `crossbeam-channel`; no multi-thread async runtime outside `rfa-nearby` and `rfa-net`.
+  threads + `crossbeam-channel`; no multi-thread async runtime outside `rfa-net`.
 - The UI thread never touches disk, network or image decoding.
 - Memory first: no heap object per list row; every cache is bounded in bytes and droppable on a
   low-memory event.

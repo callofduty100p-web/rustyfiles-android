@@ -224,7 +224,6 @@ pub enum JobKind {
     Rename,
     Extract,
     Compress,
-    Ferry,
 }
 
 impl JobKind {
@@ -238,7 +237,6 @@ impl JobKind {
             JobKind::Rename => "rename",
             JobKind::Extract => "extract",
             JobKind::Compress => "compress",
-            JobKind::Ferry => "ferry",
         }
     }
 }
@@ -297,24 +295,6 @@ impl JournalKind {
     }
 }
 
-/// Ferry visibility setting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FerryVisibility {
-    Off,
-    Trusted,
-    Everyone,
-}
-
-impl FerryVisibility {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            FerryVisibility::Off => "off",
-            FerryVisibility::Trusted => "trusted",
-            FerryVisibility::Everyone => "everyone",
-        }
-    }
-}
-
 /// App route for navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AppRoute {
@@ -327,7 +307,6 @@ pub enum AppRoute {
     Large,
     Search,
     Operations,
-    Ferry,
     Remote,
     Settings,
 }
@@ -344,7 +323,6 @@ impl AppRoute {
             AppRoute::Large => "large",
             AppRoute::Search => "search",
             AppRoute::Operations => "operations",
-            AppRoute::Ferry => "ferry",
             AppRoute::Remote => "remote",
             AppRoute::Settings => "settings",
         }
@@ -497,7 +475,6 @@ pub struct AppSettings {
     pub name_index_enabled: bool,
     pub cache_budget_mb: u32,
     pub cache_used_mb: u32,
-    pub ferry_visibility: FerryVisibility,
     pub trash_retention_days: u32,
     pub remote_enabled: bool,
     pub dynamic_color: bool,
@@ -515,7 +492,6 @@ impl Default for AppSettings {
             name_index_enabled: true,
             cache_budget_mb: 64,
             cache_used_mb: 18,
-            ferry_visibility: FerryVisibility::Trusted,
             trash_retention_days: 30,
             remote_enabled: false,
             dynamic_color: false,
@@ -554,17 +530,6 @@ pub struct TabState {
     pub archive_sub_path: String,
 }
 
-/// Ferry peer for nearby transfers.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FerryPeer {
-    pub id: String,
-    pub name: String,
-    pub device: String,
-    pub trusted: bool,
-    pub pairing_pin: String,
-    pub distance_label: String,
-}
-
 /// Remote connection configuration.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RemoteConnection {
@@ -579,38 +544,6 @@ pub struct RemoteConnection {
     pub connected: bool,
     pub root_node_id: String,
     pub last_connected_at: Option<i64>,
-}
-
-/// Incoming transfer (Ferry nearby receive).
-#[derive(Clone, Debug, PartialEq)]
-pub struct IncomingTransfer {
-    pub id: String,
-    pub sender_name: String,
-    pub sender_device: String,
-    pub file_name: String,
-    pub size_bytes: u64,
-    pub status: TransferStatus,
-    pub progress: u32,
-    pub created_at: i64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum TransferStatus {
-    Pending,
-    Accepted,
-    Declined,
-    Done,
-}
-
-impl TransferStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            TransferStatus::Pending => "pending",
-            TransferStatus::Accepted => "accepted",
-            TransferStatus::Declined => "declined",
-            TransferStatus::Done => "done",
-        }
-    }
 }
 
 /// Job entry for operations queue.

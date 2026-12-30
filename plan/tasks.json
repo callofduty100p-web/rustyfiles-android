@@ -362,35 +362,6 @@
       "prompt": "plan/tasks/WP-9.md"
     },
     {
-      "id": "WP-10",
-      "title": "rfa-nearby: Ferry on Android",
-      "agent": "rust-builder",
-      "wave": "1",
-      "status": "done",
-      "model": "tokens/scaledown/toolcall",
-      "cheap_model": "tokens/qwen/qwen4-35b-a3b",
-      "cheap_subtasks": [
-        "protocol test-vector JSON fixtures",
-        "doc formatting"
-      ],
-      "depends_on": [
-        "WP-0",
-        "WP-8"
-      ],
-      "owns": [
-        "crates/rfa-nearby/",
-        "docs/wp/WP-10.md"
-      ],
-      "read": [
-        "docs/AGENT_GUIDANCE.md",
-        "docs/CONTRACTS.md",
-        "docs/CASE_STUDY_RUSTYFILES.md"
-      ],
-      "skills": [],
-      "mcp": [],
-      "prompt": "plan/tasks/WP-10.md"
-    },
-    {
       "id": "WP-11",
       "title": "rfa-preview: quick preview",
       "agent": "rust-builder",

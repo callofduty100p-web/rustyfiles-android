@@ -295,11 +295,10 @@ fn test_recover_mkdir_operation() {
 
     let action = create_undo_action(&last_undo).unwrap();
     match action {
-        rfa_ops::UndoAction::Delete { paths } => {
-            assert_eq!(paths.len(), 1);
-            assert_eq!(paths[0], PathBuf::from("/src/newdir"));
+        rfa_ops::UndoAction::RemoveEmptyDir { path } => {
+            assert_eq!(path, PathBuf::from("/src/newdir"));
         }
-        _ => panic!("Expected Delete action"),
+        _ => panic!("Expected RemoveEmptyDir action"),
     }
 }
 

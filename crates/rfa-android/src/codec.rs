@@ -98,7 +98,8 @@ pub fn kind_from_wire(field: &str) -> Result<Kind, FsError> {
 pub fn mode_wire(mode: Mode) -> &'static str {
     match mode {
         Mode::Read => "r",
-        Mode::WriteTruncate => "w",
+        // Since Android 10 a bare "w" need not truncate, leaving old bytes behind.
+        Mode::WriteTruncate => "wt",
         Mode::WriteAppend => "wa",
         Mode::ReadWrite => "rw",
     }

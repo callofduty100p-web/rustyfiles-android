@@ -1,7 +1,7 @@
 //! Host-test fakes for the Android bridge traits in `rfa-api`.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -333,12 +333,9 @@ impl JobHost for FakeJobHost {
 
 struct FakePlatformInner {
     callbacks: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
-    multicast_held: AtomicBool,
-    multicast_history: Mutex<Vec<bool>>,
 }
 
-/// Host platform fake: retains every low-memory callback and records multicast
-/// lock transitions. Clones share state.
+/// Host platform fake: retains every low-memory callback. Clones share state.
 #[derive(Clone)]
 pub struct FakePlatform {
     inner: Arc<FakePlatformInner>,
@@ -355,8 +352,6 @@ impl FakePlatform {
         Self {
             inner: Arc::new(FakePlatformInner {
                 callbacks: Mutex::new(Vec::new()),
-                multicast_held: AtomicBool::new(false),
-                multicast_history: Mutex::new(Vec::new()),
             }),
         }
     }
@@ -372,24 +367,11 @@ impl FakePlatform {
     pub fn low_memory_callback_count(&self) -> usize {
         self.inner.callbacks.lock().unwrap().len()
     }
-
-    pub fn multicast_lock_held(&self) -> bool {
-        self.inner.multicast_held.load(Ordering::Acquire)
-    }
-
-    pub fn multicast_history(&self) -> Vec<bool> {
-        self.inner.multicast_history.lock().unwrap().clone()
-    }
 }
 
 impl Platform for FakePlatform {
     fn on_low_memory(&self, f: Box<dyn Fn() + Send + Sync>) {
         self.inner.callbacks.lock().unwrap().push(Arc::from(f));
-    }
-
-    fn multicast_lock(&self, held: bool) {
-        self.inner.multicast_held.store(held, Ordering::Release);
-        self.inner.multicast_history.lock().unwrap().push(held);
     }
 }
 
@@ -408,7 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn platform_retains_all_low_memory_callbacks_and_records_multicast() {
+    fn platform_retains_all_low_memory_callbacks() {
         let platform = FakePlatform::new();
         let a = Arc::new(AtomicUsize::new(0));
         let b = Arc::new(AtomicUsize::new(0));
@@ -425,12 +407,6 @@ mod tests {
         platform.trigger_low_memory();
         assert_eq!(a.load(Ordering::SeqCst), 2);
         assert_eq!(b.load(Ordering::SeqCst), 2);
-        assert!(!platform.multicast_lock_held());
-        platform.multicast_lock(true);
-        assert!(platform.multicast_lock_held());
-        platform.multicast_lock(false);
-        assert!(!platform.multicast_lock_held());
-        assert_eq!(platform.multicast_history(), vec![true, false]);
     }
 
     #[test]

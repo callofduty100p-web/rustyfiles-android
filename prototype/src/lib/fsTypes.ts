@@ -79,7 +79,7 @@ export interface PendingConflict {
   remainingCount: number;
 }
 
-export type JobKind = 'copy' | 'move' | 'trash' | 'restore' | 'delete' | 'rename' | 'extract' | 'compress' | 'ferry';
+export type JobKind = 'copy' | 'move' | 'trash' | 'restore' | 'delete' | 'rename' | 'extract' | 'compress';
 export type JobStatus = 'queued' | 'running' | 'paused' | 'done' | 'cancelled' | 'error';
 
 export interface JobEntry {
@@ -131,16 +131,6 @@ export interface TabState {
   archiveSubPath: string;
 }
 
-export type FerryVisibility = 'off' | 'trusted' | 'everyone';
-
-export interface FerryPeer {
-  id: string;
-  name: string;
-  device: string;
-  trusted: boolean;
-  pairingPin: string;
-  distanceLabel: string;
-}
 
 export interface RemoteConnection {
   id: string;
@@ -167,7 +157,6 @@ export interface AppSettings {
   nameIndexEnabled: boolean;
   cacheBudgetMb: number;
   cacheUsedMb: number;
-  ferryVisibility: FerryVisibility;
   trashRetentionDays: number;
   remoteEnabled: boolean;
   dynamicColor?: boolean;
@@ -183,6 +172,5 @@ export type AppRoute =
   | 'large'
   | 'search'
   | 'operations'
-  | 'ferry'
   | 'remote'
   | 'settings';

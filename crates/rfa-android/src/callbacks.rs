@@ -38,7 +38,8 @@ pub fn dispatch_low_memory() -> usize {
     };
     let ran = callbacks.len();
     for callback in callbacks {
-        callback();
+        // One failing cache must not stop the others from releasing memory.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback()));
     }
     ran
 }

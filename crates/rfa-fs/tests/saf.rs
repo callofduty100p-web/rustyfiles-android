@@ -109,11 +109,12 @@ fn list_stat_and_uri_contract_go_through_the_bridge() {
         document: "primary:DCIM/My Photos/é.txt".into(),
     }));
 
-    // open_fd receives the Location path text as the URI.
-    let _handle = fs.open_read(&at).unwrap();
-    let uri = at.path.to_str().unwrap().to_string();
+    // open_fd receives a document URI, never the internal `saf://` text.
+    let tree = "content://com.android.externalstorage.documents/tree/primary%3A";
+    let file = fs.location(tree, "primary:DCIM/a b.txt").unwrap();
+    let _handle = fs.open_read(&file).unwrap();
     assert!(bridge.calls().contains(&SafCall::OpenFd {
-        uri,
+        uri: format!("{tree}/document/primary%3ADCIM%2Fa%20b.txt"),
         mode: Mode::Read,
     }));
 }
@@ -321,4 +322,28 @@ fn revoked_grant_maps_to_permission_denied_not_empty_listing() {
     let mut sink = RecordingSink::default();
     fs.list(&at, &mut sink, &CancelToken::new()).unwrap();
     assert_eq!(sink.entries.len(), 1);
+}
+
+#[test]
+fn rename_cannot_silently_become_a_move() {
+    let bridge = FakeSafBridge::with_docs([("root", 1usize)]);
+    let fs = saf_fs(&bridge);
+    let from = fs.location("tree-1", "root/a").unwrap();
+    let to = fs.location("tree-1", "root/sub/a").unwrap();
+    assert_eq!(fs.rename(&from, &to), Err(FsError::Unsupported));
+    assert!(bridge.calls().is_empty());
+}
+
+#[test]
+fn remove_refuses_a_non_empty_directory() {
+    let bridge = FakeSafBridge::with_docs([("root", 2usize)]);
+    let fs = saf_fs(&bridge);
+    let root = fs.location("tree-1", "root").unwrap();
+    assert!(fs.remove(&root).is_err());
+    assert!(
+        !bridge
+            .calls()
+            .iter()
+            .any(|call| matches!(call, SafCall::Remove { .. }))
+    );
 }

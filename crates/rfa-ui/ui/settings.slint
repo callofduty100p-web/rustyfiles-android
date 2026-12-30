@@ -276,14 +276,6 @@ export component SettingsView inherits Rectangle {
                     padding: 14px;
                     spacing: 12px;
 
-                    SegmentedRow {
-                        label: "Ferry visibility";
-                        description: "Who can discover this device for transfers";
-                        options: VmStore.vm.settings.ferry-options;
-                        selected: VmStore.vm.settings.ferry-visibility;
-                        picked(id) => { AppActions.action("setting-set", "ferryVisibility", id, false); }
-                    }
-
                     ToggleRow {
                         label: "Remote connections";
                         description: "Enable SMB, WebDAV, SFTP, FTP connections";

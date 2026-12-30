@@ -15,7 +15,6 @@ import {
   List,
   MoreVertical,
   PackagePlus,
-  Send,
   Trash2,
   X,
 } from 'lucide-react';
@@ -75,7 +74,6 @@ interface BrowserPaneProps {
   onMoveSelected: (nodes: FsNode[]) => void;
   onTrashSelected: (nodes: FsNode[]) => void;
   onCompressSelected: (nodes: FsNode[]) => void;
-  onSendFerry: (nodes: FsNode[]) => void;
   onExtractArchive: (archive: FsNode) => void;
   onOpenProperties: (node: FsNode) => void;
   onCopyPath: (path: string) => void;
@@ -117,7 +115,6 @@ export function BrowserPane({
   onMoveSelected,
   onTrashSelected,
   onCompressSelected,
-  onSendFerry,
   onExtractArchive,
   onOpenProperties,
   onCopyPath,
@@ -592,13 +589,6 @@ export function BrowserPane({
               </button>
               <button
                 type="button"
-                onClick={() => onSendFerry(selectedNodes)}
-                className="h-8 px-2.5 rounded-[8px] hover:bg-[var(--rf-pressed)] text-[12px] font-medium flex items-center gap-1.5 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" /> Send
-              </button>
-              <button
-                type="button"
                 onClick={() => onTrashSelected(selectedNodes)}
                 className="h-8 px-2.5 rounded-[8px] hover:bg-[var(--rf-danger-subtle)] text-[var(--rf-danger-text)] text-[12px] font-medium flex items-center gap-1.5 cursor-pointer"
               >
@@ -990,7 +980,7 @@ export function BrowserPane({
         </div>
       )}
 
-      {/* Phone bottom contextual action bar (Copy, Move, Compress, Send, Trash) when items selected */}
+      {/* Phone bottom contextual action bar (Copy, Move, Compress, Trash) when items selected */}
       {hasSelection && (
         <nav
           aria-label="Selection actions"
@@ -1019,14 +1009,6 @@ export function BrowserPane({
           >
             <PackagePlus className="w-5 h-5" strokeWidth={1.8} />
             <span className="text-[11px] font-medium">Compress</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onSendFerry(selectedNodes)}
-            className="flex-1 min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-[var(--rf-ink)] hover:bg-[var(--rf-hover)] cursor-pointer"
-          >
-            <Send className="w-5 h-5" strokeWidth={1.8} />
-            <span className="text-[11px] font-medium">Send</span>
           </button>
           <button
             type="button"

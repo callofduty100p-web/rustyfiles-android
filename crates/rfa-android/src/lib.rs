@@ -6,7 +6,7 @@
 //!    `rfa-api` Android traits (`VolumeProvider`, `SafBridge`, `MediaBridge`,
 //!    `JobHost`, `Platform`) over the [`native::NativeBackend`] capability
 //!    trait; [`shell::Shell`] implements permission/picker/keyboard/clipboard/
-//!    share helpers over [`shell::ShellBackend`].
+//!    open-file helpers over [`shell::ShellBackend`].
 //! 2. The Android JNI layer ([`jni_backend`]): a cached `JavaVM`, one tracked
 //!    global reference to the Java shim class `dev.rustyfiles.android.Bridge`
 //!    (see [`global_ref`]), exception clearing and mapping ([`exception`]), and

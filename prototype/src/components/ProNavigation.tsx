@@ -1,6 +1,5 @@
 import {
   Archive,
-  ArrowLeftRight,
   Clock,
   Cloud,
   Database,
@@ -17,7 +16,6 @@ interface ProSidebarProps {
   route: AppRoute;
   currentLocationId: string;
   pinnedFolders: FsNode[];
-  pendingTransfersCount: number;
   remoteEnabled: boolean;
   onNavigate: (route: AppRoute, locationId?: string) => void;
 }
@@ -26,7 +24,6 @@ export function ProSidebar({
   route,
   currentLocationId,
   pinnedFolders,
-  pendingTransfersCount,
   remoteEnabled,
   onNavigate,
 }: ProSidebarProps) {
@@ -153,20 +150,6 @@ export function ProSidebar({
               <span className="truncate">Recent</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => onNavigate('ferry')}
-              aria-current={route === 'ferry' ? 'page' : undefined}
-              className={navRowCls(route === 'ferry')}
-            >
-              <ArrowLeftRight className="w-[18px] h-[18px] text-[var(--rf-ink-muted)] shrink-0" strokeWidth={1.8} />
-              <span className="truncate flex-1 text-left">Transfers</span>
-              {pendingTransfersCount > 0 && (
-                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[11px] font-semibold leading-5 text-center tabular-nums">
-                  {pendingTransfersCount}
-                </span>
-              )}
-            </button>
 
             <button
               type="button"
@@ -242,12 +225,11 @@ export function ProSidebar({
 
 interface PhoneBottomBarProps {
   route: AppRoute;
-  pendingTransfersCount: number;
   onNavigate: (route: AppRoute) => void;
 }
 
 const PHONE_TABS: {
-  id: 'browse' | 'recent' | 'transfers' | 'settings';
+  id: 'browse' | 'recent' | 'settings';
   label: string;
   route: AppRoute;
   matches: AppRoute[];
@@ -259,13 +241,11 @@ const PHONE_TABS: {
     matches: ['home', 'browser', 'favorites', 'large', 'archives', 'search', 'operations', 'trash', 'remote'],
   },
   { id: 'recent', label: 'Recent', route: 'recent', matches: ['recent'] },
-  { id: 'transfers', label: 'Transfers', route: 'ferry', matches: ['ferry'] },
   { id: 'settings', label: 'Settings', route: 'settings', matches: ['settings'] },
 ];
 
 export function PhoneBottomBar({
   route,
-  pendingTransfersCount,
   onNavigate,
 }: PhoneBottomBarProps) {
   return (
@@ -275,7 +255,6 @@ export function PhoneBottomBar({
     >
       {PHONE_TABS.map((tab) => {
         const active = tab.matches.includes(route);
-        const badge = tab.id === 'transfers' ? pendingTransfersCount : 0;
         return (
           <button
             key={tab.id}
@@ -289,14 +268,8 @@ export function PhoneBottomBar({
             <span className="relative flex items-center justify-center w-7 h-6">
               {tab.id === 'browse' && <Folder className="w-[21px] h-[21px]" strokeWidth={active ? 2 : 1.75} />}
               {tab.id === 'recent' && <Clock className="w-[21px] h-[21px]" strokeWidth={active ? 2 : 1.75} />}
-              {tab.id === 'transfers' && <ArrowLeftRight className="w-[21px] h-[21px]" strokeWidth={active ? 2 : 1.75} />}
               {tab.id === 'settings' && (
                 active ? <Settings className="w-[21px] h-[21px]" strokeWidth={2} /> : <SlidersHorizontal className="w-[21px] h-[21px]" strokeWidth={1.75} />
-              )}
-              {badge > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[10px] font-semibold leading-[18px] text-center tabular-nums">
-                  {badge}
-                </span>
               )}
             </span>
             <span className={`text-[11px] leading-tight ${active ? 'font-semibold' : 'font-medium'}`}>

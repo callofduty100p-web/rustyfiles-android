@@ -37,7 +37,7 @@ Design and implement the UI for **RustyFiles Pro**, a professional Android file 
 - Right inspector (260 px): file preview tile, name and type, primary "Open" plus secondary "Send" buttons, and a Properties list (Location, Modified, Size, SHA-256 "Compute checksum").
 
 ## Other screens to design with the same system
-Transfers (incoming with Accept and Decline, nearby devices with a visibility toggle: Off, Trusted, Everyone), Trash (Restore all, Empty trash with an inline confirmation), Settings (theme, list density, default sort, hidden files, thumbnails, network locations), Quick Preview (full screen, info toggle), and modals for New folder, Bulk rename, Conflict (Replace, Keep both, Skip), Folder picker, Compress, and Properties.
+Trash (Restore all, Empty trash with an inline confirmation), Settings (theme, list density, default sort, hidden files, thumbnails, network locations), Quick Preview (full screen, info toggle), and modals for New folder, Bulk rename, Conflict (Replace, Keep both, Skip), Folder picker, Compress, and Properties.
 
 ## Behavior notes
 - Light theme first; dark theme must reuse the same tokens, with the accent lightened for contrast.

@@ -1,6 +1,6 @@
 /*!
  * Seed data for RustyFiles Android UI (rfa-ui crate).
- * Faithful port of prototype/src/lib/seedData.ts — all nodes, settings, peers, remotes, transfers, jobs, tabs.
+ * Faithful port of prototype/src/lib/seedData.ts — all nodes, settings, remotes, jobs, tabs.
  * Uses fixed deterministic timestamps (no SystemTime::now()).
  * Edition 2024, #![forbid(unsafe_code)], std only.
  */
@@ -896,7 +896,7 @@ pub fn initial_nodes() -> Vec<FsNode> {
             modified_at: d(2026, 12, 2, 9, 10),
             hidden: false,
             mime: Some("text/plain".to_string()),
-            content: Some("Release notes checklist:\n- Confirm SHA-256 checksum on Q3-report.pdf\n- Archive signed spreadsheets into Archive/\n- Share bundle via nearby Transfers".to_string()),
+            content: Some("Release notes checklist:\n- Confirm SHA-256 checksum on Q3-report.pdf\n- Archive signed spreadsheets into Archive/\n- Keep a backup copy on the SD card".to_string()),
             image_url: None,
             dimensions: None,
             duration_sec: None,
@@ -977,7 +977,6 @@ Priorities, in order:
 - rfa-archive: zip-slip-safe virtual archive browsing
 - rfa-thumb: bounded thumbnail cache
 - rfa-index: instant name index
-- rfa-nearby: Ferry peer transfer
 - rfa-ui: neutral light & dark RustyFiles Pro UI
 - rfa-preview: bounded quick preview with syntax & hex views
 - rfa-net: feature-flagged SFTP/FTP remote locations"#.to_string()),
@@ -1339,36 +1338,6 @@ pub fn initial_pinned_ids() -> Vec<String> {
     ]
 }
 
-/// Initial Ferry peers — exact port of INITIAL_FERRY_PEERS from seedData.ts
-pub fn initial_ferry_peers() -> Vec<FerryPeer> {
-    vec![
-        FerryPeer {
-            id: "peer:1".to_string(),
-            name: "Pixel 9 Pro".to_string(),
-            device: "Android · Wi-Fi Direct".to_string(),
-            trusted: true,
-            pairing_pin: "482-910".to_string(),
-            distance_label: "Same desk".to_string(),
-        },
-        FerryPeer {
-            id: "peer:2".to_string(),
-            name: "Workstation".to_string(),
-            device: "Linux · Local LAN".to_string(),
-            trusted: true,
-            pairing_pin: "719-304".to_string(),
-            distance_label: "2 m away".to_string(),
-        },
-        FerryPeer {
-            id: "peer:3".to_string(),
-            name: "Tab S9".to_string(),
-            device: "Android · Nearby".to_string(),
-            trusted: false,
-            pairing_pin: "605-218".to_string(),
-            distance_label: "Nearby".to_string(),
-        },
-    ]
-}
-
 /// Initial remote connections — exact port of INITIAL_REMOTES from seedData.ts
 pub fn initial_remotes() -> Vec<RemoteConnection> {
     vec![RemoteConnection {
@@ -1384,32 +1353,6 @@ pub fn initial_remotes() -> Vec<RemoteConnection> {
         root_node_id: "remote:nas".to_string(),
         last_connected_at: Some(d(2026, 3, 14, 10, 0)),
     }]
-}
-
-/// Initial incoming transfers — exact port of INITIAL_INCOMING_TRANSFERS from favorites.ts
-pub fn initial_incoming_transfers() -> Vec<IncomingTransfer> {
-    vec![
-        IncomingTransfer {
-            id: "in:1".to_string(),
-            sender_name: "Pixel 9 Pro".to_string(),
-            sender_device: "Android · Wi-Fi Direct".to_string(),
-            file_name: "harbour_trip_photos.zip".to_string(),
-            size_bytes: 18_420_000,
-            status: TransferStatus::Pending,
-            progress: 0,
-            created_at: d(2026, 11, 14, 14, 18),
-        },
-        IncomingTransfer {
-            id: "in:2".to_string(),
-            sender_name: "Workstation".to_string(),
-            sender_device: "Linux · Local LAN".to_string(),
-            file_name: "design_review_notes.pdf".to_string(),
-            size_bytes: 2_310_000,
-            status: TransferStatus::Pending,
-            progress: 0,
-            created_at: d(2026, 11, 14, 14, 12),
-        },
-    ]
 }
 
 /// Initial job entries (empty by default — jobs are created dynamically)
@@ -1488,7 +1431,6 @@ mod tests {
         assert_eq!(s.density, Density::Standard);
         assert!(s.name_index_enabled);
         assert_eq!(s.cache_budget_mb, 64);
-        assert_eq!(s.ferry_visibility, FerryVisibility::Trusted);
         assert_eq!(s.trash_retention_days, 30);
         assert!(!s.remote_enabled);
     }
@@ -1503,29 +1445,12 @@ mod tests {
     }
 
     #[test]
-    fn test_initial_ferry_peers() {
-        let peers = initial_ferry_peers();
-        assert_eq!(peers.len(), 3);
-        assert!(peers[0].trusted);
-        assert!(peers[1].trusted);
-        assert!(!peers[2].trusted);
-    }
-
-    #[test]
     fn test_initial_remotes() {
         let remotes = initial_remotes();
         assert_eq!(remotes.len(), 1);
         assert_eq!(remotes[0].protocol, RemoteProtocol::Sftp);
         assert_eq!(remotes[0].auth_method, AuthMethod::Key);
         assert!(remotes[0].credential_stored_in_keystore);
-    }
-
-    #[test]
-    fn test_initial_incoming_transfers() {
-        let transfers = initial_incoming_transfers();
-        assert_eq!(transfers.len(), 2);
-        assert_eq!(transfers[0].status, TransferStatus::Pending);
-        assert_eq!(transfers[1].status, TransferStatus::Pending);
     }
 
     #[test]

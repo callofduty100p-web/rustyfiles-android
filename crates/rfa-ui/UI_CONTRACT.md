@@ -96,13 +96,6 @@ export struct JobVm {
 }
 export struct JournalVm { id: string, label: string, time-label: string, kind-label: string, icon: string, tone: string }
 export struct OperationsVm { jobs: [JobVm], journal: [JournalVm], can-undo: bool, can-redo: bool, undo-label: string, redo-label: string, active-count: int, jobs-empty: bool, journal-empty: bool, jobs-title: string, journal-title: string }
-export struct PeerVm { id: string, name: string, device: string, trusted: bool, pin: string, distance-label: string, initials: string, status-label: string, is-selected: bool }
-export struct IncomingVm { id: string, file-name: string, sender: string, device: string, size-label: string, progress: number, progress-label: string, status-label: string, pending: bool }
-export struct FerryVm {
-    peers: [PeerVm], incoming: [IncomingVm], queued: [NodeVm], queued-count: int, queued-label: string,
-    visibility: string, visibility-options: [OptionVm], pairing: bool, pairing-pin: string, pairing-peer: string,
-    peers-empty: bool, incoming-empty: bool, queued-empty: bool, send-label: string, title: string, subtitle: string,
-}
 export struct RemoteVm { id: string, label: string, protocol-label: string, host: string, port-label: string, username: string, auth-label: string, connected: bool, last-connected-label: string, path-label: string, icon: string }
 export struct RemoteViewVm { enabled: bool, connections: [RemoteVm], count-label: string, empty: bool, title: string, subtitle: string }
 export struct SettingsVm {
@@ -110,7 +103,7 @@ export struct SettingsVm {
     density: string, density-options: [OptionVm], default-sort: string, sort-options: [OptionVm],
     show-hidden: bool, thumbnails: bool, name-index: bool,
     cache-used-label: string, cache-budget-label: string, cache-percent: number, cache-options: [OptionVm],
-    ferry-visibility: string, ferry-options: [OptionVm], trash-retention: string, retention-options: [OptionVm],
+    trash-retention: string, retention-options: [OptionVm],
     remote-enabled: bool, version-label: string, about-label: string,
 }
 export struct SnackbarVm { visible: bool, message: string, action-label: string, has-action: bool }
@@ -141,11 +134,11 @@ export struct AppVm {
     route: string, title: string, show-outer-topbar: bool, dark: bool, dynamic: bool,
     sidebar-locations: [SideItemVm], sidebar-pinned: [SideItemVm],
     storage-percent: number, storage-label: string, storage-side-title: string,
-    pending-transfers: int, remote-enabled: bool,
+    remote-enabled: bool,
     home: HomeVm, favorites: FavoritesVm, bigfiles: BigFilesVm, search: SearchVm,
     trash: TrashVm, archives: ArchivesVm, recent: RecentVm,
     browser: BrowserVm, inspector: InspectorVm,
-    operations: OperationsVm, ferry: FerryVm, remote: RemoteViewVm, settings: SettingsVm,
+    operations: OperationsVm, remote: RemoteViewVm, settings: SettingsVm,
     snackbar: SnackbarVm, prompt: PromptVm, bulk: BulkVm, conflict: ConflictVm, picker: PickerVm, compress: CompressVm, properties: PropsVm, preview: PreviewVm,
     modal-any: bool,
 }
@@ -155,13 +148,12 @@ export struct AppVm {
 | File | Components |
 |---|---|
 | `ui/sidebar.slint` | `SidebarView` (220px, desktop only), `PhoneBottomBarView` |
-| `ui/topbar.slint` | `TopBarView` (56px outer top bar for non-home/browser/ferry/settings routes), `PhoneHeaderView`? (phone headers live in each view) |
+| `ui/topbar.slint` | `TopBarView` (56px outer top bar for non-home/browser/settings routes), `PhoneHeaderView`? (phone headers live in each view) |
 | `ui/browser.slint` | `BrowserView` (pane(s), uses `BrowserPaneView`), exported `BrowserPaneView` |
 | `ui/inspector.slint` | `InspectorView` (right panel, desktop >= 1024px) |
 | `ui/home.slint` | `HomeView` |
 | `ui/collections.slint` | `FavoritesView`, `BigFilesView`, `SearchView`, `TrashView`, `ArchivesView`, `RecentView`, `SimpleCollectionView` |
 | `ui/operations.slint` | `OperationsView` |
-| `ui/ferry.slint` | `FerryView` |
 | `ui/remote.slint` | `RemoteView` |
 | `ui/settings.slint` | `SettingsView` |
 | `ui/modals.slint` | `ModalsView` (renders snackbar + prompt/bulk/conflict/picker/compress/properties modals per `vm.*`) |
@@ -178,9 +170,8 @@ Preview: `preview-close`, `preview-zoom` (arg="in"|"out"|"reset"), `preview-rota
 Search: `search-set-query` (arg=query), `search-set-filter` (arg=filter).
 Trash: `trash-restore-selected`, `trash-delete-selected`, `trash-empty`.
 Operations: `job-pause`/`job-resume`/`job-cancel`/`job-retry` (arg=jobId), `job-clear-done`, `undo`, `redo`.
-Ferry: `ferry-select-peer` (arg=peerId), `ferry-confirm-pair`, `ferry-cancel-pair`, `ferry-send` (arg=peerId), `ferry-accept` (arg=transferId), `ferry-decline` (arg=transferId), `ferry-set-visibility` (arg=value), `ferry-clear-queued`, `ferry-remove-queued` (arg=nodeId).
 Remote: `remote-toggle` (flag=enabled), `remote-add`, `remote-connect`/`remote-disconnect`/`remote-browse`/`remote-remove` (arg=id).
-Settings: `setting-toggle` (arg=dynamicColor|showHidden|thumbnails|nameIndex|remoteEnabled), `setting-set` (arg=theme|density|defaultSort|ferryVisibility|trashRetention|cacheBudget, arg2=value).
+Settings: `setting-toggle` (arg=dynamicColor|showHidden|thumbnails|nameIndex|remoteEnabled), `setting-set` (arg=theme|density|defaultSort|trashRetention|cacheBudget, arg2=value).
 Snackbar: `snackbar-action`, `snackbar-dismiss`.
 Inspector: `inspector-close`, `inspector-checksum`, `inspector-open`, `inspector-send`.
 

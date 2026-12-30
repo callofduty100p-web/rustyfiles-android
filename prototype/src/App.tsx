@@ -15,7 +15,6 @@ import { QuickPreviewModal } from './components/QuickPreviewModal';
 import {
   BigFilesView,
   FavoritesView,
-  FerryView,
   HomeView,
   OperationsView,
   RemoteView,
@@ -25,12 +24,9 @@ import {
   TrashView,
 } from './components/SecondaryViews';
 import {
-  INITIAL_INCOMING_TRANSFERS,
   INITIAL_PINNED_IDS,
   getFavoriteNodes,
   toggleFavoriteId,
-  updateIncomingTransferStatus,
-  type IncomingTransfer,
 } from './lib/favorites';
 import {
   BENCH_100K_ID,
@@ -53,7 +49,6 @@ import type {
   AppSettings,
   ArchiveFormat,
   ConflictPolicy,
-  FerryPeer,
   FsNode,
   JobEntry,
   JournalEntry,
@@ -68,7 +63,6 @@ import type {
 import { formatBytes } from './lib/preview';
 import {
   DEFAULT_SETTINGS,
-  INITIAL_FERRY_PEERS,
   INITIAL_NODES,
   INITIAL_REMOTES,
 } from './lib/seedData';
@@ -136,7 +130,6 @@ export default function App() {
   const [redoStack, setRedoStack] = useState<JournalEntry[]>(initial.redoStack);
   const [remotes, setRemotes] = useState<RemoteConnection[]>(initial.remotes);
   const [pinnedIds, setPinnedIds] = useState<string[]>(initial.pinnedIds);
-  const [incomingTransfers, setIncomingTransfers] = useState<IncomingTransfer[]>(INITIAL_INCOMING_TRANSFERS);
 
   const [route, setRoute] = useState<AppRoute>('home');
 
@@ -156,9 +149,7 @@ export default function App() {
   const [sortField, setSortField] = useState<SortField>(settings.defaultSort);
   const [sortDir, setSortDir] = useState<SortDir>(settings.defaultSortDir);
 
-  // Operations, Ferry & feedback
   const [jobs, setJobs] = useState<JobEntry[]>([]);
-  const [ferryQueue, setFerryQueue] = useState<FsNode[]>([]);
   const [snackbar, setSnackbar] = useState<{ message: string; undoable?: boolean } | null>(null);
   const snackTimerRef = useRef<number | null>(null);
 
@@ -221,26 +212,6 @@ export default function App() {
     }, 320);
     return () => window.clearInterval(timer);
   }, [jobs]);
-
-  // Tick accepted incoming Ferry transfers smoothly
-  useEffect(() => {
-    const hasActiveIncoming = incomingTransfers.some((t) => t.status === 'accepted' && t.progress < 100);
-    if (!hasActiveIncoming) return;
-    const timer = window.setInterval(() => {
-      setIncomingTransfers((prev) =>
-        prev.map((t) => {
-          if (t.status !== 'accepted' || t.progress >= 100) return t;
-          const nextProg = Math.min(100, t.progress + 12);
-          return {
-            ...t,
-            progress: nextProg,
-            status: nextProg >= 100 ? 'done' : 'accepted',
-          };
-        })
-      );
-    }, 550);
-    return () => window.clearInterval(timer);
-  }, [incomingTransfers]);
 
   const notify = (message: string, undoable = false) => {
     setSnackbar({ message, undoable });
@@ -527,23 +498,6 @@ export default function App() {
     notify(`Extracted ${res.extractedCount} files to ${res.folder?.name ?? 'folder'}`);
   };
 
-  const handleSendFerryToPeer = (peer: FerryPeer) => {
-    if (ferryQueue.length === 0) {
-      notify(`Paired with ${peer.name}`);
-      return;
-    }
-    const total = ferryQueue.reduce((sum, f) => sum + f.size, 0);
-    enqueueJob({
-      kind: 'ferry',
-      label: `Ferry to ${peer.name}`,
-      detail: `${ferryQueue.length} item${ferryQueue.length === 1 ? '' : 's'} · ${formatBytes(total)}`,
-      bytesTotal: Math.max(1024, total),
-      itemCount: ferryQueue.length,
-    });
-    setFerryQueue([]);
-    notify(`Sending to ${peer.name}`);
-  };
-
   const trashCount = useMemo(() => nodes.filter((n) => n.backend === 'trash').length, [nodes]);
   const activeJobsCount = useMemo(
     () => jobs.filter((j) => j.status === 'running' || j.status === 'paused').length,
@@ -581,29 +535,12 @@ export default function App() {
     );
   }, [nodes, bulkTargets]);
 
-  const pendingTransfersCount = useMemo(
-    () => incomingTransfers.filter((t) => t.status === 'pending').length,
-    [incomingTransfers]
-  );
-
   const handleToggleFavorite = (id: string) => {
     const isRemoving = pinnedIds.includes(id);
     setPinnedIds((prev) => toggleFavoriteId(prev, id));
     const target = nodes.find((n) => n.id === id);
     if (target) {
       notify(isRemoving ? `Removed "${target.name}" from Favorites` : `Pinned "${target.name}" to Favorites`);
-    }
-  };
-
-  const handleRespondTransfer = (id: string, action: 'accept' | 'decline') => {
-    const transfer = incomingTransfers.find((t) => t.id === id);
-    setIncomingTransfers((prev) => updateIncomingTransferStatus(prev, id, action));
-    if (transfer) {
-      notify(
-        action === 'accept'
-          ? `Receiving "${transfer.fileName}"`
-          : `Declined "${transfer.fileName}"`
-      );
     }
   };
 
@@ -624,8 +561,6 @@ export default function App() {
       ? 'Pinned'
       : route === 'large'
       ? 'Large files'
-      : route === 'ferry'
-      ? 'Transfers'
       : route === 'trash'
       ? 'Trash'
       : route === 'settings'
@@ -637,7 +572,7 @@ export default function App() {
       : route.charAt(0).toUpperCase() + route.slice(1);
 
   const showOuterTopBar =
-    route !== 'home' && route !== 'browser' && route !== 'ferry' && route !== 'settings';
+    route !== 'home' && route !== 'browser' && route !== 'settings';
   const hidePhoneNav = route === 'browser' && primaryPane.selectedIds.length > 0;
 
   return (
@@ -646,7 +581,6 @@ export default function App() {
         route={route}
         currentLocationId={activePaneState.locationId}
         pinnedFolders={pinnedFolders}
-        pendingTransfersCount={pendingTransfersCount}
         remoteEnabled={settings.remoteEnabled}
         onNavigate={(nextRoute, locationId) => handleGlobalNavigate(nextRoute, locationId)}
       />
@@ -791,10 +725,6 @@ export default function App() {
                   onMoveSelected={(sel) => setTransferRequest({ mode: 'move', sourceNodes: sel })}
                   onTrashSelected={handleTrash}
                   onCompressSelected={setCompressTargets}
-                  onSendFerry={(sel) => {
-                    setFerryQueue(sel);
-                    setRoute('ferry');
-                  }}
                   onExtractArchive={handleExtractArchive}
                   onOpenProperties={setPropertiesNode}
                   onCopyPath={handleCopyPath}
@@ -844,10 +774,6 @@ export default function App() {
                       onMoveSelected={(sel) => setTransferRequest({ mode: 'move', sourceNodes: sel })}
                       onTrashSelected={handleTrash}
                       onCompressSelected={setCompressTargets}
-                      onSendFerry={(sel) => {
-                        setFerryQueue(sel);
-                        setRoute('ferry');
-                      }}
                       onExtractArchive={handleExtractArchive}
                       onOpenProperties={setPropertiesNode}
                       onCopyPath={handleCopyPath}
@@ -867,10 +793,6 @@ export default function App() {
                     } else {
                       setPreviewNode(n);
                     }
-                  }}
-                  onSend={(n) => {
-                    setFerryQueue([n]);
-                    setRoute('ferry');
                   }}
                 />
               )}
@@ -966,19 +888,6 @@ export default function App() {
             />
           )}
 
-          {route === 'ferry' && (
-            <FerryView
-              visibility={settings.ferryVisibility}
-              peers={INITIAL_FERRY_PEERS}
-              incomingTransfers={incomingTransfers}
-              queuedFiles={ferryQueue}
-              onVisibilityChange={(ferryVisibility) => setSettings((s) => ({ ...s, ferryVisibility }))}
-              onSendToPeer={handleSendFerryToPeer}
-              onRespondTransfer={handleRespondTransfer}
-              onClearQueue={() => setFerryQueue([])}
-            />
-          )}
-
           {route === 'remote' && (
             <RemoteView
               connections={remotes}
@@ -1037,7 +946,6 @@ export default function App() {
         {!hidePhoneNav && (
           <PhoneBottomBar
             route={route}
-            pendingTransfersCount={pendingTransfersCount}
             onNavigate={(nextRoute) => handleGlobalNavigate(nextRoute)}
           />
         )}

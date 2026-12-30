@@ -1,4 +1,4 @@
-//! Permission, SAF picker, keyboard, clipboard and normal external-file opening.
+//! Permission, SAF picker, keyboard, clipboard and open-file logic.
 //!
 //! This is Rust-side glue that turns raw Java shim calls into state the UI can
 //! present: which storage access mode is active, whether a persisted tree grant

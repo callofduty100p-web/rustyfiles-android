@@ -25,7 +25,7 @@ export component TopBarView inherits Rectangle {
                 alignment: center;
 
                 // Back button (show when not on primary routes)
-                if VmStore.vm.route != "home" && VmStore.vm.route != "browser" && VmStore.vm.route != "ferry" && VmStore.vm.route != "settings" : Rectangle {
+                if VmStore.vm.route != "home" && VmStore.vm.route != "browser" && VmStore.vm.route != "settings" : Rectangle {
                     width: 40px;
                     height: 40px;
                     border-radius: 20px;
@@ -127,7 +127,7 @@ export component TopBarView inherits Rectangle {
             spacing: 8px;
 
             // Back button (show when not on primary routes)
-            if VmStore.vm.route != "home" && VmStore.vm.route != "browser" && VmStore.vm.route != "ferry" && VmStore.vm.route != "settings" : Rectangle {
+            if VmStore.vm.route != "home" && VmStore.vm.route != "browser" && VmStore.vm.route != "settings" : Rectangle {
                 width: 40px;
                 height: 40px;
                 border-radius: 20px;

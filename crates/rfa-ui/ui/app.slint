@@ -14,7 +14,6 @@ import {
     RecentView,
 } from "collections.slint";
 import { OperationsView } from "operations.slint";
-import { FerryView } from "ferry.slint";
 import { RemoteView } from "remote.slint";
 import { SettingsView } from "settings.slint";
 import { ModalsView } from "modals.slint";
@@ -94,10 +93,6 @@ export component AppWindow inherits Window {
                         height: 100%;
                     }
                     if VmStore.vm.route == "operations" : OperationsView {
-                        width: 100%;
-                        height: 100%;
-                    }
-                    if VmStore.vm.route == "ferry" : FerryView {
                         width: 100%;
                         height: 100%;
                     }

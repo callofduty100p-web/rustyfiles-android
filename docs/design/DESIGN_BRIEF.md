@@ -35,7 +35,7 @@ generic AI-generated template. Design is part of the product, reviewed like code
 ## 3. Screens & states WP-D must spec
 
 1. Onboarding / permissions (all-files access intent + SAF fallback explanation, denied states).
-2. Home / places (internal storage, SD card, recent, archives/ferry entry points) — minimal, not a
+2. Home / places (internal storage, SD card, recent, archive entry points) — minimal, not a
    marketing dashboard.
 3. Browser — list view (dense details with name/size/date/type), grid view (thumbnails), sort &
    view menu, breadcrumbs, tabs strip and tab switcher, dual pane (≥ 600 dp), selection mode +
@@ -49,8 +49,7 @@ generic AI-generated template. Design is part of the product, reviewed like code
 8. Quick preview (image zoom/pan, text/code viewer, archive contents, system hand-off for
    audio/video/PDF).
 9. Settings (appearance light/dark/system + dynamic color, sorting defaults, hidden files,
-   thumbnails, name index toggle, Ferry visibility/trusted devices, trash, about/licences).
-10. Ferry — discover/send/receive, pairing code confirmation, progress, incoming offer sheet.
+   thumbnails, name index toggle, trash, about/licences).
 11. Global states: loading skeleton, empty folder, error, permission revoked, offline, low storage.
 
 For each screen: layout wireframe (ASCII or HTML/CSS mock), token usage, component list, all states

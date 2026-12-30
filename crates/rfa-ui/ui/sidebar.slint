@@ -210,7 +210,7 @@ export component PhoneBottomBarView inherits Rectangle {
     PhoneBottomTab {
         x: 0px;
         y: 0px;
-        width: parent.width * 0.25;
+        width: parent.width / 3;
         height: parent.height;
         label: "Browse";
         icon: "folder";
@@ -221,9 +221,9 @@ export component PhoneBottomBarView inherits Rectangle {
 
     // Recent tab
     PhoneBottomTab {
-        x: parent.width * 0.25;
+        x: parent.width / 3;
         y: 0px;
-        width: parent.width * 0.25;
+        width: parent.width / 3;
         height: parent.height;
         label: "Recent";
         icon: "clock";
@@ -232,26 +232,11 @@ export component PhoneBottomBarView inherits Rectangle {
         }
     }
 
-    // Transfers tab (Ferry)
-    PhoneBottomTab {
-        x: parent.width * 0.5;
-        y: 0px;
-        width: parent.width * 0.25;
-        height: parent.height;
-        label: "Transfers";
-        icon: "arrow-left-right";
-        badge-text: VmStore.vm.pending-transfers > 0 ? VmStore.vm.pending-transfers : "";
-        show-badge: VmStore.vm.pending-transfers > 0;
-        clicked => {
-            AppActions.action("navigate", "ferry", "", false);
-        }
-    }
-
     // Settings tab
     PhoneBottomTab {
-        x: parent.width * 0.75;
+        x: parent.width * 2 / 3;
         y: 0px;
-        width: parent.width * 0.25;
+        width: parent.width / 3;
         height: parent.height;
         label: "Settings";
         icon: VmStore.vm.route == "settings" ? "settings" : "sliders-horizontal";
@@ -451,17 +436,6 @@ export component SidebarView inherits Rectangle {
                         route: "operations";
                         clicked => {
                             AppActions.action("navigate", "operations", "", false);
-                        }
-                    }
-                    LibraryItem {
-                        id: "ferry";
-                        label: "Transfers";
-                        icon: "arrow-left-right";
-                        route: "ferry";
-                        badge-text: VmStore.vm.pending-transfers > 0 ? VmStore.vm.pending-transfers : "";
-                        show-badge: VmStore.vm.pending-transfers > 0;
-                        clicked => {
-                            AppActions.action("navigate", "ferry", "", false);
                         }
                     }
                     LibraryItem {

@@ -289,6 +289,22 @@ impl Journal {
         Ok(())
     }
 
+    /// Replaces an entry's destination with the path actually written.
+    pub fn set_destination(&self, id: &str, destination: PathBuf) -> OpResult<()> {
+        if let Some(entry) = self.entries.lock().unwrap().iter_mut().find(|e| e.id == id) {
+            entry.destination = Some(destination);
+            *self.dirty.lock().unwrap() = true;
+        }
+        self.persist()
+    }
+
+    /// Drops an entry for an operation that changed nothing.
+    pub fn discard(&self, id: &str) -> OpResult<()> {
+        self.entries.lock().unwrap().retain(|e| e.id != id);
+        *self.dirty.lock().unwrap() = true;
+        self.persist()
+    }
+
     /// Marks an entry as committed (successful).
     pub fn commit(&self, id: &str) -> OpResult<()> {
         self.update(id, OpStatus::Committed, 0, None)
@@ -480,19 +496,17 @@ pub fn create_undo_action(entry: &JournalEntry) -> OpResult<UndoAction> {
             })
         }
         OpType::Mkdir => {
-            // Undo mkdir = remove directory
-            Ok(UndoAction::Delete {
-                paths: vec![
-                    entry
-                        .destination
-                        .as_ref()
-                        .ok_or_else(|| {
-                            OpError::Journal(JournalError::InvalidState(
-                                "mkdir has no destination".into(),
-                            ))
-                        })?
-                        .clone(),
-                ],
+            // Undo mkdir = remove the directory, only while it is still empty
+            Ok(UndoAction::RemoveEmptyDir {
+                path: entry
+                    .destination
+                    .as_ref()
+                    .ok_or_else(|| {
+                        OpError::Journal(JournalError::InvalidState(
+                            "mkdir has no destination".into(),
+                        ))
+                    })?
+                    .clone(),
             })
         }
     }
@@ -559,6 +573,10 @@ pub fn create_redo_action(entry: &JournalEntry) -> OpResult<RedoAction> {
 /// Action to perform for undo.
 #[derive(Debug, Clone)]
 pub enum UndoAction {
+    /// Removes a directory only if nothing has been put in it.
+    RemoveEmptyDir {
+        path: PathBuf,
+    },
     Delete {
         paths: Vec<PathBuf>,
     },

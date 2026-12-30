@@ -46,12 +46,6 @@ pub const HEADER_SIZE: usize = 128;
 /// Section alignment (8 bytes).
 pub const SECTION_ALIGN: usize = 8;
 
-/// Defensive limits for parsing untrusted or corrupted cache files.
-const MAX_ENTRIES: usize = 10_000_000;
-const MAX_NAMES: usize = 2_000_000;
-const MAX_NAMES_BYTES: usize = 256 * 1024 * 1024;
-const MAX_ROOTS: usize = 100_000;
-
 /// Index file header.
 #[derive(Clone, Debug, Default)]
 pub struct IndexHeader {
@@ -159,42 +153,8 @@ impl IndexHeader {
         if bytes.len() < HEADER_SIZE {
             return Err(PersistError::Truncated);
         }
-        let mut offset = 0usize;
-        let take = |bytes: &[u8], offset: &mut usize, len: usize| -> Result<&[u8], PersistError> {
-            let end = offset.checked_add(len).ok_or_else(|| PersistError::InvalidStructure("header offset overflow".into()))?;
-            let part = bytes.get(*offset..end).ok_or(PersistError::Truncated)?;
-            *offset = end;
-            Ok(part)
-        };
-        let magic: [u8; 8] = take(bytes, &mut offset, 8)?.try_into().map_err(|_| PersistError::Truncated)?;
-        let version = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let flags = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let entry_count = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let valid_count = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let name_count = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let names_bytes = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let root_count = u32::from_le_bytes(take(bytes, &mut offset, 4)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let created_ms = i64::from_le_bytes(take(bytes, &mut offset, 8)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let modified_ms = i64::from_le_bytes(take(bytes, &mut offset, 8)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let checksum = u64::from_le_bytes(take(bytes, &mut offset, 8)?.try_into().map_err(|_| PersistError::Truncated)?);
-        let mut reserved = [0u64; 8];
-        for r in &mut reserved {
-            *r = u64::from_le_bytes(take(bytes, &mut offset, 8)?.try_into().map_err(|_| PersistError::Truncated)?);
-        }
-        Ok(Self {
-            magic,
-            version,
-            flags,
-            entry_count,
-            valid_count,
-            name_count,
-            names_bytes,
-            root_count,
-            created_ms,
-            modified_ms,
-            checksum,
-            reserved,
-        })
+        let mut reader = bytes;
+        Self::read(&mut reader).map_err(|_| PersistError::Truncated)
     }
 
     /// Validates the header magic and version.
@@ -211,29 +171,8 @@ impl IndexHeader {
     /// Validates the full file checksum.
     pub fn validate(&self, data: &[u8]) -> Result<(), PersistError> {
         self.validate_magic()?;
-        let entry_count = self.entry_count as usize;
-        let name_count = self.name_count as usize;
-        let names_bytes = self.names_bytes as usize;
-        let root_count = self.root_count as usize;
-        if entry_count > MAX_ENTRIES { return Err(PersistError::ResourceLimit("entry_count".into())); }
-        if name_count > MAX_NAMES { return Err(PersistError::ResourceLimit("name_count".into())); }
-        if names_bytes > MAX_NAMES_BYTES { return Err(PersistError::ResourceLimit("names_bytes".into())); }
-        if root_count > MAX_ROOTS { return Err(PersistError::ResourceLimit("root_count".into())); }
-        if self.valid_count as usize > entry_count { return Err(PersistError::InvalidStructure("valid_count exceeds entry_count".into())); }
-
-        let nodes_offset = align_up(HEADER_SIZE, SECTION_ALIGN);
-        let nodes_size = entry_count.checked_mul(9).ok_or_else(|| PersistError::InvalidStructure("nodes size overflow".into()))?;
-        let nodes_aligned = align_up(nodes_size, SECTION_ALIGN);
-        let names_offset = nodes_offset.checked_add(nodes_aligned).ok_or_else(|| PersistError::InvalidStructure("names offset overflow".into()))?;
-        let names_table = name_count.checked_mul(4).and_then(|n| n.checked_add(4)).ok_or_else(|| PersistError::InvalidStructure("names table size overflow".into()))?;
-        let names_size = names_table.checked_add(names_bytes).ok_or_else(|| PersistError::InvalidStructure("names size overflow".into()))?;
-        let names_aligned = align_up(names_size, SECTION_ALIGN);
-        let roots_offset = names_offset.checked_add(names_aligned).ok_or_else(|| PersistError::InvalidStructure("roots offset overflow".into()))?;
-        if roots_offset > data.len() { return Err(PersistError::Truncated); }
-
         // Compute checksum of everything after the checksum field
         let checksum_start = 8 + 4 * 7 + 8 * 2 + 8; // up to checksum field
-        if checksum_start > data.len() { return Err(PersistError::Truncated); }
         let checksum_bytes = data.get(checksum_start..).ok_or(PersistError::Truncated)?;
         let computed = xxh64(checksum_bytes, 0);
         if computed != self.checksum {
@@ -245,9 +184,9 @@ impl IndexHeader {
     /// Returns section descriptors: (offset, count) for nodes and names sections.
     pub fn sections(&self) -> [Section; 2] {
         let nodes_offset = align_up(HEADER_SIZE, SECTION_ALIGN);
-        let nodes_size = self.entry_count as usize * 9; // 4 + 4 + 1
-        let nodes_aligned = align_up(nodes_size, SECTION_ALIGN);
-        let names_offset = nodes_offset + nodes_aligned;
+        let nodes_size = (self.entry_count as usize).saturating_mul(9); // 4 + 4 + 1
+        let nodes_aligned = align_up(nodes_size.min(usize::MAX - SECTION_ALIGN), SECTION_ALIGN);
+        let names_offset = nodes_offset.saturating_add(nodes_aligned);
         [
             Section {
                 offset: nodes_offset,
@@ -255,7 +194,10 @@ impl IndexHeader {
             },
             Section {
                 offset: names_offset,
-                count: (4 + self.name_count as usize * 4 + self.names_bytes as usize),
+                count: (self.name_count as usize)
+                    .saturating_mul(4)
+                    .saturating_add(4)
+                    .saturating_add(self.names_bytes as usize),
             },
         ]
     }
@@ -288,20 +230,184 @@ pub enum PersistError {
     InvalidNameData(String),
     #[error("Invalid root data: {0}")]
     InvalidRootData(String),
-    #[error("Invalid structure: {0}")]
-    InvalidStructure(String),
-    #[error("Resource limit exceeded: {0}")]
-    ResourceLimit(String),
+    #[error("Inconsistent index structure: {0}")]
+    InvalidStructure(&'static str),
+    #[error("Index file too large: {0} bytes")]
+    TooLarge(u64),
     #[error("Invalid UTF-8: {0}")]
     Utf8(#[from] std::str::Utf8Error),
+}
+
+/// Largest index file that will be read into memory (1 GiB, tens of millions of entries).
+pub const MAX_INDEX_BYTES: u64 = 1 << 30;
+
+/// Sections of an index file that passed every structural check.
+#[derive(Debug)]
+pub(crate) struct Parsed {
+    pub header: IndexHeader,
+    pub parents: Vec<NodeId>,
+    pub name_ids: Vec<NameId>,
+    pub flags: Vec<IndexFlags>,
+    /// Non-decreasing, in bounds and on `char` boundaries of `strings`.
+    pub name_offsets: Vec<u32>,
+    pub strings: String,
+    pub valid_count: u32,
+}
+
+impl Parsed {
+    pub fn read_file(path: &Path) -> Result<Self, PersistError> {
+        let file = File::open(path)?;
+        let len = file.metadata()?.len();
+        if len > MAX_INDEX_BYTES {
+            return Err(PersistError::TooLarge(len));
+        }
+        let mut data = Vec::new();
+        file.take(MAX_INDEX_BYTES).read_to_end(&mut data)?;
+        Self::parse(&data)
+    }
+
+    /// Parses untrusted bytes. Header counts are not covered by the checksum, so
+    /// every count is proven against the file length before anything is
+    /// allocated from it.
+    pub fn parse(data: &[u8]) -> Result<Self, PersistError> {
+        let header = IndexHeader::from_bytes(data)?;
+        header.validate(data)?;
+
+        let entry_count = header.entry_count as u64;
+        let name_count = header.name_count as u64;
+        let names_bytes = header.names_bytes as u64;
+        if entry_count == 0 || name_count == 0 {
+            return Err(PersistError::InvalidStructure("missing root entry"));
+        }
+        if header.root_count != 0 {
+            return Err(PersistError::InvalidStructure("unsupported root section"));
+        }
+
+        // u64 arithmetic on u32 inputs cannot overflow.
+        let align = |v: u64| v.div_ceil(SECTION_ALIGN as u64) * SECTION_ALIGN as u64;
+        let nodes_start = HEADER_SIZE as u64;
+        let names_start = nodes_start + align(entry_count * 9);
+        let strings_start = names_start + 4 + name_count * 4;
+        let strings_end = strings_start + names_bytes;
+        let file_end = align(strings_end) + 4;
+        if (data.len() as u64) < file_end {
+            return Err(PersistError::Truncated);
+        }
+        if data.len() as u64 != file_end {
+            return Err(PersistError::InvalidStructure("unexpected trailing data"));
+        }
+        // All offsets are now <= data.len(), so they fit in usize.
+        let range = |start: u64, end: u64| {
+            data.get(start as usize..end as usize)
+                .ok_or(PersistError::Truncated)
+        };
+
+        if read_u32(range(names_start, names_start + 4)?)? as u64 != name_count {
+            return Err(PersistError::InvalidStructure("name count mismatch"));
+        }
+        if read_u32(range(file_end - 4, file_end)?)? != 0 {
+            return Err(PersistError::InvalidStructure("unsupported root section"));
+        }
+
+        let strings = std::str::from_utf8(range(strings_start, strings_end)?)?;
+        // File names cannot contain NUL and the writer pads with zeros, so this
+        // catches a `names_bytes` that was shifted within the alignment padding.
+        if strings.contains('\0') || range(strings_end, file_end - 4)?.iter().any(|&b| b != 0) {
+            return Err(PersistError::InvalidStructure("bad name table length"));
+        }
+        let mut name_offsets = Vec::with_capacity(header.name_count as usize);
+        let mut previous = 0u32;
+        for (i, chunk) in range(names_start + 4, strings_start)?
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            let off = read_u32(chunk)?;
+            if (i == 0 && off != 0) || off < previous || !strings.is_char_boundary(off as usize) {
+                return Err(PersistError::InvalidNameData(format!(
+                    "bad offset {off} for name {i}"
+                )));
+            }
+            previous = off;
+            name_offsets.push(off);
+        }
+
+        let count = header.entry_count as usize;
+        let mut parents = Vec::with_capacity(count);
+        let mut name_ids = Vec::with_capacity(count);
+        let mut flags = Vec::with_capacity(count);
+        let mut valid_count = 0u32;
+        for (i, node) in range(nodes_start, nodes_start + entry_count * 9)?
+            .as_chunks::<9>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            let (Some(parent), Some(name_id), Some(&flag)) =
+                (node.get(0..4), node.get(4..8), node.get(8))
+            else {
+                return Err(PersistError::Truncated);
+            };
+            let parent = read_u32(parent)?;
+            let name_id = read_u32(name_id)?;
+            // Parents precede children, so path walks always terminate.
+            // `u32::MAX` marks a child orphaned by compaction.
+            let ok = if i == 0 {
+                parent == 0 && name_id == u32::MAX
+            } else {
+                (parent == u32::MAX || (parent as usize) < i) && name_id < header.name_count
+            };
+            if !ok {
+                return Err(PersistError::InvalidStructure("bad node reference"));
+            }
+            let flag = IndexFlags(flag);
+            if !flag.is_removed() {
+                valid_count += 1;
+            }
+            parents.push(NodeId(parent));
+            name_ids.push(NameId(name_id));
+            flags.push(flag);
+        }
+
+        let strings = strings.to_owned();
+        Ok(Self {
+            header,
+            parents,
+            name_ids,
+            flags,
+            name_offsets,
+            strings,
+            valid_count,
+        })
+    }
+}
+
+fn read_u32(bytes: &[u8]) -> Result<u32, PersistError> {
+    bytes
+        .try_into()
+        .map(u32::from_le_bytes)
+        .map_err(|_| PersistError::Truncated)
 }
 
 /// Handles saving and loading the index to/from disk.
 pub struct IndexPersistence;
 
 impl IndexPersistence {
-    /// Saves the index to a file.
+    /// Saves the index, replacing `path` only once the new file is durable.
     pub fn save(index: &NameIndex, path: &Path) -> Result<(), PersistError> {
+        let mut tmp = path.as_os_str().to_owned();
+        tmp.push(".tmp");
+        let tmp = std::path::PathBuf::from(tmp);
+        let result = Self::write_to(index, &tmp)
+            .and_then(|()| std::fs::rename(&tmp, path).map_err(PersistError::from));
+        if result.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        result
+    }
+
+    fn write_to(index: &NameIndex, path: &Path) -> Result<(), PersistError> {
         let file = File::create(path)?;
         let mut writer = BufWriter::new(file);
 
@@ -382,90 +488,39 @@ impl IndexPersistence {
         header.write(&mut writer)?;
 
         writer.flush()?;
+        writer.get_ref().sync_all()?;
         Ok(())
     }
 
     /// Loads the index from a file.
     pub fn load(path: &Path) -> Result<NameIndex, PersistError> {
-        let mut file = File::open(path)?;
-        let mut data = Vec::new();
-        file.read_to_end(&mut data)?;
+        let parsed = Parsed::read_file(path)?;
 
-        let header = IndexHeader::from_bytes(&data)?;
-        header.validate(&data)?;
-
-        let sections = header.sections();
-        let nodes_section = sections[0];
-        let names_section = sections[1];
-
-        // Parse nodes
-        let nodes_ptr = nodes_section.offset;
-        let entry_count = header.entry_count as usize;
-        let mut parents = Vec::with_capacity(entry_count);
-        let mut name_ids = Vec::with_capacity(entry_count);
-        let mut flags = Vec::with_capacity(entry_count);
-
-        for i in 0..entry_count {
-            let base = nodes_ptr.checked_add(i.checked_mul(9).ok_or_else(|| PersistError::InvalidStructure("node offset overflow".into()))?).ok_or_else(|| PersistError::InvalidStructure("node offset overflow".into()))?;
-            let parent_bytes = data.get(base..base.checked_add(4).ok_or_else(|| PersistError::InvalidStructure("node offset overflow".into()))?).ok_or(PersistError::Truncated)?;
-            let name_bytes = data.get(base.checked_add(4).ok_or_else(|| PersistError::InvalidStructure("node offset overflow".into()))?..base.checked_add(8).ok_or_else(|| PersistError::InvalidStructure("node offset overflow".into()))?).ok_or(PersistError::Truncated)?;
-            let parent = u32::from_le_bytes(parent_bytes.try_into().map_err(|_| PersistError::Truncated)?);
-            let name_id = u32::from_le_bytes(name_bytes.try_into().map_err(|_| PersistError::Truncated)?);
-            let flag = *data.get(base.checked_add(8).ok_or_else(|| PersistError::InvalidStructure("node offset overflow".into()))?).ok_or(PersistError::Truncated)?;
-            parents.push(NodeId(parent));
-            name_ids.push(NameId(name_id));
-            flags.push(IndexFlags(flag));
-        }
-
-        // Parse names
-        let names_ptr = names_section.offset;
-        let name_count_bytes = data.get(names_ptr..names_ptr.checked_add(4).ok_or_else(|| PersistError::InvalidStructure("names offset overflow".into()))?).ok_or(PersistError::Truncated)?;
-        let name_count = u32::from_le_bytes(name_count_bytes.try_into().map_err(|_| PersistError::Truncated)?) as usize;
-        if name_count != header.name_count as usize { return Err(PersistError::InvalidStructure("name_count mismatch".into())); }
-        let offsets_ptr = names_ptr.checked_add(4).ok_or_else(|| PersistError::InvalidStructure("names offset overflow".into()))?;
-        let mut name_offsets = Vec::with_capacity(name_count);
-        for i in 0..name_count {
-            let base = offsets_ptr.checked_add(i.checked_mul(4).ok_or_else(|| PersistError::InvalidStructure("name offset overflow".into()))?).ok_or_else(|| PersistError::InvalidStructure("name offset overflow".into()))?;
-            let bytes = data.get(base..base.checked_add(4).ok_or_else(|| PersistError::InvalidStructure("name offset overflow".into()))?).ok_or(PersistError::Truncated)?;
-            name_offsets.push(u32::from_le_bytes(bytes.try_into().map_err(|_| PersistError::Truncated)?));
-        }
-        let strings_start = offsets_ptr.checked_add(name_count.checked_mul(4).ok_or_else(|| PersistError::InvalidStructure("name table overflow".into()))?).ok_or_else(|| PersistError::InvalidStructure("name table overflow".into()))?;
-        let strings_end = strings_start.checked_add(header.names_bytes as usize).ok_or_else(|| PersistError::InvalidStructure("names data overflow".into()))?;
-        let strings = data.get(strings_start..strings_end).ok_or(PersistError::Truncated)?;
-
-        let mut names = Vec::with_capacity(name_count);
+        let mut names = Vec::with_capacity(parsed.name_offsets.len());
         let mut name_to_id = std::collections::HashMap::new();
-        for (i, &off) in name_offsets.iter().enumerate() {
-            let start = off as usize;
-            let end = if i + 1 < name_offsets.len() {
-                name_offsets[i + 1] as usize
-            } else {
-                header.names_bytes as usize
-            };
-            if start > header.names_bytes as usize || end < start || end > header.names_bytes as usize {
-                return Err(PersistError::InvalidNameData("name offset outside string table".into()));
-            }
-            let name_bytes = strings.get(start..end).ok_or(PersistError::InvalidNameData("truncated name".into()))?;
-            let name_str = std::str::from_utf8(name_bytes)
-                .map_err(|e| PersistError::InvalidNameData(e.to_string()))?;
-            let arc: std::sync::Arc<str> = std::sync::Arc::from(name_str);
+        let ends = parsed
+            .name_offsets
+            .iter()
+            .skip(1)
+            .map(|&o| o as usize)
+            .chain(std::iter::once(parsed.strings.len()));
+        for (i, (&start, end)) in parsed.name_offsets.iter().zip(ends).enumerate() {
+            let name = parsed
+                .strings
+                .get(start as usize..end)
+                .ok_or(PersistError::InvalidStructure("bad name range"))?;
+            let arc: std::sync::Arc<str> = std::sync::Arc::from(name);
             names.push(arc.clone());
             name_to_id.insert(arc, NameId(i as u32));
         }
 
-        let valid_count = parents
-            .iter()
-            .zip(flags.iter())
-            .filter(|(_, f)| !f.is_removed())
-            .count() as u32;
-
         Ok(NameIndex {
-            parents,
-            name_ids,
-            flags,
+            parents: parsed.parents,
+            name_ids: parsed.name_ids,
+            flags: parsed.flags,
             names,
             name_to_id,
-            valid_count,
+            valid_count: parsed.valid_count,
         })
     }
 }
@@ -527,22 +582,145 @@ mod tests {
         assert_eq!(align_up(136, 8), 136);
     }
 
+    fn sample_bytes() -> Vec<u8> {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("i");
+        let mut idx = NameIndex::new();
+        let a_id = idx.intern_name("\u{e9}t\u{e9}");
+        let b_id = idx.intern_name("b");
+        let a = idx.add_node(ROOT_NODE_ID, a_id, IndexFlags::IS_DIR);
+        idx.add_node(a, b_id, IndexFlags::default());
+        idx.save(&path).unwrap();
+        assert!(!dir.path().join("i.tmp").exists());
+        std::fs::read(path).unwrap()
+    }
+
+    /// Re-signs the body so that structural checks, not the checksum, are tested.
+    fn reseal(mut data: Vec<u8>) -> Vec<u8> {
+        if data.len() >= HEADER_SIZE {
+            let sum = xxh64(&data[60..], 0);
+            data[52..60].copy_from_slice(&sum.to_le_bytes());
+        }
+        data
+    }
+
+    fn patched(offset: usize, value: u32) -> Vec<u8> {
+        let mut data = sample_bytes();
+        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        reseal(data)
+    }
+
+    // Header field offsets.
+    const VERSION_AT: usize = 8;
+    const ENTRY_COUNT_AT: usize = 16;
+    const NAME_COUNT_AT: usize = 24;
+    const NAMES_BYTES_AT: usize = 28;
+    const ROOT_COUNT_AT: usize = 32;
+
     #[test]
-    fn malformed_index_is_rejected_without_panicking() {
-        for data in [&[][..], &b"RFAIDX00"[..], &vec![0u8; 127][..], &vec![0xffu8; 128][..]] {
-            let result = IndexHeader::from_bytes(data).and_then(|header| header.validate(data));
-            assert!(result.is_err());
+    fn truncation_at_every_length_is_an_error() {
+        let data = sample_bytes();
+        assert!(Parsed::parse(&data).is_ok());
+        for len in 0..data.len() {
+            assert!(Parsed::parse(&data[..len]).is_err(), "len {len}");
+            assert!(
+                Parsed::parse(&reseal(data[..len].to_vec())).is_err(),
+                "resealed len {len}"
+            );
         }
     }
 
     #[test]
-    fn oversized_index_counts_are_rejected() {
-        let mut data = vec![0u8; HEADER_SIZE];
-        data[..8].copy_from_slice(&MAGIC);
-        data[8..12].copy_from_slice(&VERSION.to_le_bytes());
-        data[12..16].copy_from_slice(&0u32.to_le_bytes());
-        data[16..20].copy_from_slice(&(MAX_ENTRIES as u32 + 1).to_le_bytes());
-        let header = IndexHeader::from_bytes(&data).unwrap();
-        assert!(matches!(header.validate(&data), Err(PersistError::ResourceLimit(_))));
+    fn bad_magic_version_and_checksum() {
+        let mut data = sample_bytes();
+        data[0] ^= 1;
+        assert!(matches!(
+            Parsed::parse(&data),
+            Err(PersistError::InvalidMagic)
+        ));
+        assert!(matches!(
+            Parsed::parse(&patched(VERSION_AT, 9)),
+            Err(PersistError::UnsupportedVersion(9))
+        ));
+        let mut data = sample_bytes();
+        *data.last_mut().unwrap() ^= 1;
+        assert!(matches!(
+            Parsed::parse(&data),
+            Err(PersistError::ChecksumMismatch)
+        ));
+    }
+
+    #[test]
+    fn hostile_header_counts() {
+        for at in [ENTRY_COUNT_AT, NAME_COUNT_AT, NAMES_BYTES_AT, ROOT_COUNT_AT] {
+            for value in [0, 1, 2, 7, 1000, u32::MAX / 4, u32::MAX] {
+                let original = sample_bytes();
+                if original[at..at + 4] == value.to_le_bytes() {
+                    continue;
+                }
+                assert!(
+                    Parsed::parse(&patched(at, value)).is_err(),
+                    "field {at} = {value}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bad_node_and_name_references() {
+        let node1 = HEADER_SIZE + 9;
+        // Self-parent and forward parent would loop forever in `path`.
+        assert!(Parsed::parse(&patched(node1, 1)).is_err());
+        assert!(Parsed::parse(&patched(node1, 2)).is_err());
+        assert!(Parsed::parse(&patched(node1 + 4, 99)).is_err());
+        // Name offsets: out of order, out of bounds and inside a UTF-8 sequence.
+        let offsets = HEADER_SIZE + 32 + 4;
+        for value in [u32::MAX, 4, 1] {
+            assert!(
+                Parsed::parse(&patched(offsets + 8, value)).is_err(),
+                "offset {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn random_and_mutated_input_never_panics() {
+        let base = sample_bytes();
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        for _ in 0..20_000 {
+            let mut data = base.clone();
+            for _ in 0..1 + next() % 8 {
+                let at = next() as usize % data.len();
+                data[at] = next() as u8;
+            }
+            let _ = Parsed::parse(&reseal(data));
+            let junk: Vec<u8> = (0..next() % 300).map(|_| next() as u8).collect();
+            let _ = Parsed::parse(&junk);
+        }
+    }
+
+    #[test]
+    fn compact_after_reload_keeps_orphans_safe() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("i");
+        let mut idx = NameIndex::new();
+        let a_id = idx.intern_name("a");
+        let a = idx.add_node(ROOT_NODE_ID, a_id, IndexFlags::IS_DIR);
+        idx.add_node(a, a_id, IndexFlags::default());
+        idx.remove_node(a);
+        idx.compact();
+        idx.save(&path).unwrap();
+        let mut loaded = NameIndex::load(&path).unwrap();
+        let x = loaded.intern_name("x");
+        let x = loaded.add_node(ROOT_NODE_ID, x, IndexFlags::default());
+        loaded.remove_node(x);
+        loaded.compact();
+        assert_eq!(loaded.len(), 2);
     }
 }

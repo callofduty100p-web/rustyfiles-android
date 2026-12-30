@@ -18,8 +18,8 @@
   URI grants and revocation handling; explain denied state.
 - JNI implementations of `VolumeProvider`, `SafBridge`, `MediaBridge`, `JobHost` and `Platform`:
   SAF child listing and file descriptor hand-off to Rust (Rust owns/closes fd); MediaBridge
-  thumbnails; FileProvider for open-with and share; foreground service with progress
-  notification; low-memory callback; multicast lock for mDNS; soft keyboard show/hide with text
+  thumbnails; FileProvider for open-with; foreground service with progress
+  notification; low-memory callback; soft keyboard show/hide with text
   commit; clipboard.
 - JNI global reference discipline: release references; no leaked global refs (test/audit).
 - `unsafe` allowed here; every block needs `// SAFETY:` comment.

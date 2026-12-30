@@ -17,7 +17,6 @@ import {
   Redo2,
   RotateCcw,
   Search,
-  Send,
   Server,
   ShieldCheck,
   Smartphone,
@@ -28,14 +27,12 @@ import {
   X,
 } from 'lucide-react';
 import { BIG_FILE_THRESHOLDS, getBigFiles, summarizeBigFiles, type SizeThresholdId } from '../lib/bigFiles';
-import { getFavoriteNodes, type IncomingTransfer } from '../lib/favorites';
+import { getFavoriteNodes } from '../lib/favorites';
 import { formatShortDateDayMonth } from '../lib/fileChips';
 import { ROOT_INTERNAL_ID, getDisplayPath } from '../lib/fsOps';
 import type {
   AppRoute,
   AppSettings,
-  FerryPeer,
-  FerryVisibility,
   FsNode,
   JobEntry,
   JournalEntry,
@@ -926,7 +923,7 @@ export function OperationsView({
           <div className="rounded-xl bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/60 overflow-hidden">
             {jobs.length === 0 ? (
               <div className="p-8 text-center text-[13px] text-[var(--rf-ink-muted)]">
-                No recent file operations yet. Copy, move, extract, or send files to track progress here.
+                No recent file operations yet. Copy, move, or extract files to track progress here.
               </div>
             ) : (
               jobs.map((job) => (
@@ -998,229 +995,6 @@ export function OperationsView({
             )}
           </div>
         </section>
-      </div>
-    </div>
-  );
-}
-
-export function FerryView({
-  visibility,
-  peers,
-  incomingTransfers,
-  queuedFiles,
-  onVisibilityChange,
-  onSendToPeer,
-  onRespondTransfer,
-  onClearQueue,
-}: {
-  visibility: FerryVisibility;
-  peers: FerryPeer[];
-  incomingTransfers: IncomingTransfer[];
-  queuedFiles: FsNode[];
-  onVisibilityChange: (v: FerryVisibility) => void;
-  onSendToPeer: (peer: FerryPeer) => void;
-  onRespondTransfer: (id: string, action: 'accept' | 'decline') => void;
-  onClearQueue: () => void;
-}) {
-  const [selectedPeer, setSelectedPeer] = useState<FerryPeer | null>(null);
-  const visiblePeers =
-    visibility === 'off'
-      ? []
-      : visibility === 'trusted'
-      ? peers.filter((p) => p.trusted)
-      : peers;
-
-  return (
-    <div className="flex-1 overflow-y-auto pb-24 md:pb-8">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        <div>
-          <h1 className="text-[24px] font-bold tracking-tight">Transfers</h1>
-          <p className="text-[14px] text-[var(--rf-ink-muted)] mt-0.5">
-            Direct nearby file sharing (Ferry) with peer verification.
-          </p>
-        </div>
-
-        {/* Incoming transfer requests with green M3 progress bars */}
-        <section className="space-y-2.5" aria-labelledby="transfers-incoming">
-          <h2 id="transfers-incoming" className="text-[13px] font-bold text-[var(--rf-ink-muted)] px-1">
-            Incoming & active
-          </h2>
-          <div className="rounded-[12px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/70 overflow-hidden">
-            {incomingTransfers.length === 0 ? (
-              <div className="p-6 text-center text-[13px] text-[var(--rf-ink-muted)]">
-                No incoming transfers right now.
-              </div>
-            ) : (
-              incomingTransfers.map((tr) => (
-                <div key={tr.id} className="p-4 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[15px] font-medium truncate">{tr.fileName}</div>
-                      <div className="text-[12px] text-[var(--rf-ink-muted)] mt-0.5 tabular-nums">
-                        From {tr.senderName} · {tr.senderDevice} · {formatBytes(tr.sizeBytes)}
-                      </div>
-                    </div>
-                    {tr.status === 'pending' ? (
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onRespondTransfer(tr.id, 'decline')}
-                          className="h-9 px-3.5 rounded-[10px] border border-[var(--rf-outline-strong)] text-[13px] font-medium hover:bg-[var(--rf-hover)] cursor-pointer"
-                        >
-                          Decline
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRespondTransfer(tr.id, 'accept')}
-                          className="h-9 px-3.5 rounded-[10px] bg-[var(--m3-tertiary)] text-[var(--m3-on-tertiary)] text-[13px] font-bold hover:opacity-90 flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Check className="w-4 h-4" />
-                          <span>Accept</span>
-                        </button>
-                      </div>
-                    ) : (
-                      <span
-                        className={`text-[12px] font-bold capitalize ${
-                          tr.status === 'declined'
-                            ? 'text-[var(--rf-danger-text)]'
-                            : 'text-[var(--rf-success-text)]'
-                        }`}
-                      >
-                        {tr.status === 'done'
-                          ? 'Completed'
-                          : tr.status === 'accepted'
-                          ? `Receiving ${tr.progress}%`
-                          : 'Declined'}
-                      </span>
-                    )}
-                  </div>
-                  {(tr.status === 'accepted' || tr.status === 'done') && (
-                    <div className="h-2 w-full rounded-full bg-[var(--m3-tertiary-container)] overflow-hidden">
-                      <div
-                        className="h-full bg-[var(--m3-tertiary)] rounded-full transition-all duration-300"
-                        style={{ width: `${tr.progress}%` }}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section className="space-y-2.5" aria-labelledby="transfers-peers">
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-            <h2 id="transfers-peers" className="text-[13px] font-bold text-[var(--rf-ink-muted)]">
-              Nearby devices
-            </h2>
-            <div className="flex items-center gap-1 p-1 bg-[var(--rf-surface-sunken)] rounded-[10px]">
-              {(
-                [
-                  { id: 'off', label: 'Off' },
-                  { id: 'trusted', label: 'Trusted' },
-                  { id: 'everyone', label: 'Everyone' },
-                ] as { id: FerryVisibility; label: string }[]
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onVisibilityChange(opt.id)}
-                  className={`px-3 h-8 rounded-[8px] text-[12px] font-medium cursor-pointer whitespace-nowrap ${
-                    visibility === opt.id
-                      ? 'bg-[var(--rf-surface-raised)] text-[var(--rf-ink)] shadow-sm'
-                      : 'text-[var(--rf-ink-muted)] hover:text-[var(--rf-ink)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {queuedFiles.length > 0 && (
-            <div className="p-4 rounded-[12px] bg-[var(--rf-accent-subtle)] text-[var(--rf-on-accent-subtle)] flex items-center justify-between gap-3">
-              <div className="text-[13px] font-medium">
-                {queuedFiles.length} item{queuedFiles.length === 1 ? '' : 's'} ready to send. Pick a nearby device below.
-              </div>
-              <button
-                type="button"
-                onClick={onClearQueue}
-                className="text-[12px] font-bold hover:underline cursor-pointer shrink-0"
-              >
-                Clear
-              </button>
-            </div>
-          )}
-
-          <div className="rounded-[12px] bg-[var(--rf-surface)] border border-[var(--rf-outline)] divide-y divide-[var(--rf-outline)]/60 overflow-hidden">
-            {visiblePeers.length === 0 ? (
-              <div className="p-10 text-center">
-                <Radio className="w-7 h-7 text-[var(--rf-ink-subtle)] mx-auto mb-2.5" />
-                <p className="text-[14px] font-medium">
-                  {visibility === 'off' ? 'Ferry discovery is off' : 'Listening for nearby devices'}
-                </p>
-                <p className="text-[13px] text-[var(--rf-ink-muted)] mt-1">
-                  {visibility === 'off'
-                    ? 'Switch visibility to Trusted or Everyone to discover peers.'
-                    : 'Keep both devices on the same Wi-Fi network.'}
-                </p>
-              </div>
-            ) : (
-              visiblePeers.map((peer) => (
-                <div key={peer.id} className="px-4 py-3.5 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-[15px] font-medium">{peer.name}</div>
-                    <div className="text-[12px] text-[var(--rf-ink-muted)]">
-                      {peer.device} · {peer.distanceLabel} · {peer.trusted ? 'Trusted' : 'Unpaired'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedPeer(peer)}
-                    className="h-10 px-4 rounded-[12px] bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[13px] font-bold hover:bg-[var(--rf-accent-pressed)] flex items-center gap-1.5 cursor-pointer shrink-0"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>{queuedFiles.length > 0 ? 'Send' : 'Pair'}</span>
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        {selectedPeer && (
-          <div className="p-5 rounded-[16px] bg-[var(--rf-surface-raised)] border border-[var(--rf-outline)] space-y-3 shadow-md">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[15px] font-bold">Confirm PIN for {selectedPeer.name}</h2>
-              <button
-                type="button"
-                onClick={() => setSelectedPeer(null)}
-                aria-label="Close PIN dialog"
-                className="w-9 h-9 flex items-center justify-center rounded-full hover:bg-[var(--rf-hover)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-[28px] font-mono font-bold tracking-widest tabular-nums text-[var(--rf-accent-text)]">
-              {selectedPeer.pairingPin}
-            </p>
-            <p className="text-[13px] text-[var(--rf-ink-muted)]">
-              Verify this code matches the receiving device before starting transfer.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                onSendToPeer(selectedPeer);
-                setSelectedPeer(null);
-              }}
-              className="h-10 px-4 rounded-[12px] bg-[var(--rf-accent)] text-[var(--rf-on-accent)] text-[13px] font-bold hover:bg-[var(--rf-accent-pressed)] cursor-pointer"
-            >
-              {queuedFiles.length > 0
-                ? `Send ${queuedFiles.length} item${queuedFiles.length === 1 ? '' : 's'}`
-                : 'Confirm pairing'}
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

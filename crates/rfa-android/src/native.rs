@@ -68,8 +68,6 @@ pub trait NativeBackend: Send + Sync {
     fn job_finished(&self, id: JobId);
 
     fn on_low_memory(&self, callback: Box<dyn Fn() + Send + Sync>);
-    fn multicast_lock(&self, held: bool);
-
     // --- Keystore (WP-13) ---
     /// Store credentials in the Android Keystore.
     fn keystore_store(

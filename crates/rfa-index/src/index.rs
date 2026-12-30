@@ -248,7 +248,13 @@ impl NameIndex {
             old_to_new[old_idx] = new_idx;
 
             // Remap parent
-            let new_parent = NodeId(old_to_new[parent.0 as usize]);
+            // An orphan (`u32::MAX`) or a child of a removed node stays orphaned.
+            let new_parent = NodeId(
+                old_to_new
+                    .get(parent.0 as usize)
+                    .copied()
+                    .unwrap_or(u32::MAX),
+            );
             new_parents.push(new_parent);
 
             // Remap name
@@ -300,62 +306,17 @@ pub struct OwnedNameIndex {
 impl OwnedNameIndex {
     /// Loads an index from disk into owned memory.
     pub fn load(path: &std::path::Path) -> Result<Self, PersistError> {
-        use std::fs::File;
-        use std::io::Read;
-
-        let mut file = File::open(path)?;
-        let mut data = Vec::new();
-        file.read_to_end(&mut data)?;
-
-        let header = IndexHeader::from_bytes(&data)?;
-        header.validate(&data)?;
-
-        let sections = header.sections();
-        let nodes_section = sections[0];
-        let names_section = sections[1];
-
-        // Parse nodes - owned copies
-        let entry_count = header.entry_count as usize;
-        let mut parents = Vec::with_capacity(entry_count);
-        let mut name_ids = Vec::with_capacity(entry_count);
-        let mut flags = Vec::with_capacity(entry_count);
-
-        for i in 0..entry_count {
-            let base = nodes_section.offset + i * 9;
-            let parent = u32::from_le_bytes(data[base..base + 4].try_into().unwrap());
-            let name_id = u32::from_le_bytes(data[base + 4..base + 8].try_into().unwrap());
-            let flag = data[base + 8];
-            parents.push(NodeId(parent));
-            name_ids.push(NameId(name_id));
-            flags.push(IndexFlags(flag));
-        }
-
-        // Parse names - owned copies
-        let names_ptr = names_section.offset;
-        let name_count =
-            u32::from_le_bytes(data[names_ptr..names_ptr + 4].try_into().unwrap()) as usize;
-        let offsets_ptr = names_ptr + 4;
-        let mut name_offsets = Vec::with_capacity(name_count);
-        for i in 0..name_count {
-            let off = u32::from_le_bytes(
-                data[offsets_ptr + i * 4..offsets_ptr + i * 4 + 4]
-                    .try_into()
-                    .unwrap(),
-            );
-            name_offsets.push(off);
-        }
-        let strings_start = offsets_ptr + name_count * 4;
-        let strings_end = strings_start + header.names_bytes as usize;
-        let strings = &data[strings_start..strings_end];
-        let name_strings: Arc<str> = Arc::from(std::str::from_utf8(strings)?);
+        let parsed = crate::persist::Parsed::read_file(path)?;
+        let mut header = parsed.header;
+        header.valid_count = parsed.valid_count;
 
         Ok(Self {
             header,
-            parents,
-            name_ids,
-            flags,
-            name_offsets,
-            name_strings,
+            parents: parsed.parents,
+            name_ids: parsed.name_ids,
+            flags: parsed.flags,
+            name_offsets: parsed.name_offsets,
+            name_strings: Arc::from(parsed.strings),
         })
     }
 

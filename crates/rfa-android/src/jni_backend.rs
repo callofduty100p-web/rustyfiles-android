@@ -22,7 +22,7 @@ use crate::bridge::AndroidBridge;
 use crate::callbacks;
 use crate::codec;
 use crate::events::{ShellEvent, global_events};
-use crate::exception::map_java_exception;
+use crate::exception::{guarded, map_java_exception};
 use crate::global_ref::{GLOBAL_REFS, TrackedGlobalRef};
 use crate::native::{ListPage, ListRecord, NativeBackend};
 use crate::shell::{Shell, ShellBackend};
@@ -49,14 +49,24 @@ fn attached<R>(f: impl FnOnce(&mut JNIEnv<'_>) -> Result<R, FsError>) -> Result<
     let mut guard = vm
         .attach_current_thread()
         .map_err(|e| FsError::Other(format!("jni attach failed: {e}").into()))?;
-    f(&mut guard)
+    // Threads the VM already attached keep local references until they return
+    // to Java, so each call frees its own.
+    guard
+        .with_local_frame(16, |env| Ok::<_, jni::errors::Error>(f(env)))
+        .unwrap_or_else(|error| Err(FsError::Other(format!("jni error: {error}").into())))
 }
 
 /// Clears the pending Java exception (if any) and maps it to an `FsError`.
 fn take_java_exception(env: &mut JNIEnv<'_>) -> FsError {
     let mut class_name = String::new();
     let mut message = String::new();
-    if let Ok(throwable) = env.exception_occurred() {
+    let throwable = env.exception_occurred();
+    // Almost no JNI function may be called while an exception is pending, so
+    // clear it before asking the throwable about itself.
+    let _ = env.exception_clear();
+    if let Ok(throwable) = throwable
+        && !throwable.is_null()
+    {
         if let Ok(class) = env.get_object_class(&throwable)
             && let Ok(value) = env.call_method(&class, "getName", "()Ljava/lang/String;", &[])
             && let Ok(obj) = value.l()
@@ -73,8 +83,7 @@ fn take_java_exception(env: &mut JNIEnv<'_>) -> FsError {
             message = text.into();
         }
     }
-    // Any exception raised while inspecting the throwable is discarded too:
-    // Java must never see a pending exception when control returns to it.
+    // Anything raised while inspecting the throwable is discarded too.
     let _ = env.exception_clear();
     map_java_exception(&class_name, &message)
 }
@@ -319,10 +328,6 @@ impl NativeBackend for JniBackend {
         callbacks::register_low_memory(callback);
     }
 
-    fn multicast_lock(&self, held: bool) {
-        let _ = call_void("multicastLock", "(Z)V", &[Arg::Bool(held)]);
-    }
-
     // --- Keystore (WP-13) ---
     // Stubs: the Java-side Android Keystore bridge methods are wired up in
     // WP-8's Java `Bridge` class. These JNI calls are placeholders returning
@@ -461,20 +466,22 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeInit(
     env: JNIEnv<'_>,
     class: JClass<'_>,
 ) -> jint {
-    let tracked = match TrackedGlobalRef::new(&env, &class) {
-        Ok(tracked) => tracked,
-        Err(_) => {
-            let _ = env.exception_clear();
-            return -1;
+    guarded(-1, || {
+        let tracked = match TrackedGlobalRef::new(&env, &class) {
+            Ok(tracked) => tracked,
+            Err(_) => {
+                let _ = env.exception_clear();
+                return -1;
+            }
+        };
+        match class_slot().lock() {
+            Ok(mut guard) => {
+                *guard = Some(tracked); // drops (and releases) any previous class ref
+                0
+            }
+            Err(_) => -1,
         }
-    };
-    match class_slot().lock() {
-        Ok(mut guard) => {
-            *guard = Some(tracked); // drops (and releases) any previous class ref
-            0
-        }
-        Err(_) => -1,
-    }
+    })
 }
 
 /// Releases the cached class reference (used by tests/tools; the app keeps it
@@ -484,9 +491,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeShutdown(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) {
-    if let Ok(mut guard) = class_slot().lock() {
-        *guard = None;
-    }
+    guarded((), || {
+        if let Ok(mut guard) = class_slot().lock() {
+            *guard = None;
+        }
+    })
 }
 
 /// Live JNI global references held by this crate (audit hook).
@@ -495,7 +504,7 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeGlobalRefs(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jint {
-    GLOBAL_REFS.live() as jint
+    guarded(-1, || GLOBAL_REFS.live() as jint)
 }
 
 /// Runs every registered low-memory callback (called from
@@ -505,7 +514,7 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnLowMemory(
     _env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jint {
-    callbacks::dispatch_low_memory() as jint
+    guarded(0, || callbacks::dispatch_low_memory() as jint)
 }
 
 fn jstring_arg(env: &mut JNIEnv<'_>, value: &JString<'_>) -> Option<String> {
@@ -525,9 +534,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnTreePicked(
     _class: JClass<'_>,
     uri: JString<'_>,
 ) {
-    if let Some(uri) = jstring_arg(&mut env, &uri) {
-        global_events().emit(ShellEvent::TreePicked(uri));
-    }
+    guarded((), || {
+        if let Some(uri) = jstring_arg(&mut env, &uri) {
+            global_events().emit(ShellEvent::TreePicked(uri));
+        }
+    })
 }
 
 /// A persisted tree grant was released or detected as revoked.
@@ -537,9 +548,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnTreeRevoked(
     _class: JClass<'_>,
     uri: JString<'_>,
 ) {
-    if let Some(uri) = jstring_arg(&mut env, &uri) {
-        global_events().emit(ShellEvent::TreeRevoked(uri));
-    }
+    guarded((), || {
+        if let Some(uri) = jstring_arg(&mut env, &uri) {
+            global_events().emit(ShellEvent::TreeRevoked(uri));
+        }
+    })
 }
 
 /// Text committed by the soft keyboard / input method.
@@ -549,9 +562,11 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeOnTextCommitted(
     _class: JClass<'_>,
     text: JString<'_>,
 ) {
-    if let Some(text) = jstring_arg(&mut env, &text) {
-        global_events().emit(ShellEvent::TextCommitted(text));
-    }
+    guarded((), || {
+        if let Some(text) = jstring_arg(&mut env, &text) {
+            global_events().emit(ShellEvent::TextCommitted(text));
+        }
+    })
 }
 
 fn self_test_report() -> String {
@@ -597,12 +612,13 @@ pub extern "system" fn Java_dev_rustyfiles_android_Bridge_nativeSelfTest(
     env: JNIEnv<'_>,
     _class: JClass<'_>,
 ) -> jstring {
-    let report = self_test_report();
-    match env.new_string(report) {
-        Ok(text) => text.into_raw(),
-        Err(_) => {
-            let _ = env.exception_clear();
-            std::ptr::null_mut()
+    guarded(std::ptr::null_mut(), || {
+        match env.new_string(self_test_report()) {
+            Ok(text) => text.into_raw(),
+            Err(_) => {
+                let _ = env.exception_clear();
+                std::ptr::null_mut()
+            }
         }
-    }
+    })
 }

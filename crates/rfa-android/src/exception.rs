@@ -6,6 +6,12 @@
 
 use rfa_api::FsError;
 
+/// Runs the body of a native export. A panic may not cross into the JVM (it
+/// would abort the app), so it is caught and `fallback` is returned.
+pub fn guarded<R>(fallback: R, body: impl FnOnce() -> R) -> R {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)).unwrap_or(fallback)
+}
+
 /// Pure mapping used by the JNI layer and unit tests.
 ///
 /// `class_name` is the fully qualified Java class name (for example

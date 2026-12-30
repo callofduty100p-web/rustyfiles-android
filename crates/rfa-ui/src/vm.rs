@@ -6,11 +6,10 @@ use crate::ops;
 use crate::store::{AppState, PromptKind};
 use crate::{
     AppVm, ArchiveRowVm, ArchivesVm, BigFilesVm, BrowserPaneVm, BrowserVm, BucketVm, BulkRowVm,
-    BulkVm, CategoryVm, CompressVm, ConflictVm, CrumbVm, FavoritesVm, FerryVm, FolderOptionVm,
-    HexRowVm, HomeVm, IncomingVm, InspectorVm, JobVm, JournalVm, LegendVm, NodeVm, OperationsVm,
-    OptionVm, PeerVm, PickerVm, PreviewLineVm, PreviewVm, PromptVm, PropertyVm, PropsVm, RecentVm,
-    RemoteViewVm, RemoteVm, SearchVm, SettingsVm, SideItemVm, SnackbarVm, TabVm, ThresholdVm,
-    ToolVm, TrashVm,
+    BulkVm, CategoryVm, CompressVm, ConflictVm, CrumbVm, FavoritesVm, FolderOptionVm, HexRowVm,
+    HomeVm, InspectorVm, JobVm, JournalVm, LegendVm, NodeVm, OperationsVm, OptionVm, PickerVm,
+    PreviewLineVm, PreviewVm, PromptVm, PropertyVm, PropsVm, RecentVm, RemoteViewVm, RemoteVm,
+    SearchVm, SettingsVm, SideItemVm, SnackbarVm, TabVm, ThresholdVm, ToolVm, TrashVm,
 };
 use slint::{Color, ModelRc, SharedString, VecModel};
 
@@ -315,11 +314,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
     let capacity_bytes = 128 * 1024 * 1024 * 1024u64;
     let pct = ((used_bytes as f64 / capacity_bytes as f64) * 100.0).clamp(1.0, 99.0) as f32;
 
-    let pending_transfers = state
-        .incoming_transfers
-        .iter()
-        .filter(|t| t.status == TransferStatus::Pending)
-        .count() as i32;
     let trash_count = state
         .nodes
         .iter()
@@ -438,13 +432,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             detail: s("Find large items quickly"),
             icon: s("hard-drive"),
             route: s("large"),
-        },
-        ToolVm {
-            id: s("tool-ferry"),
-            label: s("Ferry"),
-            detail: s("Local Wi-Fi device transfer"),
-            icon: s("send"),
-            route: s("ferry"),
         },
         ToolVm {
             id: s("tool-ops"),
@@ -690,86 +677,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         journal_title: s("Undo journal"),
     };
 
-    let peers: Vec<PeerVm> = state
-        .peers
-        .iter()
-        .map(|p| PeerVm {
-            id: s(&p.id),
-            name: s(&p.name),
-            device: s(&p.device),
-            trusted: p.trusted,
-            pin: s(&p.pairing_pin),
-            distance_label: s(&p.distance_label),
-            initials: s(&p.name.chars().take(2).collect::<String>()),
-            status_label: s(if p.trusted {
-                "Trusted"
-            } else {
-                "Needs pairing"
-            }),
-            is_selected: state.selected_peer_id.as_deref() == Some(p.id.as_str()),
-        })
-        .collect();
-    let incoming: Vec<IncomingVm> = state
-        .incoming_transfers
-        .iter()
-        .map(|t| IncomingVm {
-            id: s(&t.id),
-            file_name: s(&t.file_name),
-            sender: s(&t.sender_name),
-            device: s(&t.sender_device),
-            size_label: s(&logic::format_bytes(t.size_bytes)),
-            progress: t.progress as f32,
-            progress_label: s(&format!("{}%", t.progress)),
-            status_label: s(t.status.as_str()),
-            pending: t.status == TransferStatus::Pending,
-        })
-        .collect();
-    let queued: Vec<NodeVm> = state
-        .ferry_queued_ids
-        .iter()
-        .filter_map(|id| state.nodes.iter().find(|n| &n.id == id))
-        .map(|n| node_vm(state, n, false, false))
-        .collect();
-    let pairing_peer = state
-        .pairing_peer_id
-        .as_deref()
-        .and_then(|id| state.peers.iter().find(|p| p.id == id));
-
-    let ferry = FerryVm {
-        peers_empty: peers.is_empty(),
-        incoming_empty: incoming.is_empty(),
-        queued_empty: queued.is_empty(),
-        queued_count: queued.len() as i32,
-        queued_label: s(&format!("{} queued", queued.len())),
-        peers: model(peers),
-        incoming: model(incoming),
-        queued: model(queued),
-        visibility: s(state.settings.ferry_visibility.as_str()),
-        visibility_options: model(vec![
-            opt(
-                "off",
-                "Off",
-                state.settings.ferry_visibility == FerryVisibility::Off,
-            ),
-            opt(
-                "trusted",
-                "Trusted",
-                state.settings.ferry_visibility == FerryVisibility::Trusted,
-            ),
-            opt(
-                "everyone",
-                "Everyone",
-                state.settings.ferry_visibility == FerryVisibility::Everyone,
-            ),
-        ]),
-        pairing: pairing_peer.is_some(),
-        pairing_pin: s(pairing_peer.map_or("", |p| p.pairing_pin.as_str())),
-        pairing_peer: s(pairing_peer.map_or("", |p| p.name.as_str())),
-        send_label: s("Send"),
-        title: s("Ferry"),
-        subtitle: s("Local Wi-Fi transfer with nearby devices"),
-    };
-
     let conns: Vec<RemoteVm> = state
         .remotes
         .iter()
@@ -865,24 +772,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             opt("32", "32 MB", state.settings.cache_budget_mb == 32),
             opt("64", "64 MB", state.settings.cache_budget_mb == 64),
             opt("128", "128 MB", state.settings.cache_budget_mb == 128),
-        ]),
-        ferry_visibility: s(state.settings.ferry_visibility.as_str()),
-        ferry_options: model(vec![
-            opt(
-                "off",
-                "Off",
-                state.settings.ferry_visibility == FerryVisibility::Off,
-            ),
-            opt(
-                "trusted",
-                "Trusted",
-                state.settings.ferry_visibility == FerryVisibility::Trusted,
-            ),
-            opt(
-                "everyone",
-                "Everyone",
-                state.settings.ferry_visibility == FerryVisibility::Everyone,
-            ),
         ]),
         trash_retention: s(&state.settings.trash_retention_days.to_string()),
         retention_options: model(vec![
@@ -1103,7 +992,7 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
 
     let show_outer_topbar = !matches!(
         state.route,
-        AppRoute::Home | AppRoute::Browser | AppRoute::Ferry | AppRoute::Settings
+        AppRoute::Home | AppRoute::Browser | AppRoute::Settings
     );
     let modal_any = state.prompt.visible
         || state.bulk.visible
@@ -1124,7 +1013,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             AppRoute::Large => "Big files",
             AppRoute::Search => "Search",
             AppRoute::Operations => "Operations",
-            AppRoute::Ferry => "Ferry",
             AppRoute::Remote => "Remote",
             AppRoute::Settings => "Settings",
         }),
@@ -1139,7 +1027,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
             logic::format_bytes(used_bytes)
         )),
         storage_side_title: s("Internal storage"),
-        pending_transfers,
         remote_enabled: state.settings.remote_enabled,
         home,
         favorites: FavoritesVm {
@@ -1241,7 +1128,6 @@ pub fn build_app_vm(state: &AppState) -> AppVm {
         browser,
         inspector,
         operations,
-        ferry,
         remote,
         settings,
         snackbar: SnackbarVm {

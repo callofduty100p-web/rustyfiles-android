@@ -1064,27 +1064,6 @@ pub fn toggle_pinned(pinned: &mut Vec<String>, id: &str) {
     }
 }
 
-/// Update incoming transfer status (helper).
-pub fn update_incoming_transfer(
-    transfers: &mut [IncomingTransfer],
-    id: &str,
-    status: &str,
-    progress: u32,
-) {
-    for t in transfers {
-        if t.id == id {
-            t.status = match status {
-                "accepted" => TransferStatus::Accepted,
-                "declined" => TransferStatus::Declined,
-                "done" => TransferStatus::Done,
-                _ => TransferStatus::Pending,
-            };
-            t.progress = progress;
-            break;
-        }
-    }
-}
-
 // ============================================================================
 // Path helpers (from fileChips.ts, fsOps.ts)
 // ============================================================================

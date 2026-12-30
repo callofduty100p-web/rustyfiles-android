@@ -40,7 +40,6 @@
 │ └──────────────────────────────────────┘ │
 │                                          │
 │  Your files stay on this device.         │ bodySmall onSurfaceSubtle
-│  Ferry sends files directly over Wi-Fi.  │
 └──────────────────────────────────────────┘
 ```
 
@@ -78,7 +77,7 @@ Notes: no carousel, no hero illustration, no splash animation; scrollable so 200
 - Denied: `All files access is off` / `You can still browse folders you grant access to, or open Android settings to allow all files access.` / `Open settings` / `Choose folders`.
 - Revoked: `Access revoked` / `RustyFiles no longer has access to this folder. Re-grant access to continue.` / `Grant access` / `Choose another folder`.
 - Settings error: `Couldn't open Android settings` / `Open Settings > Apps > RustyFiles > Special app access > All files access manually, or choose folders instead.` / `Try again` / `Choose folders`.
-- Footnote: `Your files stay on this device. Ferry sends files directly over Wi-Fi.`
+- Footnote: `Your files stay on this device.`
 - TalkBack: button labels read as written; card read as title, body, then actions; revoked card announced politely when it appears (`Access revoked. RustyFiles no longer has access to this folder.`).
 
 ## Accessibility
